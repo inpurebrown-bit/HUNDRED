@@ -1,6 +1,7 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
+import { PrepayChip } from '@/components/shared/PrepayBadge'
 
 // ── Types ────────────────────────────────────────────────────────────
 export type CustomerStatus = 'lead' | 'consulting' | 'contracted' | 'emotional' | 'trash' | 'db010'
@@ -285,6 +286,7 @@ export default function CustomerCard({
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <p className="font-semibold text-gray-800 text-sm truncate max-w-[130px]">{company || '(업체명 없음)'}</p>
+          <PrepayChip details={details} small />
           <span className="text-gray-400 text-xs shrink-0">{name}</span>
           <span className="text-gray-300 text-[11px] shrink-0 hidden sm:inline">{phone}</span>
           {chipLabel && (

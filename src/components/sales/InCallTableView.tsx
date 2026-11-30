@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import NumberInput, { parseNumber, formatNumber } from '@/components/ui/NumberInput'
 import MeetingJournal from '@/components/sales/MeetingJournal'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
+import { PrepayChip } from '@/components/shared/PrepayBadge'
 
 // ── 전화번호 유틸 ──────────────────────────────────────────
 function formatPhone(v: string): string {
@@ -1572,6 +1573,7 @@ function CustomerCard({
           style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
           {c.company || c.name}
         </p>
+        <div className="flex justify-center empty:hidden"><PrepayChip details={c.details} small /></div>
         {/* 대표자 */}
         <p className="text-[10px] text-gray-400 mt-0.5 truncate px-1">{c.name}</p>
         {/* 전화번호 */}
@@ -1766,6 +1768,7 @@ function CustomerCard({
             <span className="text-xs font-bold text-[#1B2A45] mr-2">
               {c.details?.company || c.company || c.name}
             </span>
+            <PrepayChip details={c.details} />
             {/* 자금팀 전송 후: 액션 버튼 모두 숨김 */}
             {!isTransferred && (
               <>

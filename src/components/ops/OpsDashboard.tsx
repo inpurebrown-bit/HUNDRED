@@ -1510,7 +1510,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 ...((local.customers?.details as any)?.activity_log || []).map((e: any) => ({ ...e, src: 'sales' })),
               ]} />
             </div>
-            {(c as any).customers?.id && isNewModel({ details: (c as any).customers?.details }) && n0(((c as any).customers?.details || {}).contract_fee) > 0 && (
+            {(c as any).customers?.id && prepayDeal((c as any).customers?.details) && n0(((c as any).customers?.details || {}).contract_fee) > 0 && (
               <BalanceOps customerId={String((c as any).customers.id)} details={(c as any).customers?.details || {}} />
             )}
             {(c as any).customers?.id && (
@@ -2027,6 +2027,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       {/* ── 💰 입금/계약 ── */}
       {activeDetailTab === '입금/계약' && (
         <div className="space-y-4">
+          <PrepayBanner details={c.customers?.details} />
           {/* 월정기권 안내 */}
           {d.contract_type === '월정기권' && (
             <div className="bg-purple-600 rounded-xl px-4 py-3 flex items-center gap-4">
@@ -2767,7 +2768,7 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
   const isMonthlyCard = c.details?.contract_type === '월정기권'
   const hasCertUpsell = Array.isArray(c.customers?.details?.cert_upsells) && c.customers.details.cert_upsells.length > 0
   // 새 계약(1년 관리비 선금·잔금) vs 기존(수수료·착수금) 구분 — 새 계약은 초록 카드 + '선금잔금' 배지, 기존은 흰 카드 + '수수료' 배지
-  const isNewContract = !isMonthlyCard && isNewModel({ details: c.customers?.details })
+  const isNewContract = !isMonthlyCard && !!prepayDeal(c.customers?.details)
   const isOldFeeCard = !isMonthlyCard && !isNewContract
   const cd: any = c.customers?.details || {}
   const balTotal = n0(cd.contract_fee)
@@ -4045,6 +4046,7 @@ ${err.error || caseRes.status}
                   )}
                 </div>
                 <div className="p-3.5">
+                  <div className="mb-1.5 empty:hidden"><PrepayChip details={c.customers?.details} /></div>
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
@@ -4162,7 +4164,8 @@ ${err.error || caseRes.status}
               <div className="flex items-center gap-2">
                 <span className="font-bold text-[#1B2A45] text-sm">
                   {c.customers?.details?.company || c.customers?.name}
-                </span>
+                  </span>
+                <PrepayChip details={c.customers?.details} />
                 {isMonthlyCase && (
                   <span className="text-[10px] font-bold bg-purple-600 text-white px-2 py-0.5 rounded-full">월정기권</span>
                 )}
@@ -5032,6 +5035,8 @@ function OpsReportTab({ userId, userName, activeCases }: { userId: string; userN
 // Main OpsDashboard
 // ──────────────────────────────────────────────────────────────────────
 import BalanceTab from '@/components/shared/BalanceTab'
+import { PrepayChip, PrepayBanner } from '@/components/shared/PrepayBadge'
+import { prepayDeal } from '@/lib/dealKind'
 
 export default function OpsDashboard({ userId, userName }: Props) {
   const { data: session } = useSession()
@@ -5855,6 +5860,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
               <div>
                 <div className="flex items-center gap-2">
                   <p className={`font-bold text-sm ${c.details?.contract_type === '월정기권' ? 'text-white' : 'text-[#1B2A45]'}`}>{c.customers?.details?.company || c.customers?.name}</p>
+                  <PrepayChip details={c.customers?.details} />
                   {c.details?.contract_type === '월정기권' && (
                     <span className="text-[10px] font-bold bg-white text-purple-700 px-2 py-0.5 rounded-full">월정기권</span>
                   )}
