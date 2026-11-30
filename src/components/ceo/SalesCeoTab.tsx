@@ -1011,7 +1011,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     }
 
     return salesPeople.map(name => {
-      const rawCfg = supplyConfig[name] || { supplied: 0, goal: 30, base: 0 }
+      const rawCfg = supplyConfig[name] || { supplied: 0, goal: 0, base: 0 }
       // 값이 비어 있어도 NaN 이 되지 않도록 숫자로 정리
       const cfg = { ...rawCfg, supplied: Number(rawCfg.supplied) || 0, goal: Number(rawCfg.goal) || 0, base: Number(rawCfg.base) || 0 }
       const selfSupplied: number = Number((rawCfg as any).self_supplied) || 0
@@ -1094,7 +1094,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
   function openSupplyEdit() {
     const draft: Record<string, { supplied: string; goal: string; base: string }> = {}
     for (const name of salesPeople) {
-      const cfg = supplyConfig[name] || { supplied: 0, goal: 30, base: 0 }
+      const cfg = supplyConfig[name] || { supplied: 0, goal: 0, base: 0 }
       draft[name] = {
         supplied: String(cfg.supplied),
         goal:     String(cfg.goal),

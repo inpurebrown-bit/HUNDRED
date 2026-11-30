@@ -50,11 +50,6 @@ interface Props {
 }
 
 // ── Constants ──────────────────────────────────────────────────────────
-const MONTHLY_GOALS: Record<string, number> = {
-  'hd-sales1': 40,
-  'hd-sales2': 20,
-}
-
 // All sales users for assignee dropdown (legacy — replaced by dynamic salesUserNames)
 const SALES_USERS: string[] = []
 
@@ -681,8 +676,8 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   const myExtraWeight = calcExtraCounts((customers as any[]).filter(c => !isNewModel(c)), thisMonth).reduce((s, x) => s + x.weight, 0)
   const myTotalContracted = (mySupplyCfg ? (Number(mySupplyCfg.base) || 0) + myDbContracted : myDbContracted) + myExtraWeight
 
-  // 월 목표: supply_config.goal 우선, 없으면 MONTHLY_GOALS 폴백
-  const monthlyGoal = mySupplyCfg?.goal ?? MONTHLY_GOALS[username] ?? 30
+  // 월 목표: 본인이 정한 값만 쓴다. 안 정했으면 0(미설정) — 기본값을 채우면 남의 목표처럼 보인다
+  const monthlyGoal = Number(mySupplyCfg?.goal) || 0
   // 달성률은 가중 계약수 기준
   const monthContractCount = myTotalContracted
 
@@ -697,7 +692,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     : 0
   const tomorrowSupplyNeeded = calcRecommendedSupply(contractRate, bizElapsed)
 
-  const achievementRate = Math.min(100, Math.round(monthContractCount / monthlyGoal * 100))
+  const achievementRate = monthlyGoal > 0 ? Math.min(100, Math.round(monthContractCount / monthlyGoal * 100)) : 0
   const remaining = Math.max(0, monthlyGoal - monthContractCount)
   const dailyPaceNeeded = bizRemaining > 0 ? (remaining / bizRemaining).toFixed(1) : '0'
   const onPaceCount = bizTotal > 0 ? Math.round((monthlyGoal / bizTotal) * bizElapsed) : 0
@@ -1166,9 +1161,9 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                       <div className="flex items-baseline gap-2">
                         <span className="text-2xl font-black text-white">{fmtV(total)}</span>
                         <button
-                          onClick={() => { setGoalEditValue(String(target)); setGoalEditOpen(true) }}
+                          onClick={() => { setGoalEditValue(target > 0 ? String(target) : ''); setGoalEditOpen(true) }}
                           className="text-sm text-white/50 hover:text-white/80 hover:underline transition-colors"
-                        >/ {target}개 목표 ✏️</button>
+                        >{target > 0 ? `/ ${target}개 목표 ✏️` : '목표 설정하기 ✏️'}</button>
                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${achievePct >= 100 ? 'bg-emerald-400/20 text-emerald-300' : achievePct >= 60 ? 'bg-blue-400/20 text-blue-300' : 'bg-amber-400/20 text-amber-300'}`}>
                           {achievePct}%
                         </span>
@@ -1176,7 +1171,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                     </div>
                     <div className="text-right">
                       <p className="text-[10px] text-white/40">{thisMonth} · 영업일 {bizElapsed}/{bizTotal}일</p>
-                      <p className="text-xs font-bold text-white/70 mt-0.5">잔여 {bizRemaining}일 · 목표까지 {fmtV(needed)}개</p>
+                      <p className="text-xs font-bold text-white/70 mt-0.5">잔여 {bizRemaining}일{target > 0 ? ` · 목표까지 ${fmtV(needed)}개` : ''}</p>
                       <p className="text-[11px] text-[#C5A258] font-black mt-1">
                         {thisMonthTotalRevenueNet > 0
                           ? (thisMonthTotalRevenueNet >= 100000000
@@ -1269,10 +1264,10 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                       <div className="pr-3">
                         <p className="text-[9px] text-[#C5A258] font-bold mb-0.5 tracking-wide">총결제</p>
                         <p className={`text-xl font-black ${
-                          total >= target ? 'text-emerald-500' :
+                          target > 0 && total >= target ? 'text-emerald-500' :
                           achievePct >= 60 ? 'text-[#C5A258]' : 'text-orange-500'
                         }`}>{fmtV(total)}</p>
-                        <p className="text-[8px] text-gray-400 mt-0.5">/ {target}개 목표</p>
+                        <p className="text-[8px] text-gray-400 mt-0.5">{target > 0 ? `/ ${target}개 목표` : '목표 미설정'}</p>
                       </div>
                       <div className="px-3">
                         <p className="text-[9px] text-teal-500 font-semibold mb-0.5">총결제율</p>
@@ -1284,6 +1279,15 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                       <div className="pl-3">
                         {(() => {
                           // 직접결제율 기준으로 목표 달성에 필요한 직가 가망 수
+                          if (target <= 0) {
+                            return (
+                              <>
+                                <p className="text-[9px] text-gray-400 font-semibold mb-0.5">직가 추가필요</p>
+                                <p className="text-lg font-black text-gray-400">—</p>
+                                <p className="text-[8px] text-gray-300">목표 미설정</p>
+                              </>
+                            )
+                          }
                           if (total >= target) {
                             return (
                               <>
@@ -1316,7 +1320,13 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                     {/* ── 주차별 목표 (영업일 기준, 빨간날 제외) ── */}
                     {(() => {
                       const goal = Number(monthlyGoal)
-                      if (!(goal > 0)) return null
+                      if (!(goal > 0)) return (
+                        <div className="border border-dashed border-gray-300 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2">
+                          <p className="text-[13px] font-bold text-[#0b2140]">{mo + 1}월 목표를 아직 정하지 않았습니다</p>
+                          <p className="text-[12px] text-gray-400">본인 목표를 정하면 주차별 목표가 표시됩니다</p>
+                          <button onClick={() => { setGoalEditValue(''); setGoalEditOpen(true) }} className="px-4 py-2 rounded-lg bg-[#1B2A45] text-white text-xs font-bold">목표 설정하기</button>
+                        </div>
+                      )
                       const kstToday = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 10)
                       const todayDay = Number(kstToday.slice(8, 10))
                       const lastDay = new Date(yr, mo + 1, 0).getDate()
