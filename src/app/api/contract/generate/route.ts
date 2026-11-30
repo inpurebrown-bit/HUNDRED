@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { generateContractPdf, generateContract, type ContractInput } from '@/lib/contract/generate'
 import { mergeContractSettings } from '@/lib/contract/settings'
+import { birthFromResident } from '@/lib/contract/poa'
 import { withLog, nowKstIso } from '@/lib/activityLog'
 
 export const runtime = 'nodejs'
@@ -47,7 +48,26 @@ export async function POST(req: NextRequest) {
   const { data: sv } = await supabaseAdmin.from('settings').select('value').eq('key', 'contract_settings').single()
   const settings = mergeContractSettings(sv?.value)
 
+  // 위임장 빈칸: 연락처·법인등록번호·생년월일은 업체 카드에서 가져온다 (주민번호는 생년월일만 사용)
+  const poa: ContractInput['poa'] = {}
+  if (!blank && (body.customerId || body.opsCaseId)) {
+    try {
+      let ops: any = null, cust: any = null
+      if (body.opsCaseId) ops = (await supabaseAdmin.from('ops_cases').select('customer_id, phone, details').eq('id', body.opsCaseId).single()).data
+      const cid = body.customerId || ops?.customer_id
+      if (cid) {
+        cust = (await supabaseAdmin.from('customers').select('phone, details').eq('id', cid).single()).data
+        if (!ops) ops = (await supabaseAdmin.from('ops_cases').select('customer_id, phone, details').eq('customer_id', cid).limit(1).maybeSingle()).data
+      }
+      const od: any = ops?.details || {}, cd: any = cust?.details || {}
+      poa.phone = cust?.phone || ops?.phone || ''
+      poa.corpNo = od.corp_reg_number || od.incall_journal?.corp_reg_number || cd.corp_reg_number || ''
+      poa.birth = birthFromResident(od.ceo_resident_number || od.incall_journal?.ceo_resident_number || cd.ceo_resident_number)
+    } catch { /* 못 읽으면 빈칸으로 두고 손으로 쓴다 */ }
+  }
+
   const input: ContractInput = {
+    poa,
     type: body.type, feePercent: body.feePercent, client: c, contractDate: body.contractDate, blank,
     prepay: Number(body.prepay) || 0, balance: Number(body.balance) || 0, bookkeeping: !!body.bookkeeping,
     items: body.items || {}, postCare: body.postCare, pLine: !!body.pLine, extraClauses: body.extraClauses || [],
@@ -66,7 +86,7 @@ export async function POST(req: NextRequest) {
     if (blank && !body.customerId && !body.opsCaseId) throw new Error('기록할 카드 없음')
     const summary = body.type === 'v2' ? `선금 ${(Number(body.prepay) || 0).toLocaleString('ko-KR')}원 + 잔금 ${(Number(body.balance) || 0).toLocaleString('ko-KR')}원${body.bookkeeping ? ' (세무기장)' : ''}` : body.type === 'fee' ? `수수료 ${body.feePercent || ''}%` : '월정기(수수료 없음)'
     const logEntry = [{ at: nowKstIso(), by: user.name || '—', role: user.role, action: blank ? '공계약서 출력' : '계약서 생성', detail: blank ? `공계약서 · ${summary}` : `${c.company} · ${summary}` }]
-    const draft = blank ? null : { ...input, company: undefined, textOverrides: undefined, savedAt: nowKstIso(), savedBy: user.name || '' }
+    const draft = blank ? null : { ...input, poa: undefined, company: undefined, textOverrides: undefined, savedAt: nowKstIso(), savedBy: user.name || '' }
     const save = async (table: 'customers' | 'ops_cases', id: string) => {
       const { data: row } = await supabaseAdmin.from(table).select('details').eq('id', id).single()
       if (row) await supabaseAdmin.from(table).update({ details: { ...withLog(row.details, row.details, logEntry), ...(draft ? { contract_draft: draft } : {}) } }).eq('id', id)

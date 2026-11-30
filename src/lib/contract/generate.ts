@@ -5,14 +5,23 @@ import JSZip from 'jszip'
 import tplFee from './tplFee'
 import tplNoFee from './tplNoFee'
 import bgImage from './bgImage'
+import { appendPoaHwpx, appendPoaPdf, type PoaData } from './poa'
 
 export type ContractType = 'fee' | 'nofee' | 'v2'   // v2: 1년 관리비(선금·잔금) — 지금 쓰는 유일한 계약. fee·nofee 는 옛 계약 재출력용
 
-export interface CompanyInfo { name: string; bizNo: string; address: string; ceo: string; bank: string; account: string; holder: string }
+export interface CompanyInfo { name: string; bizNo: string; address: string; ceo: string; bank: string; account: string; holder: string; tel?: string }
 export const DEFAULT_COMPANY: CompanyInfo = {
   name: '헌드레드컨설팅', bizNo: '533-36-01551', address: '서울특별시 구로구 디지털로243, G-하이시티 911호',
-  ceo: '백승협', bank: '기업은행', account: '420-102301-04-016', holder: '헌드레드컨설팅 (백승협)',
+  ceo: '백승협', bank: '기업은행', account: '420-102301-04-016', holder: '헌드레드컨설팅 (백승협)', tel: '1844-2599',
 }
+
+// 1년 관리비(선금·잔금) 계약에 늘 들어가는 특약 — 2026-11-30 대표 확정
+const V2_STANDARD_CLAUSES = [
+  '"을"이 제공하는 진단·분석 보고서는 "갑"이 제출한 자료를 기초로 하며, 그 밖의 개인정보는 별도로 수집·이용하지 아니하고 공개된 통계·공고, 시장 흐름에 대한 판단과 "을"의 컨설팅 경험·노하우를 더하여 작성한다.',
+  '보고서는 제출된 자료를 바탕으로 만들어지므로 분석 범위와 상세 정도는 자료의 종류·양과 사업의 진행 단계에 따라 달라질 수 있으며, 자료가 적은 초기 사업장은 현황 평가보다 향후 준비 방향 제시를 중심으로 구성한다. "갑"이 추가 자료를 제출하면 "을"은 이를 반영하여 보완한다.',
+  '착수금은 별지 1에 기재된 업무 전반의 수행을 위하여 지급되는 것으로, 각 업무의 산출물은 그 수행 과정의 일부를 이룬다.',
+]
+const V2_REPLACE: [string, string][] = [['업체 진단 및 진단보고서 전달', '경영현황 종합진단 및 진단보고서 전달']]
 
 // 별지 1 업무 표의 행 (표 안의 행 번호와 같다)
 export type ItemKey = 'diag' | 'venture' | 'lab' | 'inno' | 'main' | 'plan' | 'patent' | 'rnd'
@@ -43,6 +52,7 @@ export interface ContractInput {
   replaceText?: [string, string][]            // 완성된 본문의 글 바꾸기(검토용 시안)
   company?: CompanyInfo
   textOverrides?: Record<string, string>      // 대표가 고친 본문 (원문 → 새 문구)
+  poa?: { corpNo?: string; birth?: string; phone?: string }   // 위임장에만 쓰는 업체 정보 (카드에서 서버가 채움)
   blank?: boolean                             // 공계약서: 업체·금액·날짜를 모두 비워 현장에서 직접 쓰게 한다 (미팅용)
 }
 
@@ -215,7 +225,8 @@ async function prepare(inp: ContractInput, forPdf = false) {
       else if (bal > 0) autoClauses.push(`착수금 ${won(tot)}원(부가가치세 별도)은 선금 ${won(pre)}원과 잔금 ${won(bal)}원의 합계이다. "갑"의 요청에 따라 선금 ${won(pre)}원만 먼저 받고, 나머지 잔금 ${won(bal)}원은 계약 체결일로부터 90일 이내에 지급하기로 한다.`)
       else autoClauses.push(`착수금 ${won(tot)}원(부가가치세 별도)은 계약 체결 시 선금으로 전액 지급한다.`)
     }
-    const allClauses = [...autoClauses, ...(inp.extraClauses || []).filter(c => c.trim())]
+    if (v2) autoClauses.push(...V2_STANDARD_CLAUSES)
+    const allClauses = [...autoClauses, ...(inp.extraClauses || []).filter(c => c.trim() && !(v2 && V2_STANDARD_CLAUSES.includes(c.trim())))]
     ps.forEach((b, k) => {
       const t = textOf(b.xml)
       let x = b.xml
@@ -348,7 +359,7 @@ async function prepare(inp: ContractInput, forPdf = false) {
   }
   // 글을 바꾼 문단의 줄 배치 정보는 한글이 열 때 다시 계산하게 지운다
   s0 = stripLayout(s0); s1 = stripLayout(s1); s2 = stripLayout(s2)
-  for (const [from, to] of inp.replaceText || []) { s0 = s0.split(from).join(to); s1 = s1.split(from).join(to); s2 = s2.split(from).join(to) }
+  for (const [from, to] of [...(inp.type === 'v2' ? V2_REPLACE : []), ...(inp.replaceText || [])]) { s0 = s0.split(from).join(to); s1 = s1.split(from).join(to); s2 = s2.split(from).join(to) }
   return { zip, header, s0, s1, s2 }
 }
 
@@ -404,6 +415,28 @@ function polishHwpx(header0: string, s0: string, s1: string) {
     }
   }
 
+  // 특약이 긴 계약(P라인 등)은 특약~서명란만 조금 작게 — 서명란이 혼자 다음 쪽으로 넘어가지 않게
+  {
+    const ps = paragraphs(s0)
+    const from = ps.findIndex(b => /^제\s*13\s*조/.test(textOf(b.xml).trim()))
+    const length = from < 0 ? 0 : ps.slice(from).reduce((a, b) => a + (b.xml.includes('<hp:tbl') ? 0 : textOf(b.xml).length), 0)
+    if (length > 1150) {
+      const tight = cloner('paraPr', 'paraProperties', x => x.replace(/(<hh:lineSpacing type="PERCENT" value=")\d+"/g, '$1130"'))
+      for (let k = ps.length - 1; k >= from; k--) {
+        const b = ps[k]
+        if (b.xml.includes('<hp:tbl') || b.xml.includes('<hp:secPr')) continue
+        s0 = s0.slice(0, b.start) + setPara(b.xml, tight).replace(/charPrIDRef="(\d+)"/g, (_m, id) => 'charPrIDRef="' + small(id) + '"') + s0.slice(b.end)
+      }
+    }
+  }
+
+  // 본문 전체에서 연달아 있는 빈 줄은 하나만 남긴다 (쪽에 여유를 만든다)
+  {
+    const ps = paragraphs(s0)
+    const blank = (k: number) => !!ps[k] && !textOf(ps[k].xml).trim() && !ps[k].xml.includes('<hp:tbl') && !ps[k].xml.includes('<hp:secPr')
+    for (let k = ps.length - 1; k > 0; k--) if (blank(k) && blank(k - 1)) s0 = s0.slice(0, ps[k].start) + s0.slice(ps[k].end)
+  }
+
   // 2) 별지 2: 새 쪽에서 시작, 빈 줄 제거, 설명 글은 작게
   {
     const ps = paragraphs(s1)
@@ -446,11 +479,23 @@ function polishHwpx(header0: string, s0: string, s1: string) {
   return { header, s0: stripLayout(s0), s1: stripLayout(s1) }
 }
 
+// 계약서 뒤에 붙는 위임장의 내용 — 선금·잔금 계약에만
+function poaOf(inp: ContractInput): PoaData {
+  const co = inp.company || DEFAULT_COMPANY, B = !!inp.blank, c = inp.client
+  return {
+    co: { name: co.name, ceo: co.ceo, bizNo: co.bizNo, address: co.address, tel: co.tel },
+    client: B ? {} : { company: c.company, ceo: c.ceo, bizNo: c.bizNo, address: c.address, corpNo: inp.poa?.corpNo, birth: inp.poa?.birth, phone: inp.poa?.phone },
+    contractDate: B ? '' : inp.contractDate,
+  }
+}
+
 // 편집 가능한 한글 파일(.hwpx)
 export async function generateContract(inp: ContractInput): Promise<Buffer> {
   const prepared = await prepare(inp)
   const { zip, s2 } = prepared
-  const { header, s0, s1 } = polishHwpx(prepared.header, prepared.s0, prepared.s1)
+  const polished = polishHwpx(prepared.header, prepared.s0, prepared.s1)
+  const { s0, s1 } = polished
+  const header = inp.type === 'v2' ? await appendPoaHwpx(zip, polished.header, s0, poaOf(inp)) : polished.header
   zip.file('Contents/header.xml', header)
   zip.file('Contents/section0.xml', s0)
   zip.file('Contents/section1.xml', s1)
@@ -489,5 +534,7 @@ export async function listBodyParagraphs(type: ContractType): Promise<string[]> 
 export async function generateContractPdf(inp: ContractInput): Promise<Buffer> {
   const { header, s0, s1, s2 } = await prepare(inp, true)
   const { renderPdf } = await import('./pdf')
-  return renderPdf({ header, sections: [s0, s1, s2], bg: Buffer.from(bgImage, 'base64') })
+  const bg = Buffer.from(bgImage, 'base64')
+  const pdf = await renderPdf({ header, sections: [s0, s1, s2], bg })
+  return inp.type === 'v2' ? appendPoaPdf(pdf, poaOf(inp), bg) : pdf
 }

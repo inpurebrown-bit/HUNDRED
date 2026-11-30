@@ -43,7 +43,7 @@ export const BATCH_KINDS = ['report', 'diag', 'plan']
 // 경영진단 및 자문 계약의 업무수행 3단계(별지2) ← 주황이가 어떤 자료를 보내면 해당 단계 교부로 치는지.
 // 한 가지만 보내도 그 단계는 교부로 계산된다(환불·정산 탭이 이 표를 그대로 쓴다). 2026-11-26 대표 지시.
 export const DIAG_STAGE_GROUPS: { name: string; pct: number; kinds: string[] }[] = [
-  { name: '업체 진단 및 진단보고서 전달', pct: 50, kinds: ['finance', 'report', 'diag'] },
+  { name: '경영현황 종합진단 및 진단보고서 전달', pct: 50, kinds: ['finance', 'report', 'diag'] },
   { name: '회사소개서 작성 및 전달', pct: 20, kinds: ['bizplan'] },
   { name: '연간 계획 및 자문', pct: 30, kinds: ['plan', 'road'] },
 ]
