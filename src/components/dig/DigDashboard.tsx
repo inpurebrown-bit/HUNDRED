@@ -86,9 +86,16 @@ const SCRIPT_SECTIONS = [
   {
     label: '⭐ 심사 기준 — 승인 · 반려 · 부결', color: 'cancel' as const,
     content: [
-      { bold: true,  text: '✅ 승인: 모든 항목이 해당될 때만 (고지 · 니즈 · 정보 · 분명한 동의 · 마무리)' },
-      { bold: true,  text: '↩ 반려: 애매한 것 — 니즈가 분명하지 않음, 마지못한 동의, 거절 뒤 한 번 더 권유, 확인 안 된 항목. 사유를 보고 보완해 재심사' },
-      { bold: true,  text: '⛔ 부결: 규칙 위반 — 거절했는데 두 번 이상 권유, 거절한 고객 접수, 고지 누락, 확정·과장·사칭 표현, 문자 발송 약속. 재심사 없음' },
+      { bold: true,  text: '⛔ 부결 (다시 접수 불가)' },
+      { bold: false, text: '· 제외업종: 유흥·단란주점, 무대에 나가 춤추는 업소, 도박·사행성, 마사지, 부동산 임대, 금융·보험' },
+      { bold: false, text: '· 거절했는데 2번 이상 다시 권유 (광고인 줄 알고 끊으려는 분을 다시 붙잡는 것도 포함) · 끝까지 거절한 분 접수' },
+      { bold: false, text: '· 문자·카톡 발송, 수신거부 요청 무시, 반말·언쟁' },
+      { bold: true,  text: '↩ 반려 (보완하면 인정)' },
+      { bold: false, text: '· 첫 안내(광고·회사명·소재지·출처·수신거부·비용 없음)가 빠졌거나 설명보다 늦음' },
+      { bold: false, text: '· 고객 입에서 "필요하다·궁금하다·알아보고 싶다"는 말이 없음' },
+      { bold: false, text: '· 니즈 확인·기본정보 3가지·통화 희망시간·마무리·010 중 빠진 것' },
+      { bold: false, text: '· 술집·라운지·라이브카페는 영업 형태를 확인하지 않은 것' },
+      { bold: true,  text: '✅ 승인: 위에 해당하는 것이 없을 때' },
     ],
   },
   {
@@ -119,6 +126,7 @@ const SCRIPT_SECTIONS = [
     content: [
       { bold: false, text: '"말씀 감사드려요. 어떤 기관에서 어떤 상품을 검토해 볼 수 있는지 컨설팅 매니저가 자세히 상담드립니다. 들어보시고 결정하시면 됩니다."' },
       { bold: false, text: '(비용을 물을 때) "상담은 비용이 없고, 진행하시게 되면 그때 업종·상황에 맞춰 안내드립니다."' },
+      { bold: true,  text: '(금리를 물을 때) "보통 2%대에서 5%대까지이고, 정확한 금리는 상담에서 확인해 드립니다." ← 5%까지 함께 말합니다' },
       { bold: true,  text: '"내일 전문 컨설턴트가 연락드려도 괜찮으실까요?" ← 분명한 "네"가 있어야 접수' },
       { bold: true,  text: '"받아보실 번호가 010에 몇 번이실까요?" / "통화 편하신 시간대가 언제쯤이실까요?"' },
       { bold: true,  text: '"대표님 성함이 어떻게 되실까요? 네, 알겠습니다. 좋은 하루 보내세요."' },
@@ -144,7 +152,8 @@ const SCRIPT_SECTIONS = [
       { bold: true,  text: '① "관심 없다 / 필요 없다 / 안 한다 / 신청 안 했다 / 싫다"는 말이 나온 경우' },
       { bold: true,  text: '② 정책자금이 필요하지 않다고 판단되는 경우' },
       { bold: true,  text: '③ 단순 호기심 — 대환·캐피탈 여부를 확인해도 고객이 필요하다고 하지 않는 경우' },
-      { bold: true,  text: '④ 마지못해 번호만 준 경우 (어거지 접수 금지 — 자발적 답변만 인정)' },
+      { bold: true,  text: '④ 상담 연락을 받겠다는 대답 없이 번호만 받은 경우' },
+      { bold: true,  text: '⑤ 제외업종 (유흥·단란주점, 춤추는 업소, 도박·사행성, 마사지, 부동산 임대, 금융·보험)' },
     ],
   },
   {
@@ -152,8 +161,8 @@ const SCRIPT_SECTIONS = [
     content: [
       { bold: true,  text: '❌ 거절한 사람에게 계속 말하기 · 거절한 번호에 다시 걸기' },
       { bold: true,  text: '❌ "광고"를 다른 말로 바꾸기 · 고지를 설명 뒤로 미루기' },
-      { bold: true,  text: '❌ 확정·과장 표현 ("무조건 됩니다", "100% 나옵니다") · 지원금·공짜로 꾀기' },
-      { bold: true,  text: '❌ 공공기관·금융기관과 관계 있는 것처럼 말하기 · 목적을 숨기고 대화 끌기' },
+      { bold: true,  text: '❌ 지원금을 공짜로 준다는 식의 말 · 반말 · 고객과 언쟁' },
+      { bold: true,  text: '❌ 본인을 정부·공공기관 직원처럼 말하기 · 첫 안내 전에 "나라에서 해 드린다"부터 말하기' },
       { bold: true,  text: '❌ 문자·카카오톡 전송 · 벨만 울리고 끊기 · 밤 9시 이후 발신 (운영시간 평일 09:30~19:00)' },
     ],
   },
@@ -769,7 +778,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
             {/* 부결 사유 */}
             {resubmitProspect.ceo_comment && (
               <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                <p className="text-[10px] text-red-500 font-bold mb-1">반려 사유 — 아래를 보완한 새 녹취를 올려 주세요</p>
+                <p className="text-[10px] text-red-500 font-bold mb-1">반려 — 아래를 보완한 새 녹취를 올려 주세요</p>
                 <p className="text-sm text-red-700 whitespace-pre-line">{resubmitProspect.ceo_comment}</p>
               </div>
             )}

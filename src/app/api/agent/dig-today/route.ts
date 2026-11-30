@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     if (r.status === 'canceled') continue
     const k = String(r.dig_user_id || r.dig_user_name)
     if (!byUser.has(k)) byUser.set(k, [])
-    byUser.get(k)!.push({ id: r.id, status: r.status, company: r.company || '', reason: r.status === 'rejected' ? (r.ceo_comment || '') : '', review: r.status === 'rejected' ? ((r.recording_analysis as any)?.review?.result || 'return') : '', created_at: r.created_at })
+    byUser.get(k)!.push({ id: r.id, status: r.status, company: r.company || '', reason: r.status === 'rejected' ? (r.ceo_comment || '') : '', review: r.status === 'rejected' ? ((r.recording_analysis as any)?.review?.result || 'return') : '', result_label: r.status === 'rejected' ? ((r.recording_analysis as any)?.review?.result === 'reject' ? '부결' : '반려') : '', created_at: r.created_at })
   }
   const list = members.map(m => {
     const items = byUser.get(String(m.id)) || byUser.get(String(m.name)) || []
