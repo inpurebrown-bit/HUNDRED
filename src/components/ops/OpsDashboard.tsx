@@ -941,11 +941,13 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
     const payAmt     = parseFloat(String(c.customers?.details?.payment_amount || d.payment_amount || '0').replace(/[^0-9.]/g, ''))
     const vatInc     = c.customers?.details?.vat_included
     const contractW  = contractWeight(payAmt, vatInc)  // 계약 당시 가중치
+    // 영업팀 차감은 환불·정산 계산액이 아니라 받은 금액 전액(부가세 제외) — 2026-11-30 대표 지시
+    const salesAmt   = Number(String(c.customers?.details?.net_paid || '0').replace(/[^0-9]/g, '')) || (vatInc === false ? payAmt : Math.round(payAmt / 1.1))
     const contractMonth = (c.customers?.details?.contract_date || c.created_at || '').slice(0, 7)
     const isSameMonth = contractMonth === kstMonth
 
     const ok = window.confirm(
-      `[환불완료 처리]\n\n업체: ${company}\n매출 차감액(환불·정산 기준, 부가세 제외): ${fmtFee}\n계약 차감 가중치: -${contractW}개\n원계약 월: ${contractMonth || '미상'}\n\n환불완료 처리하시겠습니까?`
+      `[환불완료 처리]\n\n업체: ${company}\n환불·정산 반환액(관리팀, 부가세 제외): ${fmtFee}\n영업팀 차감(받은 금액 전액): ${salesAmt.toLocaleString('ko-KR')}원 · -${contractW}개\n원계약 월: ${contractMonth || '미상'}\n\n환불완료 처리하시겠습니까?`
     )
     if (!ok) return
 
@@ -982,7 +984,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
           customerPatch.details = {
             refund_deduction_month: kstMonth,
             refund_deduction_weight: contractW,
-            refund_deduction_amount: feeAmt,
+            refund_deduction_amount: salesAmt,
             refund_deduction_sales: salesUser,
             refund_company: company,
           }
