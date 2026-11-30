@@ -20,7 +20,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 }
 const ACTIVE = ['requested', 'drafting', 'draft_ready', 'approved', 'sending']
 
-interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string }; created_at: string }
+interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string }; created_at: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
 const dateYmd = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isNaN(t) ? '' : new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '') }
@@ -104,6 +104,22 @@ export default function AgentCommandPanel({ caseId, companyName, contractDate = 
     } catch { setMsg('네트워크 오류') }
   }
 
+  const [text, setText] = useState('')
+  const msgJobs = jobs.filter(j => j.kind === 'msg').slice(0, 5)
+  async function sendText() {
+    const body = text.trim()
+    if (!body || !window.confirm(`${companyName} 카톡방에 아래 말을 그대로 보냅니다.
+
+${body}`)) return
+    setBusy('msg'); setMsg('')
+    try {
+      const r = await fetch('/api/agent-jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'msg', text: body, case_id: caseId, company: companyName }) })
+      const j = await r.json()
+      if (!r.ok) setMsg(j.error || '요청 실패')
+      else { setText(''); await load() }
+    } catch { setMsg('네트워크 오류') }
+    setBusy('')
+  }
   const niceName = (o: Output) => niceNameOf(companyName, o)
   const sendNote = '확인하면 주황이가 이 업체 카톡방을 찾아 만들어서 바로 보냅니다.'
   const confirmKinds = (title: string, kinds: string[], extra = '') => setAsk({ title, kinds, body: `${kinds.map(label).join(' · ')}\n${extra}${sendNote}` })
@@ -166,6 +182,30 @@ export default function AgentCommandPanel({ caseId, companyName, contractDate = 
           {receivedAt ? `${new Date(receivedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 체크 · 4종 작성 시작됨` : '체크하면 재무제표 분석·보고서·통합 리포트·수행계획서를 만들어 보냅니다'}
         </span>
       </label>
+
+      {/* 고객 방에 말 보내기 */}
+      <section>
+        <p className="text-[11px] font-bold text-gray-700 mb-1.5">① 고객 방에 말 보내기 <span className="font-normal text-gray-400">· 적은 글 그대로 주황이가 이 업체 카톡방에 올립니다</span></p>
+        <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-2 space-y-1.5">
+          <textarea value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={1000} placeholder="예: 대표님, 사업자등록증과 부가세 과세표준증명원 사진 부탁드립니다."
+            className="w-full rounded-lg border border-sky-200 bg-white px-2.5 py-2 text-[12px] leading-relaxed focus:outline-none focus:border-sky-500" />
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-gray-400 flex-1">{text.length} / 1,000자</span>
+            <button type="button" disabled={!!busy || !text.trim()} onClick={sendText} className="text-[11px] font-bold rounded-md px-3 py-1.5 bg-sky-600 text-white disabled:opacity-35">{busy === 'msg' ? '요청 중…' : '이 방에 보내기'}</button>
+          </div>
+          {msgJobs.map(j => (
+            <div key={j.id} className="rounded-lg bg-white border border-sky-100 px-2.5 py-1.5">
+              <div className="flex items-center gap-2">
+                <span className={'text-[9px] font-bold px-1.5 py-[1px] rounded border ' + (STATUS[j.status]?.cls || '')}>{j.status === 'requested' ? '보내기 대기' : STATUS[j.status]?.label || j.status}</span>
+                <span className="text-[9.5px] text-gray-400 flex-1">{kstMDHM(j.updated_at || j.created_at)}</span>
+                {ACTIVE.includes(j.status) && <button type="button" disabled={!!busy} onClick={() => cancel(j.id)} className="text-[10px] font-bold text-rose-600">중지</button>}
+              </div>
+              <p className="mt-1 text-[10.5px] text-gray-600 whitespace-pre-line">{j.draft?.comment}</p>
+              {j.status === 'failed' && j.error && <p className="mt-0.5 text-[10px] text-rose-600">{j.error}</p>}
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* ② 자동 발송 */}
       <section>

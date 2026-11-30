@@ -21,7 +21,7 @@ const STAGES: Record<string, { label: string; stages: Stage[] }> = {
   patent:  { label: '특허 가출원용 자료 작성', stages: [{ name: '발명 내용 정리 및 선행기술 조사', pct: 30 }, { name: '기술자료 작성 완료', pct: 50 }, { name: '변리사사무소 전달 및 보완 자료 제공', pct: 20 }] },
   rnd:     { label: 'R&D 과제 사업계획서 작성', stages: [{ name: '기술 분석 및 과제 매칭', pct: 20 }, { name: '사업계획서 작성 완료 및 전달', pct: 50 }, { name: '접수 지원 및 평가 대응', pct: 30 }] },
 }
-const KIND_LABEL: Record<string, string> = { g9: '재무제표 핵심 가이드', g10: '절세요령', g11: '정부지원금·인증 로드맵', finance: '재무제표 분석', report: '보고서', diag: '경영진단 통합 리포트', plan: '컨설팅 수행계획서', bizplan: '사업계획서', road: '로드맵' }
+const KIND_LABEL: Record<string, string> = { msg: '안내 메시지', g9: '재무제표 핵심 가이드', g10: '절세요령', g11: '정부지원금·인증 로드맵', finance: '재무제표 분석', report: '보고서', diag: '경영진단 통합 리포트', plan: '컨설팅 수행계획서', bizplan: '사업계획서', road: '로드맵' }
 
 const money = (v: any) => parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10) || 0
 const won = (n: number) => Math.round(n).toLocaleString('ko-KR') + '원'

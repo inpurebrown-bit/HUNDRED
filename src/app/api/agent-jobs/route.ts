@@ -38,6 +38,21 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const kinds: string[] = Array.isArray(body.kinds) ? body.kinds : body.kind ? [body.kind] : []
   const { case_id, company } = body
+  // 고객 방에 말만 보내기 (kind 'msg') — 입력한 글을 주황이가 그 업체 카톡방에 그대로 올린다
+  if (body.kind === 'msg') {
+    const text = String(body.text || '').replace(/\r/g, '').trim()
+    if (!case_id) return NextResponse.json({ error: 'case_id 필요' }, { status: 400 })
+    if (!text) return NextResponse.json({ error: '보낼 말을 입력하세요' }, { status: 400 })
+    if (text.length > 1000) return NextResponse.json({ error: '1,000자까지 보낼 수 있습니다' }, { status: 400 })
+    const same = await supabaseAdmin.from('agent_jobs').select('draft').eq('case_id', case_id).eq('kind', 'msg').in('status', ACTIVE)
+    if (same.error) return NextResponse.json({ error: same.error.message }, { status: 500 })
+    if ((same.data || []).some((r: any) => r.draft?.comment === text)) return NextResponse.json({ error: '같은 말이 이미 전송 대기 중입니다' }, { status: 409 })
+    const { data, error } = await supabaseAdmin.from('agent_jobs')
+      .insert({ kind: 'msg', case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: true, source: 'crm_msg', comment: text } })
+      .select('id, kind, status, created_at')
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ jobs: data }, { status: 201 })
+  }
   // mode 'draft' = 만들기만(작성 완료까지) — 전송은 CRM 의 '전송' 버튼(승인)으로 따로. 기본은 만들어서 바로 보냄.
   const autoSend = body.mode !== 'draft'
   if (!case_id) return NextResponse.json({ error: 'case_id 필요' }, { status: 400 })
