@@ -123,6 +123,40 @@ function calcDig(e: DigEmployee, yearMonth: string) {
 // ─── 유틸 ─────────────────────────────────────────────────
 
 const thisMonth = currentYearMonth
+const prevYm = () => { const [y, m] = currentYearMonth().split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7) }
+const LIVE_FROM = '2026-11'   // 이 달부터는 저장 사본이 아니라 계약 DB 를 따라간다
+
+/** 영업팀 월 개수·매출의 하나뿐인 계산 — 이번 달·지난달·불러오기가 모두 이것을 쓴다 (환불 차감 포함) */
+function salesFromCustomers(customers: any[], ym: string) {
+  const salesByName: Record<string, { amount: number; count: number }> = {}
+  const details: Record<string, Array<{ company: string; amount: number; weight: number; date: string; refund?: boolean }>> = {}
+  for (const [name, v] of Object.entries(buildSalesContractMap(customers, ym))) {
+    salesByName[name] = { amount: v.revenue, count: v.count }
+    details[name] = v.details
+  }
+  for (const c of customers) {
+    if (c.details?.refund_deduction_month !== ym || v2PayrollOn(c, ym)) continue
+    const name = baseSalesName(c.details?.refund_deduction_sales)
+    const w = parseFloat(String(c.details?.refund_deduction_weight || 0)) || 0
+    if (!name || w <= 0) continue
+    const amt = parseFloat(String(c.details?.refund_deduction_amount || 0)) || Math.round(w * 500_000)
+    const row = (salesByName[name] ||= { amount: 0, count: 0 })
+    row.count = Math.max(0, row.count - w)
+    row.amount = Math.max(0, row.amount - amt)
+    ;(details[name] ||= []).push({ company: `[환불차감] ${c.details?.refund_company || c.details?.company || c.name || ''}`, amount: -amt, weight: -w, date: ym, refund: true })
+  }
+  return { salesByName, details }
+}
+function applySales(list: SalesEmployee[], salesByName: Record<string, { amount: number; count: number }>): SalesEmployee[] {
+  return list.map(emp => {
+    if (!emp.name) return emp
+    const key = Object.keys(salesByName).find(k => k === emp.name || k.includes(emp.name) || emp.name.includes(k))
+    if (!key) return { ...emp, contract_revenue: 0, contract_count: 0, performance_bonus: 0 }
+    const v = salesByName[key]
+    const count = Math.round(v.count * 10) / 10
+    return { ...emp, contract_revenue: v.amount, contract_count: count, performance_bonus: count >= 12 ? Math.round(v.amount * 0.05) : 0 }
+  })
+}
 // 큰 금액을 '1.25억' / '1,520만' 으로 (소수점은 둘째 자리까지)
 function fmtM2(v: number): string {
   const a = Math.abs(v), sign = v < 0 ? '-' : ''
@@ -849,44 +883,9 @@ export default function PayrollTab() {
       const [custJson, prData, revData] = await Promise.all([custRes.json(), prRes.json(), revRes.json()])
 
       // 영업팀 — 고객 DB에서 해당 월 계약 집계
-      const liveMap = buildSalesContractMap(custJson.customers || [], yearMonth)
-      const salesByName: Record<string, { amount: number; count: number }> = {}
-      const contractDetails: Record<string, Array<{ company: string; amount: number; weight: number; date: string; refund?: boolean }>> = {}
-      for (const [name, v] of Object.entries(liveMap)) {
-        salesByName[name]    = { amount: v.revenue, count: v.count }
-        contractDetails[name] = v.details
-      }
-
-      // 환불 차감
-      ;(custJson.customers || []).forEach((c: any) => {
-        const dedMonth = c.details?.refund_deduction_month
-        if (dedMonth !== yearMonth) return
-        if (v2PayrollOn(c, yearMonth)) return
-        const name = baseSalesName(c.details?.refund_deduction_sales)
-        if (!name) return
-        const w = parseFloat(String(c.details?.refund_deduction_weight || 0)) || 0
-        if (w <= 0) return
-        const deductAmt = parseFloat(String(c.details?.refund_deduction_amount || 0)) || Math.round(w * 500_000)
-        if (!salesByName[name]) salesByName[name] = { amount: 0, count: 0 }
-        salesByName[name].count  = Math.max(0, salesByName[name].count - w)
-        salesByName[name].amount = Math.max(0, salesByName[name].amount - deductAmt)
-        if (!contractDetails[name]) contractDetails[name] = []
-        contractDetails[name].push({
-          company: `[환불차감] ${c.details?.refund_company || c.details?.company || c.name || ''}`,
-          amount: -deductAmt, weight: -w, date: dedMonth, refund: true,
-        })
-      })
-      setSalesContractMap(contractDetails)
-
-      const newSalesEmps = salesEmps.map(emp => {
-        if (!emp.name) return emp
-        const key = Object.keys(salesByName).find(k =>
-          k === emp.name || k.includes(emp.name) || emp.name.includes(k))
-        if (!key) return { ...emp, contract_revenue: 0, contract_count: 0, performance_bonus: 0 }
-        const data = salesByName[key]
-        const autoPerf = data.count >= 12 ? Math.round(data.amount * 0.05) : 0
-        return { ...emp, contract_revenue: data.amount, contract_count: data.count, performance_bonus: autoPerf }
-      })
+      const live = salesFromCustomers(custJson.customers || [], yearMonth)
+      setSalesContractMap(live.details)
+      const newSalesEmps = applySales(salesEmps, live.salesByName)
       setSalesEmps(newSalesEmps)
 
       // 관리팀 — revenue API에서 해당 월 ops 수수료·뿌토 집계 (ops_cases 기반 정확한 이력)
@@ -1005,69 +1004,14 @@ export default function PayrollTab() {
         opsContract: contractEntries.reduce((s: number, e: any) => s + (e.amount || 0), 0),
       }
 
-      // 영업팀 — 일반 계약 항목만 집계 (isRefund 제외)
-      const salesByName: Record<string, { amount: number; count: number }> = {}
-      const contractDetails: Record<string, Array<{ company: string; amount: number; weight: number; date: string; refund?: boolean }>> = {}
-      for (const e of salesEntries) {
-        if ((e as any).isRefund) continue   // 환불 항목은 아래 별도 처리
-        if ((e as any).isExtra) continue    // 추가 입금(잔금)은 아래에서 갯수·금액 함께 처리
-        if ((e as any).v2) continue         // 새 구조(2026-11-16 이후 체결) 건은 payrollV2 에서 계산
-        const name = baseSalesName(e.sales_user_name)
-        if (!name) continue
-        if (!salesByName[name]) salesByName[name] = { amount: 0, count: 0 }
-        salesByName[name].amount += e.amount || 0
-        const w = contractWeight((e as any).payment_amount, (e as any).vat_included)
-        salesByName[name].count += w > 0 ? w : 1
-        if (!contractDetails[name]) contractDetails[name] = []
-        contractDetails[name].push({
-          company: (e as any).company || '(업체명 없음)',
-          amount: e.amount || 0,
-          weight: w > 0 ? w : 1,
-          date: (e as any).date || '',
-        })
-      }
-
-      // 잔금 등 추가 입금분 (갯수 + 매출 금액)
-      for (const ex of (data.thisMonthExtraCounts || []) as any[]) {
-        if (ex.v2) continue                 // 새 구조 건의 잔금은 payrollV2 에서 계산
-        const name = baseSalesName(ex.name)
-        if (!name) continue
-        if (!salesByName[name]) salesByName[name] = { amount: 0, count: 0 }
-        salesByName[name].count += Number(ex.weight) || 0
-        salesByName[name].amount += Number(ex.amount) || 0
-        if (!contractDetails[name]) contractDetails[name] = []
-        contractDetails[name].push({ company: `${ex.company || ''} (${ex.label || '추가 입금'})`, amount: Number(ex.amount) || 0, weight: Number(ex.weight) || 0, date: ex.date || '' })
-      }
-
-      // thisMonthSales에 포함된 환불 차감 항목 반영 (API가 weight deduct 포함해서 반환)
-      for (const e of salesEntries) {
-        if (!(e as any).isRefund) continue
-        if ((e as any).v2) continue         // 새 구조 건의 해지·정산 차감은 payrollV2 에서
-        const name = baseSalesName(e.sales_user_name)
-        if (!name) continue
-        if (!salesByName[name]) salesByName[name] = { amount: 0, count: 0 }
-        salesByName[name].amount += (e.amount || 0)  // 음수 → 차감
-        if (!contractDetails[name]) contractDetails[name] = []
-        contractDetails[name].push({
-          company: `[환불차감] ${(e as any).company || ''}`,
-          amount: e.amount || 0,
-          weight: 0,
-          date: (e as any).date || '',
-          refund: true,
-        } as any)
-      }
-
       setRevTotals(newRevTotals)
 
-      setSalesContractMap(contractDetails)
-      const newSalesEmps = currentSales.map(emp => {
-        if (!emp.name) return emp
-        const key = Object.keys(salesByName).find(k => k === emp.name || k.includes(emp.name) || emp.name.includes(k))
-        if (!key) return { ...emp, contract_revenue: 0, contract_count: 0, performance_bonus: 0 }
-        const rev = salesByName[key]
-        const autoPerf = rev.count >= 12 ? Math.round(rev.amount * 0.05) : 0
-        return { ...emp, contract_revenue: rev.amount, contract_count: rev.count, performance_bonus: autoPerf }
-      })
+      // 영업팀 — 고객 DB 계약 기준(지난달·불러오기와 같은 계산)
+      const custAll = await (await fetch('/api/customers?scope=payroll')).json()
+      if (!Array.isArray(custAll.customers)) throw new Error('고객 목록 없음')   // 못 읽었으면 0 으로 덮어쓰지 않는다
+      const live = salesFromCustomers(custAll.customers, yearMonth)
+      setSalesContractMap(live.details)
+      const newSalesEmps = applySales(currentSales, live.salesByName)
       setSalesEmps(newSalesEmps)
 
       // 관리팀 — 급여 귀속: role='ops' 계정 케이스만 개인 귀속 (대표 케이스 제외)
@@ -1265,7 +1209,23 @@ export default function PayrollTab() {
         await autoLoad(freshOps, freshSales, freshCosts, freshDig)
       } else {
         setMsg('불러오기 완료')
-        await loadPastContractMap(yearMonth)
+        if (yearMonth === prevYm() && yearMonth >= LIVE_FROM) {
+          try {
+            const cj = await (await fetch('/api/customers?scope=payroll')).json()
+            if (token === loadToken.current && Array.isArray(cj.customers)) {
+              const live = salesFromCustomers(cj.customers, yearMonth)
+              setSalesContractMap(live.details)
+              const synced = applySales(freshSales, live.salesByName)
+              if (JSON.stringify(synced) !== JSON.stringify(freshSales)) {
+                setSalesEmps(synced)
+                await doSave(freshOps, synced, freshCosts, d.revenue_totals || null, yearMonth, freshDig)
+                setMsg('불러오기 완료 — 계약 내역에 맞춰 갱신했습니다')
+              }
+            }
+          } catch { setMsg('불러오기 완료 (계약 내역 대조는 실패)') }
+        } else {
+          await loadPastContractMap(yearMonth)
+        }
         await loadPastOpsEntries(yearMonth)
       }
     } else {

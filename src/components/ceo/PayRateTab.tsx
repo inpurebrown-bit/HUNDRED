@@ -187,11 +187,11 @@ function EmpCard({
   const supplyCount   = Object.values(dailySupplies).reduce((s, v) => s + Number(v || 0), 0)
 
   // 자동집계값 우선 사용 — DB 저장값이 0이면 API 실시간값으로 보완 (DB 초기화 복구)
-  const supplyPayment    = Math.max(Number(row.supply_payment),  autoData.supply_payment)
+  const supplyPayment    = ym >= '2026-11' ? autoData.supply_payment : Math.max(Number(row.supply_payment), autoData.supply_payment)
   const directCountRaw   = Math.max(Number(row.direct_count),    autoData.direct_count)
   const directAdjustment = Number(row.direct_adjustment ?? 0)  // 대표 수동 차감 (음수)
   const directCount      = Math.max(0, directCountRaw + directAdjustment)
-  const directPayment    = Math.max(Number(row.direct_payment),  autoData.direct_payment)
+  const directPayment    = ym >= '2026-11' ? autoData.direct_payment : Math.max(Number(row.direct_payment), autoData.direct_payment)
 
   const total       = supplyPayment + directPayment
   // 공가 결제 중 자체공급(발굴팀) 몫을 따로 떼어 한경연 공급 결제율과 자체공급 결제율을 분리
@@ -536,11 +536,12 @@ function PayRateSubView() {
             const key  = cleanName(row.name)
             const auto = aMap[key]
             const goal = goalMap[key]   // supply-config에서 가져온 직원 목표
-            const synced = auto ? {
+            const live = month >= '2026-11'
+            const synced = auto || live ? {
               ...row,
-              supply_payment: Math.max(Number(row.supply_payment),  auto.supply_payment),
-              direct_count:   Math.max(Number(row.direct_count),    auto.direct_count),
-              direct_payment: Math.max(Number(row.direct_payment),  auto.direct_payment),
+              supply_payment: live ? (auto?.supply_payment || 0) : Math.max(Number(row.supply_payment), auto!.supply_payment),
+              direct_count:   Math.max(Number(row.direct_count), auto?.direct_count || 0),
+              direct_payment: live ? (auto?.direct_payment || 0) : Math.max(Number(row.direct_payment), auto!.direct_payment),
             } : row
             // supply-config goal이 있으면 target을 항상 그 값으로 덮어씀 (읽기전용)
             return goal > 0 ? { ...synced, target: goal } : isRevMonth(month) ? { ...synced, target: 0 } : synced
