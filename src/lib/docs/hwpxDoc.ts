@@ -14,7 +14,7 @@ export type DocBlock =
 // rowH: 표 한 줄 높이(기본 1700), gap: 표 뒤·소제목 앞 빈 줄 수 — 한 쪽짜리 서식이 위쪽에만 몰리지 않게 쪽을 알맞게 채울 때 쓴다
 export interface DocContent { title: string; subtitle?: string; blocks: DocBlock[]; rowH?: number; gap?: number
   // 새 디자인(남색 머리띠·색 표) 한글 파일. bg 는 쪽 배경 그림(jpg)
-  v2?: boolean; bg?: Buffer; compact?: boolean }
+  v2?: boolean; bg?: Buffer; compact?: boolean; brand?: string }
 // 표지·목차를 붙일 때 쓰는 정보 (정관 내려받기용)
 export interface CoverOpts { org: string; version: string; date: string; eyebrow?: string }
 
@@ -81,13 +81,14 @@ export async function buildDocParts(doc: DocContent, cover?: CoverOpts, mode: 'h
     if (o.widths) { const ws = o.widths.reduce((a, v) => a + v, 0); widths = o.widths.map(v => Math.round((v / ws) * total)) }
     const over = widths.reduce((a, v) => a + v, 0) - total
     widths[widths.indexOf(Math.max(...widths))] -= over
-    const cell = (txt: string, r: number, c: number, head: boolean) => {
+    const cell = (txt: string, r: number, c: number, head: boolean, span = 1) => {
       const bf = !V2 ? (head ? 9 : 5) : head ? (o.form ? fills.label : fills.head) : !o.form && !o.center && r % 2 === 0 ? fills.zebra : fills.plain
       const mid = !!o.center
       const ps = String(txt ?? '').split('\n').map(line => para(line, head ? (V2 ? V2.white : CP.cellHead) : CP.cell, head ? '21' : mid ? '21' : '22')).join('')
-      return `<hp:tc name="" header="${head ? 1 : 0}" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${bf}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${ps}</hp:subList><hp:cellAddr colAddr="${c}" rowAddr="${r}"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="${widths[c]}" height="${o.heights?.[r] ?? rowH}"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>`
+      return `<hp:tc name="" header="${head ? 1 : 0}" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${bf}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${ps}</hp:subList><hp:cellAddr colAddr="${c}" rowAddr="${r}"/><hp:cellSpan colSpan="${span}" rowSpan="1"/><hp:cellSz width="${widths.slice(c, c + span).reduce((a, v) => a + v, 0)}" height="${o.heights?.[r] ?? rowH}"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>`
     }
-    const trs = rows.map((row, r) => `<hp:tr>${Array.from({ length: nC }, (_, c) => cell(row[c] ?? '', r, c, o.form ? !!o.labelCols?.includes(c) : r === 0)).join('')}</hp:tr>`).join('')
+    // 칸 글이 '<' 이면 왼쪽 칸에 합친다
+    const trs = rows.map((row, r) => `<hp:tr>${Array.from({ length: nC }, (_, c) => { if (row[c] === '<') return ''; let span = 1; while (row[c + span] === '<') span++; return cell(row[c] ?? '', r, c, o.form ? !!o.labelCols?.includes(c) : r === 0, span) }).join('')}</hp:tr>`).join('')
     return `<hp:p id="0" paraPrIDRef="${o.right ? 24 : 25}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${CP.cell}"><hp:tbl id="${tblId++}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="1" rowCnt="${nR}" colCnt="${nC}" cellSpacing="0" borderFillIDRef="5" noAdjust="0"><hp:sz width="${total}" widthRelTo="ABSOLUTE" height="${Array.from({ length: nR }, (_, r) => o.heights?.[r] ?? rowH).reduce((a, v) => a + v, 0)}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/><hp:outMargin left="0" right="0" top="283" bottom="283"/><hp:inMargin left="510" right="510" top="141" bottom="141"/>${trs}</hp:tbl><hp:t/></hp:run></hp:p>`
   }
 
@@ -131,7 +132,7 @@ export async function buildDocParts(doc: DocContent, cover?: CoverOpts, mode: 'h
   let body = cover || V2 ? setText(first, '') : setText(first, doc.title)
   if (V2 && !cover) {
     // 제목 띠: 남색 한 칸 표 안에 제목과 버전
-    const cellXml = `<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${fills.band}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${para(doc.title, V2.title, '22')}${para(`${doc.subtitle || ''}   |   HUNDRED CONSULTING`, V2.sub, '22')}</hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="${W_TOTAL}" height="5200"/><hp:cellMargin left="1700" right="850" top="566" bottom="566"/></hp:tc>`
+    const cellXml = `<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${fills.band}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${para(doc.title, V2.title, '22')}${para(`${doc.subtitle || ''}${doc.brand === undefined ? '   |   HUNDRED CONSULTING' : doc.brand ? '   |   ' + doc.brand : ''}`, V2.sub, '22')}</hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="${W_TOTAL}" height="5200"/><hp:cellMargin left="1700" right="850" top="566" bottom="566"/></hp:tc>`
     body += `<hp:p id="0" paraPrIDRef="25" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${CP.cell}"><hp:tbl id="${tblId++}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="0" rowCnt="1" colCnt="1" cellSpacing="0" borderFillIDRef="5" noAdjust="0"><hp:sz width="${W_TOTAL}" widthRelTo="ABSOLUTE" height="5200" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/><hp:outMargin left="0" right="0" top="0" bottom="566"/><hp:inMargin left="510" right="510" top="141" bottom="141"/><hp:tr>${cellXml}</hp:tr></hp:tbl><hp:t/></hp:run></hp:p>`
     // (새 디자인은 띠 아래 여백을 표 바깥 여백으로만 둔다)
   } else if (!cover) {

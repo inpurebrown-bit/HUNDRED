@@ -40,6 +40,7 @@ export interface ContractInput {
   bookkeeping?: boolean                       // v2: 세무기장(제휴) 이용 → 선금 50만원은 납부된 것으로 갈음
   pLine?: boolean                             // P라인(프리미엄)
   extraClauses?: string[]                     // 추가 특약
+  replaceText?: [string, string][]            // 완성된 본문의 글 바꾸기(검토용 시안)
   company?: CompanyInfo
   textOverrides?: Record<string, string>      // 대표가 고친 본문 (원문 → 새 문구)
   blank?: boolean                             // 공계약서: 업체·금액·날짜를 모두 비워 현장에서 직접 쓰게 한다 (미팅용)
@@ -347,12 +348,109 @@ async function prepare(inp: ContractInput, forPdf = false) {
   }
   // 글을 바꾼 문단의 줄 배치 정보는 한글이 열 때 다시 계산하게 지운다
   s0 = stripLayout(s0); s1 = stripLayout(s1); s2 = stripLayout(s2)
+  for (const [from, to] of inp.replaceText || []) { s0 = s0.split(from).join(to); s1 = s1.split(from).join(to); s2 = s2.split(from).join(to) }
   return { zip, header, s0, s1, s2 }
+}
+
+// ── 한글 파일 마감 손질 (PDF 는 따로 그리므로 건드리지 않는다) ──
+//  · 별지 2 업무 칸을 업무별로 세로 병합하고 가운데 정렬  · 별지 2 는 새 쪽에서 시작해 한 쪽에 담는다
+//  · 본문 끝의 중복 계좌 안내를 지워 한 줄짜리 쪽이 생기지 않게  · 조 제목만 쪽 끝에 남지 않게
+function polishHwpx(header0: string, s0: string, s1: string) {
+  let header = header0
+  const grow = (list: 'charProperties' | 'paraProperties', items: string[]) => {
+    if (!items.length) return
+    header = header.replace('</hh:' + list + '>', items.join('') + '</hh:' + list + '>')
+      .replace(new RegExp('(<hh:' + list + ' itemCnt=")(\\d+)'), (_m, a, n) => a + (Number(n) + items.length))
+  }
+  const cloner = (tag: 'charPr' | 'paraPr', list: 'charProperties' | 'paraProperties', change: (x: string) => string) => {
+    const cache: Record<string, string> = {}
+    return (id: string) => {
+      if (cache[id]) return cache[id]
+      const m = header.match(new RegExp('<hh:' + tag + ' id="' + id + '"[\\s\\S]*?</hh:' + tag + '>'))
+      if (!m) return id
+      const nid = String(Math.max(...[...header.matchAll(new RegExp('<hh:' + tag + ' id="(\\d+)"', 'g'))].map(x => +x[1])) + 1)
+      grow(list, [change(m[0].replace('id="' + id + '"', 'id="' + nid + '"'))])
+      cache[id] = nid
+      return nid
+    }
+  }
+  const keepNext = cloner('paraPr', 'paraProperties', x => x.replace(/keepWithNext="0"/, 'keepWithNext="1"'))
+  const small = cloner('charPr', 'charProperties', x => x.replace(/height="(\d+)"/, (_m, h) => 'height="' + Math.min(Number(h), 850) + '"'))
+  const setPara = (x: string, pp: (id: string) => string) => x.replace(/paraPrIDRef="(\d+)"/, (_m, id) => 'paraPrIDRef="' + pp(id) + '"')
+
+  // 1) 본문: 끝의 계좌 안내 삭제, 조 제목은 다음 줄과 함께
+  {
+    const ps = paragraphs(s0)
+    const last = [...ps].reverse().find(b => textOf(b.xml).trim())
+    for (const b of [...ps].reverse()) {
+      const t = textOf(b.xml).trim()
+      if (b === last && /^※.*예금주/.test(t)) s0 = s0.slice(0, b.start) + s0.slice(b.end)
+      else if (/^제\s*\d+\s*조\s*【/.test(t) && !b.xml.includes('<hp:tbl')) s0 = s0.slice(0, b.start) + setPara(b.xml, keepNext) + s0.slice(b.end)
+    }
+  }
+
+  // 특약부터 서명란까지: 빈 줄을 줄이고(한 줄만 남김), 확인 문구~담당자 칸은 갈라지지 않게 묶는다
+  {
+    const ps = paragraphs(s0)
+    const from = ps.findIndex(b => /^제\s*13\s*조/.test(textOf(b.xml).trim()))
+    const sign = ps.findIndex(b => /별지 1\(업무범위 확인서\) 및 별지 2/.test(textOf(b.xml)))
+    if (from >= 0) {
+      const blank = (k: number) => !!ps[k] && !textOf(ps[k].xml).trim() && !ps[k].xml.includes('<hp:tbl') && !ps[k].xml.includes('<hp:secPr')
+      for (let k = ps.length - 1; k > from; k--) {
+        const b = ps[k]
+        if (blank(k) && (blank(k - 1) || (sign >= 0 && k > sign))) s0 = s0.slice(0, b.start) + s0.slice(b.end)
+        else if (sign >= 0 && k >= sign && k < ps.length - 1) s0 = s0.slice(0, b.start) + setPara(b.xml, keepNext) + s0.slice(b.end)
+      }
+    }
+  }
+
+  // 2) 별지 2: 새 쪽에서 시작, 빈 줄 제거, 설명 글은 작게
+  {
+    const ps = paragraphs(s1)
+    const at = ps.findIndex(b => /^\[별지 2\]/.test(textOf(b.xml).trim()))
+    if (at >= 0) {
+      for (let k = ps.length - 1; k >= at; k--) {
+        const b = ps[k]
+        let x = b.xml
+        if (k === at) x = x.replace(/pageBreak="0"/, 'pageBreak="1"')
+        else if (!x.includes('<hp:tbl') && !x.includes('<hp:secPr')) x = textOf(x).trim() ? x.replace(/charPrIDRef="(\d+)"/g, (_m, id) => 'charPrIDRef="' + small(id) + '"') : ''
+        s1 = s1.slice(0, b.start) + x + s1.slice(b.end)
+      }
+    }
+  }
+  // 3) 별지 2 업무별 표: 업무 칸 세로 병합 + 모든 칸 가운데(세로) 정렬 + 낮은 줄 높이
+  s1 = s1.replace(/<hp:tbl [^>]*rowCnt="40" colCnt="3"[\s\S]*?<\/hp:tbl>/, tbl => {
+    const rowOf = (tc: string) => +tc.match(/rowAddr="(\d+)"/)![1]
+    const colOf = (tc: string) => +tc.match(/colAddr="(\d+)"/)![1]
+    const first = cells(tbl).filter(tc => colOf(tc) === 0)
+    const starts = first.filter(tc => rowOf(tc) > 0 && textOf(tc).trim()).map(rowOf)
+    const spanOf = new Map(starts.map((r, i) => [r, (starts[i + 1] ?? 40) - r]))
+    const absorbed = new Set<number>()
+    for (const [r, n] of spanOf) for (let k = r + 1; k < r + n; k++) absorbed.add(k)
+    const ROW = 282
+    return tbl.replace(/<hp:tc [\s\S]*?<\/hp:tc>/g, tc => {
+      const r = rowOf(tc), c = colOf(tc)
+      if (c === 0 && absorbed.has(r)) return ''
+      const n = c === 0 ? spanOf.get(r) || 1 : 1
+      let x = tc.replace(/vertAlign="\w+"/, 'vertAlign="CENTER"')
+        .replace(/charPrIDRef="(\d+)"/g, (_m, id) => 'charPrIDRef="' + small(id) + '"')
+        .replace(/(<hp:cellSz width="\d+" height=")\d+"/, '$1' + ROW * n + '"')
+        .replace(/hasMargin="0"/, 'hasMargin="1"')
+        .replace(/<hp:cellMargin [^>]*\/>/, '<hp:cellMargin left="510" right="510" top="60" bottom="60"/>')
+      if (c === 0 && n > 1) x = x.replace(/rowSpan="\d+"/, 'rowSpan="' + n + '"').replace(/paraPrIDRef="\d+"/g, 'paraPrIDRef="21"')
+      return x
+    })
+  })
+  // 별지 쪽은 위 여백을 줄여 별지 2 가 한 쪽에 들어가게
+  s1 = s1.replace(/<hp:margin header="\d+" footer="\d+"([^>]*?)top="\d+"/, '<hp:margin header="1800" footer="1800"$1top="2800"')
+  return { header, s0: stripLayout(s0), s1: stripLayout(s1) }
 }
 
 // 편집 가능한 한글 파일(.hwpx)
 export async function generateContract(inp: ContractInput): Promise<Buffer> {
-  const { zip, header, s0, s1, s2 } = await prepare(inp)
+  const prepared = await prepare(inp)
+  const { zip, s2 } = prepared
+  const { header, s0, s1 } = polishHwpx(prepared.header, prepared.s0, prepared.s1)
   zip.file('Contents/header.xml', header)
   zip.file('Contents/section0.xml', s0)
   zip.file('Contents/section1.xml', s1)
