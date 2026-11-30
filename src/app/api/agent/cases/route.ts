@@ -18,12 +18,12 @@ export async function GET(req: NextRequest) {
     if (!data || data.length < 1000) break
   }
   const ids = [...new Set(all.map(c => c.customer_id).filter(Boolean))]
-  const names: Record<string, { name: string; company: string }> = {}
+  const names: Record<string, { name: string; company: string; contract_date: string }> = {}
   for (let i = 0; i < ids.length; i += 200) {
     const { data } = await supabaseAdmin.from('customers').select('id, name, details').in('id', ids.slice(i, i + 200))
-    for (const c of data || []) names[c.id] = { name: c.name || '', company: c.details?.company || '' }
+    for (const c of data || []) names[c.id] = { name: c.name || '', company: c.details?.company || '', contract_date: String(c.details?.contract_date || '').slice(0, 10) }
   }
-  const hits = all.map(c => ({ case_id: c.id, company: names[c.customer_id]?.company || c.details?.company || c.customer_name || '', representative: names[c.customer_id]?.name || c.customer_name || '', kakao_room: c.details?.kakao_room || '', ops_user: c.ops_user_name || c.details?.ops_user_name || '', stage: c.stage || '' }))
+  const hits = all.map(c => ({ case_id: c.id, company: names[c.customer_id]?.company || c.details?.company || c.customer_name || '', representative: names[c.customer_id]?.name || c.customer_name || '', kakao_room: c.details?.kakao_room || '', ops_user: c.ops_user_name || c.details?.ops_user_name || '', stage: c.stage || '', contract_date: names[c.customer_id]?.contract_date || '' }))
     .filter(h => (room && norm(h.kakao_room) === room) || (q && (norm(h.company).includes(q) || norm(h.representative).includes(q) || norm(h.kakao_room).includes(q))))
     .slice(0, 20)
   return NextResponse.json({ cases: hits })

@@ -20,7 +20,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 }
 const ACTIVE = ['requested', 'drafting', 'draft_ready', 'approved', 'sending']
 
-interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string }; created_at: string }
+interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean }; created_at: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
 const dateYmd = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isNaN(t) ? '' : new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '') }
@@ -121,6 +121,23 @@ ${body}`)) return
     setBusy('')
   }
   const niceName = (o: Output) => niceNameOf(companyName, o)
+  const isManual = (k: string) => jobs.some(j => j.kind === k && j.status === 'sent' && j.draft?.manual)
+  async function setManual(kind: string, on: boolean) {
+    if (!window.confirm(on ? `${label(kind)} — 직접 보내셨나요?
+체크하면 주황이는 이 자료를 보내지 않습니다.` : `${label(kind)} — 직접 보냄 체크를 풀까요?`)) return
+    setBusy('manual' + kind); setMsg('')
+    try {
+      const r = await fetch('/api/agent-jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'manual', on, kind, case_id: caseId, company: companyName }) })
+      const j = await r.json()
+      if (!r.ok) setMsg(j.error || '처리 실패'); else await load()
+    } catch { setMsg('네트워크 오류') }
+    setBusy('')
+  }
+  const ManualCheck = ({ k }: { k: string }) => (
+    <label className={'flex items-center gap-1 text-[10px] font-bold shrink-0 cursor-pointer ' + (isManual(k) ? 'text-violet-700' : 'text-gray-500')}>
+      <input type="checkbox" className="w-3.5 h-3.5 accent-violet-600" checked={isManual(k)} disabled={!!busy} onChange={e => setManual(k, e.target.checked)} />직접 보냄
+    </label>
+  )
   const sendNote = '확인하면 주황이가 이 업체 카톡방을 찾아 만들어서 바로 보냅니다.'
   const confirmKinds = (title: string, kinds: string[], extra = '') => setAsk({ title, kinds, body: `${kinds.map(label).join(' · ')}\n${extra}${sendNote}` })
 
@@ -141,7 +158,8 @@ ${body}`)) return
       <div className="rounded-lg border border-orange-100 bg-white px-2.5 py-2">
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
-          <button type="button" disabled={!!busy || live} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50'}>{st === 'sent' ? '다시 만들기' : '만들기'}</button>
+          <ManualCheck k={k} />
+          <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50'}>{st === 'sent' ? '다시 만들기' : '만들기'}</button>
           <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
         </div>
@@ -219,8 +237,9 @@ ${body}`)) return
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 rounded px-1.5 py-0.5 shrink-0">{a.day}일차</span>
                   <span className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-0 truncate">{label(a.key)}</span>
-                  {j ? <Chip k={a.key} /> : <span className="text-[10px] text-gray-400 shrink-0">{when} 예약</span>}
-                  {(!j || ['failed', 'canceled'].includes(j.status)) && (
+                  {isManual(a.key) ? null : j ? <Chip k={a.key} /> : <span className="text-[10px] text-gray-400 shrink-0">{when} 예약</span>}
+                  <ManualCheck k={a.key} />
+                  {!isManual(a.key) && (!j || ['failed', 'canceled'].includes(j.status)) && (
                     <button type="button" disabled={!!busy} onClick={() => confirmKinds(label(a.key) + ' 지금 보내기', [a.key], '자동 발송 일정을 기다리지 않고 지금 보냅니다.\n')}
                       className="text-[10px] font-semibold text-emerald-700 border border-emerald-200 rounded px-1.5 py-0.5 shrink-0 hover:bg-emerald-50">지금 보내기</button>
                   )}
@@ -229,7 +248,7 @@ ${body}`)) return
               </div>
             )
           })}
-          <p className="text-[10px] text-gray-400 px-1">위 코멘트가 자료와 함께 카톡방에 올라갑니다. 따로 누를 필요가 없습니다.</p>
+          <p className="text-[10px] text-gray-400 px-1">위 코멘트가 자료와 함께 카톡방에 올라갑니다. 이미 직접 보내신 자료는 "직접 보냄"에 체크하면 주황이가 보내지 않습니다.</p>
         </div>
       </section>
 

@@ -61,8 +61,12 @@ export async function POST(req: NextRequest) {
   const dup = await supabaseAdmin.from('agent_jobs').select('kind').eq('case_id', case_id).in('kind', kinds).in('status', ACTIVE)
   if (dup.error) return NextResponse.json({ error: noTable(dup.error.message) ? TABLE_HINT : dup.error.message, needSetup: noTable(dup.error.message) }, { status: 500 })
   const busy = new Set((dup.data || []).map(r => r.kind))
+  // '직접 보냄' 체크된 자료는 주황이가 만들지도 보내지도 않는다
+  const manual = await supabaseAdmin.from('agent_jobs').select('kind, draft').eq('case_id', case_id).in('kind', kinds).eq('status', 'sent')
+  if (manual.error) return NextResponse.json({ error: manual.error.message }, { status: 500 })
+  for (const r of manual.data || []) if ((r.draft as any)?.manual) busy.add(r.kind)
   const todo = kinds.filter(k => !busy.has(k))
-  if (!todo.length) return NextResponse.json({ error: '이미 진행 중인 같은 작업이 있습니다' }, { status: 409 })
+  if (!todo.length) return NextResponse.json({ error: '이미 진행 중이거나 직접 보냄으로 체크된 자료입니다' }, { status: 409 })
 
   const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}) } }))
   const { data, error } = await supabaseAdmin.from('agent_jobs').insert(rows).select('id, kind, status, created_at')
@@ -73,7 +77,25 @@ export async function POST(req: NextRequest) {
 // PATCH { id, action: 'cancel' | 'approve' } : 취소 / 검토 후 승인(자동 발송이 아닌 옛 요청용)
 export async function PATCH(req: NextRequest) {
   const g = await guard(); if (g.err) return g.err
-  const { id, action } = await req.json()
+  const { id, action, case_id, kind, company, on } = await req.json()
+  // 직접 보냄 체크·해제: 담당자가 직접 보낸 자료는 '보냄' 기록을 남겨 자동 발송·재발송을 막는다
+  if (action === 'manual') {
+    if (!case_id || !AGENT_KINDS.includes(kind)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
+    const { data: rows, error: e0 } = await supabaseAdmin.from('agent_jobs').select('id, status, draft').eq('case_id', case_id).eq('kind', kind)
+    if (e0) return NextResponse.json({ error: e0.message }, { status: 500 })
+    const mine = (rows || []).filter((r: any) => r.draft?.manual)
+    const at = new Date().toISOString()
+    let r: { error: { message: string } | null } = { error: null }
+    if (on) {
+      const active = (rows || []).filter((x: any) => ACTIVE.includes(x.status)).map(x => x.id)
+      if (active.length) r = await supabaseAdmin.from('agent_jobs').update({ status: 'canceled', updated_at: at }).in('id', active)
+      if (!r.error && !mine.length) r = await supabaseAdmin.from('agent_jobs').insert({ kind, case_id, company: company || '', room: '직접 전송', status: 'sent', requested_by: g.user.name || '', draft: { manual: true, source: 'manual', auto_send: false }, updated_at: at })
+    } else if (mine.length) {
+      r = await supabaseAdmin.from('agent_jobs').delete().in('id', mine.map(x => x.id))
+    }
+    if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
   if (!id || !['cancel', 'approve'].includes(action)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
   const { data: job } = await supabaseAdmin.from('agent_jobs').select('status').eq('id', id).single()
   if (!job) return NextResponse.json({ error: '작업 없음' }, { status: 404 })
