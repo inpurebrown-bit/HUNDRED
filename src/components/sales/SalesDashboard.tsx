@@ -20,6 +20,7 @@ import {
 } from '@/lib/businessDays'
 import { SUPPLY_RATE_TABLE, calcRecommendedSupply, isActiveRow, contractWeight } from '@/lib/supplyRules'
 import { calcRefundDeductions, calcExtraCounts, extraRevenueSum } from '@/lib/payrollCalc'
+import { qty, qtyText, cnt, isRevMonth, goalField, goalWeight, keepGoals } from '@/lib/salesUnit'
 import { isNewModel } from '@/lib/payrollV2'
 import SalesScheduleTab from './SalesScheduleTab'
 import { baseName } from '@/lib/personName'
@@ -164,18 +165,19 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   const [digProspects, setDigProspects]     = useState<any[]>([])
 
   async function saveGoal() {
-    const num = parseInt(goalEditValue)
+    const num = Number(goalEditValue)
+    const ym = new Date().toISOString().slice(0, 7)
     if (isNaN(num) || num < 0) return
     setGoalSaving(true)
     await fetch('/api/supply-config', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selfGoal: num }),
+      body: JSON.stringify({ selfGoal: num, unit: isRevMonth(ym) ? 'rev' : 'count' }),
     })
     // 로컬 state 즉시 반영
     setSupplyConfig(prev => prev
-      ? { ...prev, [userName]: { ...(prev[userName] || { supplied: 0, base: 0 }), goal: num } }
-      : { [userName]: { supplied: 0, goal: num, base: 0 } }
+      ? { ...prev, [userName]: { ...(prev[userName] || { supplied: 0, base: 0, goal: 0 }), [goalField(ym)]: num } }
+      : { [userName]: { supplied: 0, goal: 0, base: 0, [goalField(ym)]: num } }
     )
     setGoalSaving(false)
     setGoalEditOpen(false)
@@ -251,11 +253,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
       const people = scData.config.people || scData.config
       if (scData.config.month && scData.config.month !== thisMonth) {
         // 지난달 config: goal만 유지하고 supplied/base 초기화
-        const goalOnly: Record<string, any> = {}
-        Object.entries(people).forEach(([k, v]: [string, any]) => {
-          if (v && typeof v === 'object') goalOnly[k] = { supplied: 0, base: 0, goal: v.goal ?? 0 }
-        })
-        setSupplyConfig(goalOnly)
+        setSupplyConfig(keepGoals(people))
       } else {
         setSupplyConfig(people)
       }
@@ -677,7 +675,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   const myTotalContracted = (mySupplyCfg ? (Number(mySupplyCfg.base) || 0) + myDbContracted : myDbContracted) + myExtraWeight
 
   // 월 목표: 본인이 정한 값만 쓴다. 안 정했으면 0(미설정) — 기본값을 채우면 남의 목표처럼 보인다
-  const monthlyGoal = Number(mySupplyCfg?.goal) || 0
+  const monthlyGoal = goalWeight(mySupplyCfg, thisMonth)
   // 달성률은 가중 계약수 기준
   const monthContractCount = myTotalContracted
 
@@ -1157,13 +1155,13 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                   {/* 헤더 */}
                   <div className="bg-gradient-to-r from-[#1B2A45] to-sky-700 px-5 py-2.5 flex items-center justify-between">
                     <div>
-                      <p className="text-[11px] text-white/50 font-medium uppercase tracking-widest mb-0.5">이번달 공급 현황</p>
+                      <p className="text-[11px] text-white/50 font-medium uppercase tracking-widest mb-0.5">이번달 공급 현황{isRevMonth(thisMonth) ? ' · 매출 10만원 단위' : ''}</p>
                       <div className="flex items-baseline gap-2">
-                        <span className="text-2xl font-black text-white">{fmtV(total)}</span>
+                        <span className="text-2xl font-black text-white">{qtyText(total, thisMonth)}</span>
                         <button
-                          onClick={() => { setGoalEditValue(target > 0 ? String(target) : ''); setGoalEditOpen(true) }}
+                          onClick={() => { setGoalEditValue(target > 0 ? qtyText(target, thisMonth) : ''); setGoalEditOpen(true) }}
                           className="text-sm text-white/50 hover:text-white/80 hover:underline transition-colors"
-                        >{target > 0 ? `/ ${target}개 목표 ✏️` : '목표 설정하기 ✏️'}</button>
+                        >{target > 0 ? `/ ${qtyText(target, thisMonth)}${cnt(thisMonth, '개')} 목표 ✏️` : '목표 설정하기 ✏️'}</button>
                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${achievePct >= 100 ? 'bg-emerald-400/20 text-emerald-300' : achievePct >= 60 ? 'bg-blue-400/20 text-blue-300' : 'bg-amber-400/20 text-amber-300'}`}>
                           {achievePct}%
                         </span>
@@ -1171,7 +1169,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                     </div>
                     <div className="text-right">
                       <p className="text-[10px] text-white/40">{thisMonth} · 영업일 {bizElapsed}/{bizTotal}일</p>
-                      <p className="text-xs font-bold text-white/70 mt-0.5">잔여 {bizRemaining}일{target > 0 ? ` · 목표까지 ${fmtV(needed)}개` : ''}</p>
+                      <p className="text-xs font-bold text-white/70 mt-0.5">잔여 {bizRemaining}일{target > 0 ? ` · 목표까지 ${qtyText(needed, thisMonth)}${cnt(thisMonth, '개')}` : ''}</p>
                       <p className="text-[11px] text-[#C5A258] font-black mt-1">
                         {thisMonthTotalRevenueNet > 0
                           ? (thisMonthTotalRevenueNet >= 100000000
@@ -1196,13 +1194,13 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                       <details className="lg:col-span-2 bg-red-50 border border-red-100 rounded-xl overflow-hidden">
                         <summary className="px-3 py-2 cursor-pointer select-none flex items-center justify-between">
                           <span className="text-[9px] font-bold text-red-400 uppercase tracking-widest">이달 환불 차감</span>
-                          <span className="text-[9px] font-bold text-red-500">-{thisMonthRefundWeight}개 / -{thisMonthRefundAmount.toLocaleString('ko-KR')}원</span>
+                          <span className="text-[9px] font-bold text-red-500">-{qtyText(thisMonthRefundWeight, thisMonth)}{cnt(thisMonth, '개')} / -{thisMonthRefundAmount.toLocaleString('ko-KR')}원</span>
                         </summary>
                         <div className="px-3 pb-2 space-y-1">
                           {thisMonthRefunds.map((d, i) => (
                             <div key={i} className="flex items-center justify-between">
                               <span className="text-xs text-red-600">{d.company || '업체명 없음'}</span>
-                              <span className="text-xs font-bold text-red-500">-{d.weight}개 / -{d.amount.toLocaleString('ko-KR')}원</span>
+                              <span className="text-xs font-bold text-red-500">-{qtyText(d.weight, thisMonth)}{cnt(thisMonth, '개')} / -{d.amount.toLocaleString('ko-KR')}원</span>
                             </div>
                           ))}
                         </div>
@@ -1224,7 +1222,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           </div>
                           <div className="rounded-lg bg-emerald-50 px-2 py-1.5 text-center">
                             <p className="text-[9px] text-emerald-500 font-semibold mb-0">공급결제</p>
-                            <p className="text-xl font-black text-emerald-700 leading-none">{fmtV(supPay)}</p>
+                            <p className="text-xl font-black text-emerald-700 leading-none">{qtyText(supPay, thisMonth)}</p>
                             <p className="text-[8px] text-emerald-400 mt-0 leading-tight">공가 계약</p>
                           </div>
                           <div className="rounded-lg bg-blue-50 px-2 py-1.5 text-center">
@@ -1248,7 +1246,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                         </div>
                         <div className="rounded-lg bg-purple-50 px-2 py-1.5 text-center">
                           <p className="text-[9px] text-purple-400 font-semibold mb-0">직접결제</p>
-                          <p className="text-xl font-black text-purple-700 leading-none">{fmtV(dirPay)}</p>
+                          <p className="text-xl font-black text-purple-700 leading-none">{qtyText(dirPay, thisMonth)}</p>
                           <p className="text-[8px] text-purple-400 mt-0 leading-tight">직가 계약</p>
                         </div>
                         <div className="rounded-lg bg-pink-50 px-2 py-1.5 text-center">
@@ -1266,8 +1264,8 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                         <p className={`text-xl font-black ${
                           target > 0 && total >= target ? 'text-emerald-500' :
                           achievePct >= 60 ? 'text-[#C5A258]' : 'text-orange-500'
-                        }`}>{fmtV(total)}</p>
-                        <p className="text-[8px] text-gray-400 mt-0.5">{target > 0 ? `/ ${target}개 목표` : '목표 미설정'}</p>
+                        }`}>{qtyText(total, thisMonth)}</p>
+                        <p className="text-[8px] text-gray-400 mt-0.5">{target > 0 ? `/ ${qtyText(target, thisMonth)}${cnt(thisMonth, '개')} 목표` : '목표 미설정'}</p>
                       </div>
                       <div className="px-3">
                         <p className="text-[9px] text-teal-500 font-semibold mb-0.5">총결제율</p>
@@ -1348,8 +1346,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           w: contractWeight((c as any).details?.payment_amount, (c as any).details?.vat_included),
                         }))
                       const totalNow = Math.max(0, dated.reduce((a, x) => a + x.w, 0) + myExtraWeight - thisMonthRefundWeight)
-                      const r1 = (v: number) => Math.round(v * 10) / 10
-                      const f1 = (v: number) => (r1(v) % 1 === 0 ? String(r1(v)) : r1(v).toFixed(1))
+                      const f1 = (v: number) => String(qty(v, thisMonth))
                       let cumDays = 0
                       const rows = weeks.filter(w => w.days > 0).map(w => {
                         cumDays += w.days
@@ -1372,9 +1369,9 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           <div className="px-5 pt-4 pb-2 flex items-end justify-between flex-wrap gap-2">
                             <div>
                               <h3 className="text-[16px] font-black text-[#0b2140]">{mo + 1}월 주차별 목표</h3>
-                              <p className="text-[12px] text-gray-400 mt-0.5">영업일 {bizTotal}일 기준 · 하루 {f1(goal / bizTotal)}개 · 공휴일 제외</p>
+                              <p className="text-[12px] text-gray-400 mt-0.5">영업일 {bizTotal}일 기준 · 하루 {f1(goal / bizTotal)}{cnt(thisMonth, '개')} · 공휴일 제외{isRevMonth(thisMonth) ? ' · 매출 10만원 단위' : ''}</p>
                             </div>
-                            <p className="text-[12px] text-gray-500">월 목표 <b className="text-[#0b2140] text-[15px]">{goal}개</b></p>
+                            <p className="text-[12px] text-gray-500">월 목표 <b className="text-[#0b2140] text-[15px]">{f1(goal)}{cnt(thisMonth, '개')}</b></p>
                           </div>
                           <div className="overflow-x-auto">
                             <table className="w-full text-center text-[14.5px] min-w-[520px]">
@@ -1384,7 +1381,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                                   <th className="py-2 font-semibold">영업일</th>
                                   <th className="py-2 font-semibold">누적 목표</th>
                                   <th className="py-2 font-semibold">주차 목표</th>
-                                  <th className="py-2 font-semibold">현재 개수</th>
+                                  <th className="py-2 font-semibold">{isRevMonth(thisMonth) ? '현재 실적' : '현재 개수'}</th>
                                   <th className="py-2 font-semibold">부족 / 초과</th>
                                   <th className="py-2 font-semibold">금일 필요</th>
                                 </tr>
@@ -1403,7 +1400,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                                     <td className="py-4">
                                       {r.need === null ? '-' : r.need <= 0
                                         ? <span className="text-emerald-600">달성</span>
-                                        : <span className="text-red-500 text-[16px] font-black">{f1(r.need)}개</span>}
+                                        : <span className="text-red-500 text-[16px] font-black">{f1(r.need)}{cnt(thisMonth, '개')}</span>}
                                     </td>
                                   </tr>
                                 ))}
@@ -1774,15 +1771,15 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                 {!tabSearchQuery && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-center">
-                    <p className="text-[10px] text-gray-400 mb-0.5">이번달 계약</p>
+                    <p className="text-[10px] text-gray-400 mb-0.5">{isRevMonth(thisMonth) ? '이번달 실적' : '이번달 계약'}</p>
                     <p className="text-2xl font-black text-emerald-700">
-                      {(() => { const n = Math.max(0, monthContractCount - thisMonthRefundWeight); return n % 1 === 0 ? n : n.toFixed(1) })()}건
+                      {qtyText(Math.max(0, monthContractCount - thisMonthRefundWeight), thisMonth)}{cnt(thisMonth, '건')}
                     </p>
                     {myExtraWeight > 0 && (
-                      <p className="text-[9px] text-emerald-600 mt-0.5">잔금입금 +{parseFloat(myExtraWeight.toFixed(2))}개</p>
+                      <p className="text-[9px] text-emerald-600 mt-0.5">잔금입금 +{qtyText(myExtraWeight, thisMonth)}{cnt(thisMonth, '개')}</p>
                     )}
                     {thisMonthRefundWeight > 0 && (
-                      <p className="text-[9px] text-red-400 mt-0.5">환불차감 -{thisMonthRefundWeight}개</p>
+                      <p className="text-[9px] text-red-400 mt-0.5">환불차감 -{qtyText(thisMonthRefundWeight, thisMonth)}{cnt(thisMonth, '개')}</p>
                     )}
                   </div>
                   <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 text-center">
@@ -1967,7 +1964,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-2">{thisMonth} 이번달</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { label: '계약 갯수', value: thisMonthContractCount % 1 === 0 ? `${thisMonthContractCount}개` : `${thisMonthContractCount.toFixed(1)}개`, color: 'text-[#C5A258]' },
+                  { label: isRevMonth(thisMonth) ? '실적 (10만원 단위)' : '계약 갯수', value: qtyText(thisMonthContractCount, thisMonth) + cnt(thisMonth, '개'), color: 'text-[#C5A258]' },
                   { label: '본인 매출', value: fmtWon(thisMonthTotalRevenueNet), color: 'text-emerald-600' },
                   { label: '입금액(VAT포함)', value: fmtWon(thisMonthTotalPaid), color: 'text-sky-600' },
                 ].map(s => (
@@ -1981,7 +1978,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                   <p className="text-[9px] text-gray-400 mb-0.5">환불차감</p>
                   {thisMonthRefunds.length > 0 ? (
                     <>
-                      <p className="text-sm font-bold text-red-500">-{thisMonthRefundWeight}개 / -{fmtWon(thisMonthRefundAmount)}</p>
+                      <p className="text-sm font-bold text-red-500">-{qtyText(thisMonthRefundWeight, thisMonth)}{cnt(thisMonth, '개')} / -{fmtWon(thisMonthRefundAmount)}</p>
                       <p className="text-[9px] text-red-400 mt-0.5 truncate">{thisMonthRefunds.map(d => d.company).join(', ')}</p>
                     </>
                   ) : (
@@ -2017,7 +2014,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           </span>
                         </div>
                         <div className="flex items-center gap-3 text-[10px] text-gray-500">
-                          <span className="font-semibold text-[#C5A258]">{mCount % 1 === 0 ? mCount : mCount.toFixed(1)}개</span>
+                          <span className="font-semibold text-[#C5A258]">{isRevMonth(month) ? '실적 ' : ''}{qtyText(mCount, month)}{cnt(month, '개')}</span>
                           <span>입금 {fmtWon(mPaid)}</span>
                           <span className="text-emerald-600 font-semibold">매출 {fmtWon(mRevenue)}</span>
                         </div>
@@ -2044,7 +2041,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
                                     weight === 0.5 ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'
-                                  }`}>{parseFloat(weight.toFixed(2))}개</span>
+                                  }`}>{qtyText(weight, String((c as any).details?.contract_date || ''))}{cnt(String((c as any).details?.contract_date || ''), '개')}</span>
                                   {cancelled
                                     ? <span className="text-[10px] bg-red-100 text-red-600 font-semibold px-1.5 py-0.5 rounded-full">취소</span>
                                     : <span className="text-[10px] bg-emerald-100 text-emerald-700 font-semibold px-1.5 py-0.5 rounded-full">정상</span>
@@ -2236,15 +2233,15 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
       {goalEditOpen && (
         <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4" onClick={() => setGoalEditOpen(false)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xs p-6" onClick={e => e.stopPropagation()}>
-            <h3 className="font-bold text-[#1B2A45] text-base mb-1">이번달 목표 개수 설정</h3>
-            <p className="text-xs text-gray-400 mb-4">본인의 이번달 공급 목표 개수를 입력하세요</p>
+            <h3 className="font-bold text-[#1B2A45] text-base mb-1">{isRevMonth(thisMonth) ? '이번달 목표 매출 설정' : '이번달 목표 개수 설정'}</h3>
+            <p className="text-xs text-gray-400 mb-4">{isRevMonth(thisMonth) ? '10만원 단위로 입력하세요 (100만원 → 10, 150만원 → 15, 부가세 제외)' : '본인의 이번달 공급 목표 개수를 입력하세요'}</p>
             <input
               type="number"
               value={goalEditValue}
               onChange={e => setGoalEditValue(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && saveGoal()}
               className="w-full border border-gray-300 rounded-xl px-4 py-3 text-lg font-bold text-center focus:outline-none focus:border-violet-400"
-              placeholder="예: 30"
+              placeholder={isRevMonth(thisMonth) ? '예: 150 (= 1,500만원)' : '예: 30'}
               autoFocus
               min={0}
             />

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { contractWeight, calcRecommendedSupply } from '@/lib/supplyRules'
+import { qtyText, toWeight, qty, cnt, isRevMonth, goalWeight, REV_FROM } from '@/lib/salesUnit'
 import { selfSupplyStats } from '@/lib/digStats'
 import { isTester } from '@/lib/tester'
 import DigTeamPanel from './DigTeamPanel'
@@ -146,17 +147,17 @@ function NumInput({
   )
 }
 
-function AutoField({ label, field, value, autoVal, idx, onChange }: {
-  label: string; field: string; value: number; autoVal: number; idx: number
+function AutoField({ label, field, value, autoVal, idx, onChange, ym }: {
+  label: string; field: string; value: number; autoVal: number; idx: number; ym: string
   onChange: (i: number, f: string, v: number | string | Record<string, number>) => void
 }) {
-  const fv = (v: number) => (v % 1 === 0 ? String(v) : v.toFixed(1))
+  const fv = (v: number) => qtyText(v, ym)
   return (
     <div className="text-center">
       <p className="text-[12.5px] text-gray-500 font-semibold mb-1">{label}</p>
       <input
-        type="number" min={0} step={0.5} value={value}
-        onChange={e => onChange(idx, field, Number(e.target.value))}
+        type="number" min={0} step={isRevMonth(ym) ? 'any' : 0.5} value={qty(value, ym)}
+        onChange={e => onChange(idx, field, toWeight(Number(e.target.value), ym))}
         className="w-full text-center text-[17px] font-black text-[#0b2140] bg-white rounded-xl border-2 border-gray-100 py-2 hover:border-[#b8995a]/50 focus:outline-none focus:border-[#b8995a] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />
       {autoVal !== value && (
@@ -167,9 +168,9 @@ function AutoField({ label, field, value, autoVal, idx, onChange }: {
 }
 
 function EmpCard({
-  row, idx, we, tw, onChange, onRemove, autoData, selfSupplied = 0, selfPaid = 0, selfToday = 0,
+  ym, row, idx, we, tw, onChange, onRemove, autoData, selfSupplied = 0, selfPaid = 0, selfToday = 0,
 }: {
-  row: EmployeeRow; idx: number; we: number; tw: number
+  ym: string; row: EmployeeRow; idx: number; we: number; tw: number
   onChange: (i: number, f: string, v: number | string | Record<string, number>) => void
   onRemove: (i: number) => void
   autoData: AutoEmpData
@@ -214,7 +215,7 @@ function EmpCard({
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const todayDay    = now.getDate()
 
-  const fmtVal = (v: number) => v % 1 === 0 ? String(v) : v.toFixed(1)
+  const fmtVal = (v: number) => qtyText(v, ym)
   const fmtPct = (v: number | null) => v !== null ? v.toFixed(1) + '%' : '—'
 
   const todayVal = Number(dailySupplies[String(todayDay)] || 0)
@@ -245,14 +246,14 @@ function EmpCard({
       <div>
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-[13px] text-gray-500 font-semibold">총결제 / 목표</p>
+            <p className="text-[13px] text-gray-500 font-semibold">{isRevMonth(ym) ? '실적 / 목표 (매출 10만원 단위)' : '총결제 / 목표'}</p>
             <p className="text-[36px] leading-none font-black tabular-nums mt-1" style={{ color: '#0b2140' }}>
-              {fmtVal(total)}<span className="text-[17px] font-semibold text-gray-400"> / {Number(row.target) || '—'}건</span>
+              {fmtVal(total)}<span className="text-[17px] font-semibold text-gray-400"> / {Number(row.target) ? fmtVal(Number(row.target)) : '—'}{cnt(ym, '건')}</span>
             </p>
           </div>
           <div className="text-right">
             <p className="text-[30px] leading-none font-black tabular-nums" style={{ color: tone }}>{achievePct}%</p>
-            <p className="text-[13px] text-gray-500 mt-1">{needed > 0 ? `목표까지 ${fmtVal(needed)}건` : '목표 달성 🎉'}</p>
+            <p className="text-[13px] text-gray-500 mt-1">{Number(row.target) <= 0 ? '목표 미설정' : needed > 0 ? `목표까지 ${fmtVal(needed)}${cnt(ym, '건')}` : '목표 달성 🎉'}</p>
           </div>
         </div>
         <div className="h-3.5 rounded-full bg-gray-100 overflow-hidden mt-3">
@@ -265,17 +266,17 @@ function EmpCard({
         <div className="rounded-2xl bg-[#0b2140]/[.06] px-3 py-3 text-center">
           <p className="text-[13px] text-gray-500 font-semibold">총결제율</p>
           <p className={`text-[26px] leading-tight tabular-nums ${totalRate !== null ? rateGrade(totalRate, 30).cls : 'font-black text-[#0b2140]'}`}>{fmtPct(totalRate)}</p>
-          <p className="text-[12.5px] text-gray-500">{allSupply > 0 ? `${fmtVal(total)} / ${allSupply}개` : '공급 없음'}</p>
+          <p className="text-[12.5px] text-gray-500">{allSupply > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(total)} · 공급 ${allSupply}개` : `${fmtVal(total)} / ${allSupply}개`) : '공급 없음'}</p>
         </div>
         <div className="rounded-2xl bg-sky-50 px-3 py-3 text-center">
           <p className="text-[13px] text-sky-700 font-semibold">한경연 결제율</p>
           <p className={`text-[26px] leading-tight tabular-nums ${supplyRate !== null ? rateGrade(supplyRate, 40).cls : 'font-black text-sky-800'}`}>{fmtPct(supplyRate)}</p>
-          <p className="text-[12.5px] text-sky-700/70">{supplyCount > 0 ? `${fmtVal(hkPayment)} / ${supplyCount}개` : '공급 없음'}</p>
+          <p className="text-[12.5px] text-sky-700/70">{supplyCount > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(hkPayment)} · 공급 ${supplyCount}개` : `${fmtVal(hkPayment)} / ${supplyCount}개`) : '공급 없음'}</p>
         </div>
         <div className="rounded-2xl bg-emerald-50 px-3 py-3 text-center">
           <p className="text-[13px] text-emerald-700 font-semibold">자체공급 결제율</p>
           <p className="text-[26px] leading-tight font-black text-emerald-800 tabular-nums">{fmtPct(selfRate)}</p>
-          <p className="text-[12.5px] text-emerald-700/70">{selfSupplied > 0 ? `${fmtVal(selfPaidN)} / ${selfSupplied}개` : '받은 건 없음'}</p>
+          <p className="text-[12.5px] text-emerald-700/70">{selfSupplied > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(selfPaidN)} · 공급 ${selfSupplied}개` : `${fmtVal(selfPaidN)} / ${selfSupplied}개`) : '받은 건 없음'}</p>
         </div>
         <div className="rounded-2xl bg-violet-50 px-3 py-3 text-center">
           <p className="text-[13px] text-violet-700 font-semibold">직접 결제율</p>
@@ -294,7 +295,7 @@ function EmpCard({
           <div className="rounded-xl bg-emerald-50 border border-emerald-100 py-2.5 text-[17px] font-black text-emerald-800 tabular-nums">{selfSupplied}</div>
           <p className="text-[11px] text-gray-400 font-semibold mt-1">합계 {allSupply}개</p>
         </div>
-        <AutoField label="공급 결제" field="supply_payment" value={supplyPayment} autoVal={autoData.supply_payment} idx={idx} onChange={onChange} />
+        <AutoField ym={ym} label="공급 결제" field="supply_payment" value={supplyPayment} autoVal={autoData.supply_payment} idx={idx} onChange={onChange} />
         <div className="text-center">
           <p className="text-[12.5px] text-gray-500 font-semibold mb-1">직접수{directAdjustment < 0 && <span className="text-red-400 ml-1">{directAdjustment}</span>}</p>
           <div className="rounded-xl bg-gray-50 border border-gray-100 py-2.5 text-[17px] font-black text-[#0b2140] tabular-nums">{directCount}</div>
@@ -303,7 +304,7 @@ function EmpCard({
             {directAdjustment < 0 && <button title="차감 복원" onClick={() => onChange(idx, 'direct_adjustment', directAdjustment + 1)} className="text-[11px] text-gray-400 hover:bg-gray-100 rounded px-1.5 py-0.5">+1</button>}
           </div>
         </div>
-        <AutoField label="직접 결제" field="direct_payment" value={directPayment} autoVal={autoData.direct_payment} idx={idx} onChange={onChange} />
+        <AutoField ym={ym} label="직접 결제" field="direct_payment" value={directPayment} autoVal={autoData.direct_payment} idx={idx} onChange={onChange} />
       </div>
 
       {/* ── 오늘 DB 공급 갯수 (직접 입력) ── */}
@@ -403,7 +404,7 @@ function PayRateSubView() {
         const goalMap: Record<string, number> = {}
         const scPeople = scJson?.config?.people || {}
         Object.entries(scPeople).forEach(([name, cfg]: [string, any]) => {
-          goalMap[cleanName(name)] = Number(cfg.goal) || 0
+          goalMap[cleanName(name)] = goalWeight(cfg, month)
         })
         {
           const ss = selfSupplyStats(custJson.customers || [], month)
@@ -541,7 +542,7 @@ function PayRateSubView() {
               direct_payment: Math.max(Number(row.direct_payment),  auto.direct_payment),
             } : row
             // supply-config goal이 있으면 target을 항상 그 값으로 덮어씀 (읽기전용)
-            return goal > 0 ? { ...synced, target: goal } : synced
+            return goal > 0 ? { ...synced, target: goal } : isRevMonth(month) ? { ...synced, target: 0 } : synced
           }
           // 영업팀만 포함 (저장된 rows에 관리팀 직원 행 섞인 경우 제거)
           const synced = baseRows
@@ -571,7 +572,7 @@ function PayRateSubView() {
                     direct_count:   auto.direct_count,
                     direct_payment: auto.direct_payment,
                   } : row
-                  return goal > 0 ? { ...r2, target: goal } : r2
+                  return goal > 0 ? { ...r2, target: goal } : isRevMonth(month) ? { ...r2, target: 0 } : r2
                 })
               if (!autoSaveTimer.current) setEmployees(synced)
             } else {
@@ -927,7 +928,7 @@ function PayRateSubView() {
             {employees.length > 0 && employees.every(r => Number(r.target) === 0 && Object.keys(r.daily_supplies || {}).length === 0) && (
               <button onClick={recoverFromPrevRecord} disabled={recovering} className="text-[12.5px] font-bold bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg">{recovering ? '복구 중…' : '🔁 이전 기록 복구'}</button>
             )}
-            {employees.length > 0 && employees.every(r => Number(r.target) === 0) && (
+            {month !== REV_FROM && employees.length > 0 && employees.every(r => Number(r.target) === 0) && (
               <button onClick={copyPrevMonthTargets} disabled={copyingPrev} className="text-[12.5px] font-bold bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-lg">{copyingPrev ? '복사 중…' : '📋 전월 목표 복사'}</button>
             )}
           </div>
@@ -935,9 +936,9 @@ function PayRateSubView() {
 
         {employees.length >= 2 && (
           <div className="rounded-3xl p-5 mb-4 text-white bg-gradient-to-br from-[#10203a] to-[#0a1424] grid grid-cols-2 md:grid-cols-4 gap-3 text-center shadow-[0_18px_40px_-26px_rgba(11,33,64,.8)]">
-            <div><p className="text-[13px] text-white/60 font-semibold">팀 목표</p><p className="text-[28px] font-black tabular-nums">{totTarget}<span className="text-[14px] text-white/50"> 건</span></p></div>
-            <div><p className="text-[13px] text-white/60 font-semibold">팀 총결제</p><p className="text-[28px] font-black tabular-nums text-[#7ee0b5]">{totPayment % 1 === 0 ? totPayment : totPayment.toFixed(1)}<span className="text-[14px] text-white/50"> 건</span></p></div>
-            <div><p className="text-[13px] text-white/60 font-semibold">공급 (한경연 + 자체)</p><p className="text-[28px] font-black tabular-nums">{totSupply}<span className="text-[14px] text-white/50"> + </span><span className="text-[#7ee0b5]">{totSelf}</span></p><p className="text-[12px] text-white/50">자체 결제 {totSelfPaid % 1 === 0 ? totSelfPaid : totSelfPaid.toFixed(1)}건</p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">팀 목표</p><p className="text-[28px] font-black tabular-nums">{qtyText(totTarget, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">팀 총결제</p><p className="text-[28px] font-black tabular-nums text-[#7ee0b5]">{qtyText(totPayment, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">공급 (한경연 + 자체)</p><p className="text-[28px] font-black tabular-nums">{totSupply}<span className="text-[14px] text-white/50"> + </span><span className="text-[#7ee0b5]">{totSelf}</span></p><p className="text-[12px] text-white/50">자체 결제 {qtyText(totSelfPaid, month)}{cnt(month, '건')}</p></div>
             <div><p className="text-[13px] text-white/60 font-semibold">팀 총결제율</p><p className="text-[28px] font-black tabular-nums text-[#E8D080]">{totTotalRate !== null ? totTotalRate.toFixed(1) + '%' : '—'}</p></div>
           </div>
         )}
@@ -945,6 +946,7 @@ function PayRateSubView() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {employees.filter(r => !isTester(r.name)).map((row, i) => (
             <EmpCard
+              ym={month}
               key={i} row={row} idx={i} we={we} tw={tw}
               onChange={updateEmp} onRemove={removeEmp}
               autoData={autoByPerson[cleanName(row.name)] || autoByPerson[row.name] || { supply_payment: 0, direct_count: 0, direct_payment: 0 }}

@@ -45,7 +45,8 @@ export async function PATCH(req: NextRequest) {
 
   // 영업팀: selfGoal만 허용
   if (isSales && !isCeo) {
-    const goalNum = parseInt(body.selfGoal)
+    const goalNum = Number(body.selfGoal)
+    const field = body.unit === 'rev' ? 'goal_rev' : 'goal'   // rev = 10만원 단위 매출 목표(2026-12~)
     if (isNaN(goalNum) || goalNum < 0) return NextResponse.json({ error: '유효하지 않은 목표 수' }, { status: 400 })
 
     // 기존 설정 로드
@@ -64,7 +65,7 @@ export async function PATCH(req: NextRequest) {
 
     const people = cfg.people || {}
     const userName = user.name as string
-    people[userName] = { ...(people[userName] || {}), goal: goalNum }
+    people[userName] = { ...(people[userName] || {}), [field]: goalNum }
     cfg.people = people
 
     const content = JSON.stringify(cfg)

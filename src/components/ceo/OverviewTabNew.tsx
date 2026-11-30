@@ -17,6 +17,7 @@ import {
 } from '@/lib/businessDays'
 import { SUPPLY_RATE_TABLE, isActiveRow, contractWeight, calcRecommendedSupply } from '@/lib/supplyRules'
 import { calcRefundDeductions, calcExtraCounts } from '@/lib/payrollCalc'
+import { qty, qtyText, cnt, isRevMonth, goalWeight, keepGoals } from '@/lib/salesUnit'
 import PayRateTab from './PayRateTab'
 import { baseName } from '@/lib/personName'
 
@@ -99,6 +100,7 @@ interface EmployeeRow {
   dailyNeeded: number | null
   supplyRate?: number | null   // 공급결제율 (%)
   totalRate?: number | null    // 총결제율 (%)
+  ym: string
   supplyCount?: number         // 공급수
 }
 
@@ -174,7 +176,7 @@ function EmployeeTable({ rows, loading }: { rows: EmployeeRow[]; loading: boolea
             <span className="font-bold text-[#1B2A45] text-sm">{row.name}</span>
             {row.dailyNeeded !== null ? (
               <span className="text-xs font-bold text-[#C5A258] bg-[#C5A258]/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                {row.dailyNeeded}건/일
+                {row.dailyNeeded}{cnt(row.ym, '건')}/일
               </span>
             ) : (
               <span className="text-[#1B2A45]/30 text-xs">—</span>
@@ -187,21 +189,21 @@ function EmployeeTable({ rows, loading }: { rows: EmployeeRow[]; loading: boolea
               <p className="text-xs font-semibold text-[#1B2A45]/70">
                 {row.goal === null
                   ? <span className="text-[9px] text-[#C5A258]">미설정</span>
-                  : row.goal + '건'}
+                  : qtyText(row.goal, row.ym) + cnt(row.ym, '건')}
               </p>
             </div>
             <div className="bg-white/60 rounded-lg py-1.5 px-1">
-              <p className="text-[9px] text-[#1B2A45]/40 mb-0.5 font-medium">결제수</p>
+              <p className="text-[9px] text-[#1B2A45]/40 mb-0.5 font-medium">{isRevMonth(row.ym) ? '실적' : '결제수'}</p>
               <p className="text-sm font-black text-[#1B2A45] leading-none">
-                {row.contracted % 1 === 0 ? row.contracted : row.contracted.toFixed(1)}
-                <span className="text-[9px] font-normal text-[#1B2A45]/40 ml-0.5">건</span>
+                {qtyText(row.contracted, row.ym)}
+                <span className="text-[9px] font-normal text-[#1B2A45]/40 ml-0.5">{cnt(row.ym, '건')}</span>
               </p>
             </div>
             <div className="bg-white/60 rounded-lg py-1.5 px-1">
               <p className="text-[9px] text-[#1B2A45]/40 mb-0.5 font-medium">예상마감</p>
               <p className="text-xs font-semibold text-[#1B2A45]/70">
                 {row.projected !== null
-                  ? (row.projected % 1 === 0 ? row.projected : row.projected.toFixed(1)) + '건'
+                  ? qtyText(row.projected, row.ym) + cnt(row.ym, '건')
                   : '-'}
               </p>
             </div>
@@ -228,6 +230,7 @@ interface MonthSectionProps {
   title: string
   loading: boolean
   contractCount: number
+  ym: string
   inProgressCount: number
   taxAmount: number
   employeeRows: EmployeeRow[]
@@ -265,6 +268,7 @@ function MonthSection({
   title,
   loading,
   contractCount,
+  ym,
   inProgressCount,
   taxAmount,
   employeeRows,
@@ -280,7 +284,7 @@ function MonthSection({
       <div className="px-5 py-4 border-b border-[#E8E2D4] flex items-center justify-between bg-gradient-to-r from-[#1B2A45]/3 to-transparent">
         <h2 className="font-bold text-[#1B2A45] text-base">{title}</h2>
         <span className="text-[11px] text-[#1B2A45]/40 bg-[#1B2A45]/5 px-2 py-1 rounded-lg">
-          계약 {(contractCount % 1 === 0 ? contractCount : contractCount.toFixed(1))}건
+          {isRevMonth(ym) ? '실적' : '계약'} {qtyText(contractCount, ym)}{cnt(ym, '건')}
         </span>
       </div>
 
@@ -529,11 +533,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
           const people = cfg?.people ?? cfg ?? {}
           const cfgMonth = cfg?.month
           if (cfgMonth && cfgMonth !== thisMonthStr) {
-            const goalOnly: Record<string, any> = {}
-            Object.entries(people).forEach(([k, v]: [string, any]) => {
-              if (v && typeof v === 'object') goalOnly[k] = { supplied: 0, base: 0, goal: v.goal ?? 0 }
-            })
-            setSupplyConfigMap(goalOnly)
+            setSupplyConfigMap(keepGoals(people))
           } else {
             setSupplyConfigMap(people)
           }
@@ -776,7 +776,11 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
       const payRateEntry = payRateEmpsArg.find(
         e => e.name === u.name || stripTitle(e.name) === stripTitle(u.name)
       )
-      const goal = goalEntry
+      // 매출 기준 달은 옛 개수 목표(sales_goals)를 쓰지 않는다
+      const cfgGoal = addBase ? goalWeight(supplyConfigMap[u.name], yearMonthStr) : 0
+      const goal = isRevMonth(yearMonthStr)
+        ? (cfgGoal || payRateEntry?.target || null)
+        : goalEntry
         ? Number(goalEntry.goal_count)
         : payRateEntry?.target
         ? payRateEntry.target
@@ -787,7 +791,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
         elapsed > 0 ? Math.round((contracted / elapsed) * (elapsed + remaining) * 10) / 10 : null
       const dailyNeeded =
         remaining > 0 && goal !== null && goal > contracted
-          ? Math.ceil((goal - contracted) / remaining)
+          ? Math.ceil(qty(goal - contracted, yearMonthStr) / remaining)
           : null
 
       // 총결제율 = 결제수(contracted) / 공급수 × 100
@@ -803,6 +807,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
         : null
 
       return {
+        ym: yearMonthStr,
         name: u.name,
         goal,
         contracted,
@@ -904,7 +909,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
       {/* ══ 이번 달 한눈에 ══ */}
       {(() => {
         const man = (v: number) => v >= 100000000 ? parseFloat((v / 100000000).toFixed(2)) + '억' : Math.round(v / 10000).toLocaleString('ko-KR') + '만'
-        const cnt = thisMonthContracts.reduce((sum, c) => sum + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr).reduce((s, x) => s + x.weight, 0)
+        const salesCnt = thisMonthContracts.reduce((sum, c) => sum + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr).reduce((s, x) => s + x.weight, 0)
         const total = thisMonthSalesRaw + thisMonthOpsRaw
         const lastTotal = lastMonthSalesRaw + lastMonthOpsRaw
         const d = lastTotal > 0 ? (total - lastTotal) / lastTotal : null
@@ -922,7 +927,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
                 { label: '총 매출', v: loading ? null : man(total), strong: true },
                 { label: '영업팀 매출', v: loading ? null : man(thisMonthSalesRaw) },
                 { label: '관리팀 매출', v: loading ? null : man(thisMonthOpsRaw) },
-                { label: '계약 건수', v: loading ? null : (cnt % 1 === 0 ? cnt : cnt.toFixed(1)) + '건', sub: `진행 중 ${thisInProgress}건` },
+                { label: isRevMonth(thisMonthStr) ? '영업 실적 (10만원 단위)' : '계약 건수', v: loading ? null : qtyText(salesCnt, thisMonthStr) + cnt(thisMonthStr, '건'), sub: `진행 중 ${thisInProgress}건` },
               ].map(k => (
                 <div key={k.label} className={`rounded-2xl px-4 py-4 ${k.strong ? 'bg-white/[.14] border border-white/25' : 'bg-white/[.07]'}`}>
                   <p className="text-[13px] text-white/65 font-semibold">{k.label}</p>
@@ -961,6 +966,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
         <div ref={thisMonthRef} className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <MonthSection
             title={`${thisMonth}월 현황`}
+            ym={thisMonthStr}
             loading={loading}
             contractCount={thisMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={thisInProgress}
@@ -974,6 +980,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
           />
           <MonthSection
             title={`${lastMonth}월 현황`}
+            ym={lastMonthStr}
             loading={loading}
             contractCount={lastMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, lastMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={lastInProgress}
@@ -986,6 +993,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
           />
           <MonthSection
             title={`${twoAgoMonth}월 현황`}
+            ym={twoAgoMonthStr}
             loading={loading}
             contractCount={twoAgoContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, twoAgoMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={twoAgoInProgress}

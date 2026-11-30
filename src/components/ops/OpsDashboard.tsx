@@ -11,6 +11,7 @@ import MyProfileTab from '@/components/MyProfileTab'
 import PullToRefresh from '@/components/ui/PullToRefresh'
 import SplitView from '@/components/shared/SplitView'
 import { contractWeight } from '@/lib/supplyRules'
+import { qtyText, cnt, kstYm } from '@/lib/salesUnit'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import ConsultingReportTab from './ConsultingReportTab'
 import OpsMoneyReport from './OpsMoneyReport'
@@ -1269,7 +1270,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 <p className="text-xs font-bold text-rose-700 mb-1">환불 처리</p>
                 <p className="text-[11px] text-rose-600 mb-2">
                   수수료 환수금: <b>{d.fee_amount ? Number(d.fee_amount).toLocaleString('ko-KR') + '원' : '—'}</b>
-                  {d.fee_amount ? ` (공제 ${contractWeight(parseFloat(String(d.fee_amount)), false)}개)` : ''}
+                  {d.fee_amount ? ` (공제 ${qtyText(contractWeight(parseFloat(String(d.fee_amount)), false), kstYm())}${cnt(kstYm(), '개')})` : ''}
                 </p>
                 <button type="button"
                   onClick={handleRefundComplete}

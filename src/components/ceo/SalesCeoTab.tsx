@@ -7,6 +7,7 @@ import InCallForm, { emptyInCallData, InCallData } from '@/components/sales/InCa
 import { SUPPLY_RATE_TABLE, calcRecommendedSupply, isActiveRow, contractWeight } from '@/lib/supplyRules'
 import { getElapsedBusinessDays } from '@/lib/businessDays'
 import { calcRefundDeductions, calcExtraCounts, extraRevenueSum } from '@/lib/payrollCalc'
+import { qtyText, cnt, isRevMonth, goalField, goalWeight, keepGoals } from '@/lib/salesUnit'
 import { baseName } from '@/lib/personName'
 import DbFilterView from '@/components/ceo/DbFilterView'
 
@@ -628,7 +629,7 @@ function SalesDiaryView({ customers }: { customers: Customer[] }) {
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-[11px] text-emerald-600 font-bold">
-                  결제 {(rec.payment_count ?? 0) % 1 === 0 ? rec.payment_count ?? 0 : Number(rec.payment_count ?? 0).toFixed(1)}건
+                  {isRevMonth(ym) ? '실적' : '결제'} {qtyText(Number(rec.payment_count ?? 0), ym)}{cnt(ym, '건')}
                 </span>
                 <span className="text-gray-400 text-xs">{isOpen ? '▲' : '▼'}</span>
               </div>
@@ -672,7 +673,7 @@ function SalesDiaryView({ customers }: { customers: Customer[] }) {
                           </div>
                           <div className="bg-white rounded-lg py-1.5">
                             <p className="text-[8px] text-gray-400">총결제</p>
-                            <p className="text-sm font-black text-emerald-700">{total % 1 === 0 ? total : total.toFixed(1)}</p>
+                            <p className="text-sm font-black text-emerald-700">{qtyText(total, ym)}</p>
                           </div>
                           <div className="bg-white rounded-lg py-1.5">
                             <p className="text-[8px] text-gray-400">총결제율</p>
@@ -685,7 +686,7 @@ function SalesDiaryView({ customers }: { customers: Customer[] }) {
                           </div>
                           <div className="bg-white rounded-lg py-1.5">
                             <p className="text-[8px] text-gray-400">목표</p>
-                            <p className="text-sm font-black text-gray-700">{e.target || 0}</p>
+                            <p className="text-sm font-black text-gray-700">{qtyText(Number(e.target || 0), ym)}</p>
                           </div>
                         </div>
                         {/* 일별 공급 기록 */}
@@ -763,18 +764,16 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
         if (scData.config?.month === thisMonth) {
           setSupplyConfig(scData.config.people || {})
         } else {
-          // 이번달 설정 없음 → 기본값으로 초기화 (손제후 27/40, 김윤지 12/20)
-          const defaultPeople: SupplyConfig = {
-            '손제후': { supplied: 27, goal: 40, base: 3.5 },
-            '김윤지': { supplied: 12, goal: 20, base: 0.5 },
+          // 달이 바뀜 → 목표는 그대로 두고 공급수·기존분만 0으로. 저장된 설정이 없으면 건드리지 않는다
+          const kept: SupplyConfig = keepGoals(scData.config?.people || {})
+          if (Object.keys(kept).length > 0) {
+            fetch('/api/supply-config', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ month: thisMonth, people: kept }),
+            })
           }
-          // 자동 저장
-          fetch('/api/supply-config', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ month: thisMonth, people: defaultPeople }),
-          })
-          setSupplyConfig(defaultPeople)
+          setSupplyConfig(kept)
         }
       } catch {}
       setLoading(false)
@@ -1013,7 +1012,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     return salesPeople.map(name => {
       const rawCfg = supplyConfig[name] || { supplied: 0, goal: 0, base: 0 }
       // 값이 비어 있어도 NaN 이 되지 않도록 숫자로 정리
-      const cfg = { ...rawCfg, supplied: Number(rawCfg.supplied) || 0, goal: Number(rawCfg.goal) || 0, base: Number(rawCfg.base) || 0 }
+      const cfg = { ...rawCfg, supplied: Number(rawCfg.supplied) || 0, goal: goalWeight(rawCfg, thisMonthStr), base: Number(rawCfg.base) || 0 }
       const selfSupplied: number = Number((rawCfg as any).self_supplied) || 0
       const supplied = getPayrateSupply(name, cfg.supplied)
 
@@ -1076,8 +1075,9 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     const people: SupplyConfig = {}
     for (const name of Object.keys(supplyDraft)) {
       people[name] = {
+        ...(supplyConfig[name] || { goal: 0 }),
         supplied: parseFloat(supplyDraft[name].supplied) || 0,
-        goal:     parseFloat(supplyDraft[name].goal) || 0,
+        [goalField(thisMonth)]: parseFloat(supplyDraft[name].goal) || 0,
         base:     parseFloat(supplyDraft[name].base) || 0,
       }
     }
@@ -1097,7 +1097,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
       const cfg = supplyConfig[name] || { supplied: 0, goal: 0, base: 0 }
       draft[name] = {
         supplied: String(cfg.supplied),
-        goal:     String(cfg.goal),
+        goal:     String((cfg as any)[goalField(new Date().toISOString().slice(0, 7))] || 0),
         base:     String(cfg.base),
       }
     }
@@ -1600,14 +1600,14 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
             <p className="text-[13.5px] text-white/65 font-semibold">이번달 ({now.getMonth() + 1}월) 매출</p>
             <p className="text-[34px] leading-tight font-black tabular-nums text-[#C5A258]">{fmtWon(thisMonthRevenue)}</p>
             <p className="text-[12.5px] text-white/55 mt-0.5">
-              계약 {thisMonthContractCount % 1 === 0 ? thisMonthContractCount : thisMonthContractCount.toFixed(1)}건
+              {isRevMonth(thisMonthStr) ? '실적' : '계약'} {qtyText(thisMonthContractCount, thisMonthStr)}{cnt(thisMonthStr, '건')}
             </p>
           </div>
           <div className="rounded-3xl p-5 bg-white border border-gray-100">
             <p className="text-[13.5px] text-gray-500 font-semibold">저번달 ({lastMonthDate.getMonth() + 1}월) 매출</p>
             <p className="text-[34px] leading-tight font-black tabular-nums text-[#0b2140]">{fmtWon(lastMonthRevenue)}</p>
             <p className="text-[12.5px] text-gray-400 mt-0.5">
-              계약 {lastMonthContractCount % 1 === 0 ? lastMonthContractCount : lastMonthContractCount.toFixed(1)}건
+              {isRevMonth(lastMonthStr) ? '실적' : '계약'} {qtyText(lastMonthContractCount, lastMonthStr)}{cnt(lastMonthStr, '건')}
             </p>
           </div>
           <div className="rounded-3xl p-5 bg-white border border-gray-100">
@@ -1629,7 +1629,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
                   <span className="text-[13.5px] font-bold text-[#0b2140] truncate">{baseName(p.name)}</span>
                 </div>
                 <p className="text-[22px] leading-tight font-black tabular-nums text-[#a8873f]">{fmtWon(p.revenue)}</p>
-                <p className="text-[12.5px] text-gray-500 mt-0.5">계약 {p.count % 1 === 0 ? p.count : p.count.toFixed(1)}건</p>
+                <p className="text-[12.5px] text-gray-500 mt-0.5">{isRevMonth(thisMonthStr) ? '실적' : '계약'} {qtyText(p.count, thisMonthStr)}{cnt(thisMonthStr, '건')}</p>
                 {(p as any).db010 > 0 && (
                   <p className="text-[12px] text-violet-600 font-semibold mt-0.5">직가 {(p as any).db010}개</p>
                 )}
@@ -1752,7 +1752,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
                   <div className={"flex flex-wrap gap-2 mt-1.5 text-[10px] " + (personTab === p.name ? 'text-white/70' : 'text-gray-400')}>
                     <span>이번달 매출 <b className={personTab === p.name ? 'text-[#C5A258]' : 'text-emerald-600'}>{fmtWon(tmRevenue)}</b></span>
                     <span>·</span>
-                    <span>계약 {tmCount % 1 === 0 ? tmCount : tmCount.toFixed(1)}</span>
+                    <span>{isRevMonth(thisMonthStr) ? '실적' : '계약'} {qtyText(tmCount, thisMonthStr)}</span>
                     {p.db010 > 0 && (
                       <>
                         <span>·</span>

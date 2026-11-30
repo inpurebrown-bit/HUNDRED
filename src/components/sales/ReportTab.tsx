@@ -2,6 +2,7 @@
 
 import { useState, useEffect, FormEvent, ReactNode } from 'react'
 import { calcRefundDeductions, calcExtraCounts } from '@/lib/payrollCalc'
+import { qty, qtyText, cnt, isRevMonth, goalField } from '@/lib/salesUnit'
 import { isNewModel } from '@/lib/payrollV2'
 import { contractWeight as contractWeightLib } from '@/lib/supplyRules'
 import { baseName } from '@/lib/personName'
@@ -199,7 +200,8 @@ export default function ReportTab({ userId, userName }: Props) {
       // 형식: { month, people: { 이름: { goal, ... } } } 또는 { 이름: { goal } }
       const people = cfg.people || cfg
       const mine = people[userName]
-      if (mine?.goal) setSupplyGoal(Number(mine.goal))
+      const g = Number(mine?.[goalField(new Date().toISOString().slice(0, 7))])
+      if (g) setSupplyGoal(g)
     }).catch(() => {})
   }, [userName])
 
@@ -218,16 +220,16 @@ export default function ReportTab({ userId, userName }: Props) {
     if (!owner) return true  // sales_user_name 없으면 직원 아이디 기준 본인 계약
     return owner === userName || cleanNameLocal(owner) === cleanNameLocal(userName)
   })
-  const autoTodayContracts = myContracts
+  const autoTodayContracts = qty(myContracts
     .filter((c: any) => (c.details?.contract_date || '').startsWith(todayStr))
-    .reduce((sum: number, c: any) => sum + contractWeight(c.details?.payment_amount, c.details?.vat_included), 0)
+    .reduce((sum: number, c: any) => sum + contractWeight(c.details?.payment_amount, c.details?.vat_included), 0), monthStr)
   const autoMonthContractsRaw = myContracts
     .filter((c: any) => (c.details?.contract_date || '').startsWith(monthStr))
     .reduce((sum: number, c: any) => sum + contractWeight(c.details?.payment_amount, c.details?.vat_included), 0)
   const myRefundWeight = calcRefundDeductions(allCustomers, monthStr)
     .reduce((s, d) => s + d.weight, 0)
   const myExtraWeight = calcExtraCounts((allCustomers as any[]).filter(c => !isNewModel(c)), monthStr).reduce((s, x) => s + x.weight, 0)   // 잔금 등 추가 입금 갯수
-  const autoMonthContracts = Math.max(0, autoMonthContractsRaw + myExtraWeight - myRefundWeight)
+  const autoMonthContracts = qty(Math.max(0, autoMonthContractsRaw + myExtraWeight - myRefundWeight), monthStr)
 
   // 이번달 직가DB 등록 수 (현재 status 무관 — db010_month 기준)
   const autoMonthDirectDb = allCustomers.filter((c: any) => {
@@ -284,7 +286,7 @@ export default function ReportTab({ userId, userName }: Props) {
     const res = await fetch('/api/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ report_type: 'daily', report_date: editDate || today(), data: stripUIFields(daily) }),
+      body: JSON.stringify({ report_type: 'daily', report_date: editDate || today(), data: { ...stripUIFields(daily), ...(isRevMonth(editDate || today()) ? { unit: 'rev' } : {}) } }),
     })
     if (res.ok) {
       setSubmitType('daily')
@@ -588,10 +590,10 @@ export default function ReportTab({ userId, userName }: Props) {
                 </div>
                 <div className="flex flex-wrap gap-3 text-[11px]">
                   <span className="bg-white border border-emerald-200 rounded-full px-2.5 py-1 font-semibold text-emerald-700">
-                    오늘 계약 {autoTodayContracts % 1 === 0 ? autoTodayContracts : autoTodayContracts.toFixed(1)}건
+                    오늘 {isRevMonth(monthStr) ? '실적' : '계약'} {autoTodayContracts}{cnt(monthStr, '건')}
                   </span>
                   <span className="bg-white border border-blue-200 rounded-full px-2.5 py-1 font-semibold text-blue-700">
-                    이번달 계약 {autoMonthContracts % 1 === 0 ? autoMonthContracts : autoMonthContracts.toFixed(1)}건
+                    이번달 {isRevMonth(monthStr) ? '실적' : '계약'} {autoMonthContracts}{cnt(monthStr, '건')}
                   </span>
                   <span className="bg-white border border-violet-200 rounded-full px-2.5 py-1 font-semibold text-violet-700">
                     이번달 직가DB {autoMonthDirectDb}개
@@ -613,7 +615,7 @@ export default function ReportTab({ userId, userName }: Props) {
               {/* 계약 현황 입력 */}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-2">
                 <div>
-                  <label className={label}>당일 계약 개수</label>
+                  <label className={label}>{isRevMonth(monthStr) ? '당일 실적 (10만원 단위)' : '당일 계약 개수'}</label>
                   <div className="relative">
                     <input type="number" className={inp} placeholder="0"
                       value={daily.today_contracts}
@@ -624,7 +626,7 @@ export default function ReportTab({ userId, userName }: Props) {
                   </div>
                 </div>
                 <div>
-                  <label className={label}>이번달 총 계약</label>
+                  <label className={label}>{isRevMonth(monthStr) ? '이번달 총 실적 (10만원 단위)' : '이번달 총 계약'}</label>
                   <div className="relative">
                     <input type="number" className={inp} placeholder="0"
                       value={daily.month_contracts}
@@ -647,7 +649,7 @@ export default function ReportTab({ userId, userName }: Props) {
                 </div>
                 <div>
                   <label className={label}>
-                    월 목표 개수
+                    {isRevMonth(monthStr) ? '월 목표 (10만원 단위)' : '월 목표 개수'}
                     {supplyGoal !== null && (
                       <span className="ml-1 text-[9px] text-blue-400 font-normal">(설정값: {supplyGoal})</span>
                     )}
@@ -662,11 +664,11 @@ export default function ReportTab({ userId, userName }: Props) {
                   </div>
                 </div>
                 <div className="md:col-span-2">
-                  <label className={label}>목표까지 남은 수</label>
+                  <label className={label}>{isRevMonth(monthStr) ? '목표까지 남은 실적' : '목표까지 남은 수'}</label>
                   <div className={`${inp} bg-gray-50 font-semibold ${remaining !== null && remaining > 0 ? 'text-orange-600' : 'text-emerald-600'}`}>
                     {remaining !== null
                       ? remaining > 0
-                        ? `${remaining}개 남음`
+                        ? `${Math.round(remaining * 10) / 10}${cnt(monthStr, '개')} 남음`
                         : '목표달성!'
                       : '-'}
                   </div>
@@ -855,7 +857,7 @@ export default function ReportTab({ userId, userName }: Props) {
                     <div>
                       <span className="text-sm font-medium text-gray-800">{r.report_date}</span>
                       <p className="text-xs text-gray-400 mt-0.5">
-                        당일계약 {r.data?.today_contracts || 0}건 · 월누적 {Math.round(Number(r.data?.month_contracts || 0) * 10) / 10}건 · 직가DB {r.data?.month_direct_db || 0}개 · 목표 {r.data?.goal || 0}건
+                        {r.data?.unit === 'rev' ? '당일실적' : '당일계약'} {r.data?.today_contracts || 0}{r.data?.unit === 'rev' ? '' : '건'} · 월누적 {Math.round(Number(r.data?.month_contracts || 0) * 10) / 10}{r.data?.unit === 'rev' ? '' : '건'} · 직가DB {r.data?.month_direct_db || 0}개 · 목표 {r.data?.goal || 0}{r.data?.unit === 'rev' ? '' : '건'}
                       </p>
                     </div>
                     <div className="flex gap-2 shrink-0 ml-2">
@@ -1430,6 +1432,8 @@ function DailyDetailView({ data, onPull, pulled }: { data: any; onPull?: (field:
   const month = Number(data?.month_contracts || 0)
   const remaining = goal > 0 ? Math.max(0, goal - month) : null
   const rate = goal > 0 ? Math.round(month / goal * 100) : null
+  const rev = data?.unit === 'rev'
+  const u = rev ? '' : '건'
 
   return (
     <div className="space-y-5">
@@ -1438,11 +1442,11 @@ function DailyDetailView({ data, onPull, pulled }: { data: any; onPull?: (field:
         <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">계약 현황</p>
         <div className="grid grid-cols-2 gap-2.5">
           {[
-            { label: '당일 계약', value: (data?.today_contracts || 0) + '건', color: 'text-blue-700', bg: 'bg-blue-50' },
-            { label: '이번달 누적', value: month + '건', color: 'text-emerald-700', bg: 'bg-emerald-50' },
+            { label: rev ? '당일 실적' : '당일 계약', value: (data?.today_contracts || 0) + u, color: 'text-blue-700', bg: 'bg-blue-50' },
+            { label: '이번달 누적', value: month + u, color: 'text-emerald-700', bg: 'bg-emerald-50' },
             { label: '이번달 직가DB', value: (data?.month_direct_db || 0) + '개', color: 'text-violet-700', bg: 'bg-violet-50' },
-            { label: '월 목표', value: goal > 0 ? goal + '건' : '미설정', color: 'text-gray-700', bg: 'bg-gray-50' },
-            { label: '남은 목표', value: remaining !== null ? remaining + '건' + (rate !== null ? ` (${rate}%)` : '') : '—', color: 'text-amber-700', bg: 'bg-amber-50' },
+            { label: '월 목표', value: goal > 0 ? goal + u : '미설정', color: 'text-gray-700', bg: 'bg-gray-50' },
+            { label: '남은 목표', value: remaining !== null ? Math.round(remaining * 10) / 10 + u + (rate !== null ? ` (${rate}%)` : '') : '—', color: 'text-amber-700', bg: 'bg-amber-50' },
           ].map(f => (
             <div key={f.label} className={`${f.bg} rounded-xl p-3`}>
               <p className="text-xs text-gray-400 mb-0.5">{f.label}</p>

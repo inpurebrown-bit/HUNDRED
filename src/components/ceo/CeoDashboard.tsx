@@ -1,4 +1,5 @@
 'use client'
+import { qty, cnt, isRevMonth } from '@/lib/salesUnit'
 
 import DbHandoverTab from './DbHandoverTab'
 import ContractSettingsTab from './ContractSettingsTab'
@@ -2182,11 +2183,16 @@ function ReportsTab({ isCeo = false }: { isCeo?: boolean }) {
     db_secured:  morningReports.reduce((s, r) => s + Number(r.data?.db_secured || 0), 0),
     outbound_contracts: morningReports.reduce((s, r) => s + Number(r.data?.outbound_contracts || 0), 0),
   }
-  // 마감보고 통계
+  // 마감보고 통계 (보고마다 단위가 다를 수 있어 이번달 표기 단위로 맞춰 더한다)
+  const nowYm = todayStr.slice(0, 7)
+  const dayQty = (r: any) => {
+    const v = Number(r.data?.today_contracts || 0)
+    return r.data?.unit === 'rev' ? v : qty(v, nowYm)
+  }
   const dailyStats = {
-    today_contracts: dailyReports.reduce((s, r) => s + Number(r.data?.today_contracts || 0), 0),
-    month_contracts: dailyReports.filter(r => r.report_date?.slice(0, 7) === todayStr.slice(0, 7))
-      .reduce((s, r) => s + Number(r.data?.today_contracts || 0), 0),
+    today_contracts: Math.round(dailyReports.reduce((s, r) => s + dayQty(r), 0) * 10) / 10,
+    month_contracts: Math.round(dailyReports.filter(r => r.report_date?.slice(0, 7) === nowYm)
+      .reduce((s, r) => s + dayQty(r), 0) * 10) / 10,
     supply_decided: dailyReports.reduce((s, r) => s + (r.data?.supply_db || []).filter((i: any) => i.is_decided).length, 0),
     outbound_decided: dailyReports.reduce((s, r) => s + (r.data?.outbound || []).filter((i: any) => i.is_decided).length, 0),
   }
@@ -2306,8 +2312,8 @@ function ReportsTab({ isCeo = false }: { isCeo?: boolean }) {
           <p className="text-xs text-blue-700 font-bold mb-3">마감보고 누적 통계 ({dailyReports.length}건)</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { label: '누적 계약', value: dailyStats.today_contracts + '건', sub: null },
-              { label: '이번달 계약', value: dailyStats.month_contracts + '건', sub: null },
+              { label: isRevMonth(nowYm) ? '누적 실적' : '누적 계약', value: dailyStats.today_contracts + cnt(nowYm, '건'), sub: null },
+              { label: isRevMonth(nowYm) ? '이번달 실적' : '이번달 계약', value: dailyStats.month_contracts + cnt(nowYm, '건'), sub: null },
               { label: '공급DB 결정', value: dailyStats.supply_decided + '건', sub: null },
               { label: '아웃바운딩 결정', value: dailyStats.outbound_decided + '건', sub: null },
             ].map(s => (
@@ -2434,12 +2440,12 @@ function ReportsTab({ isCeo = false }: { isCeo?: boolean }) {
                           {dr ? (
                             <div className="flex items-center gap-3 flex-wrap mt-0.5">
                               <span className="text-[10px] text-blue-600 font-bold">마감</span>
-                              <span className="text-xs text-gray-600">당일 <b className="text-blue-600">{dr.data?.today_contracts||0}</b>건</span>
-                              <span className="text-xs text-gray-600">월누적 <b>{Math.round(Number(dr.data?.month_contracts||0)*10)/10}</b>건</span>
+                              <span className="text-xs text-gray-600">당일 <b className="text-blue-600">{dr.data?.today_contracts||0}</b>{dr.data?.unit === 'rev' ? '' : '건'}</span>
+                              <span className="text-xs text-gray-600">월누적 <b>{Math.round(Number(dr.data?.month_contracts||0)*10)/10}</b>{dr.data?.unit === 'rev' ? '' : '건'}</span>
                               {(dr.data?.month_direct_db > 0 || dr.data?.month_direct_db === '0') && (
                                 <span className="text-xs text-violet-600">직가DB <b>{dr.data?.month_direct_db}</b>개</span>
                               )}
-                              <span className="text-xs text-gray-600">목표 <b>{dr.data?.goal||0}</b>건</span>
+                              <span className="text-xs text-gray-600">목표 <b>{dr.data?.goal||0}</b>{dr.data?.unit === 'rev' ? '' : '건'}</span>
                               <button onClick={() => setViewReport(dr)} className="text-[10px] text-blue-500 hover:underline ml-auto shrink-0">상세</button>
                             </div>
                           ) : !odr ? (
@@ -2607,11 +2613,11 @@ function DailyDetail({ data }: { data: any }) {
       <Section title="계약 현황">
         <div className="grid grid-cols-2 gap-2">
           {[
-            { label: '당일 계약', value: data?.today_contracts + '건' },
-            { label: '이번달 누적', value: data?.month_contracts + '건' },
+            { label: data?.unit === 'rev' ? '당일 실적' : '당일 계약', value: data?.today_contracts + (data?.unit === 'rev' ? '' : '건') },
+            { label: '이번달 누적', value: data?.month_contracts + (data?.unit === 'rev' ? '' : '건') },
             { label: '이번달 직가DB', value: (data?.month_direct_db || 0) + '개', violet: true },
-            { label: '월 목표', value: data?.goal + '건' },
-            { label: '남은 목표', value: data?.goal && data?.month_contracts ? Math.max(0, Number(data.goal) - Number(data.month_contracts)) + '건' : '-' },
+            { label: '월 목표', value: data?.goal + (data?.unit === 'rev' ? '' : '건') },
+            { label: '남은 목표', value: data?.goal && data?.month_contracts ? Math.round(Math.max(0, Number(data.goal) - Number(data.month_contracts)) * 10) / 10 + (data?.unit === 'rev' ? '' : '건') : '-' },
           ].map(f => (
             <div key={f.label} className={(f as any).violet ? 'bg-violet-50 rounded-lg p-2.5' : 'bg-gray-50 rounded-lg p-2.5'}>
               <p className="text-xs text-gray-400">{f.label}</p>
