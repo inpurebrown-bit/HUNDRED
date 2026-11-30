@@ -55,6 +55,10 @@ export async function GET(_req: NextRequest) {
   }
 
   const today = kstToday()
+  const removed = me.role === 'ceo'
+    ? targets.filter(c => c.details?.balance_removed).map(c => ({ id: c.id, company: c.details?.company || c.name, reason: String(c.details?.balance_removed?.reason || ''), date: String(c.details?.balance_removed?.date || '') }))
+    : []
+  targets = targets.filter(c => !c.details?.balance_removed)
   const items = targets.map(c => {
     const d = c.details || {}
     const total = parseMoney(d.contract_fee)
@@ -82,14 +86,15 @@ export async function GET(_req: NextRequest) {
       requests: reqs.slice(-5), requestCount: reqs.length,
       payments: extras.map(e => ({ date: String(e.date || '').slice(0, 10), amount: money(e?.amount), label: e.label || '잔금' })),
       note: String(d.balance_note || ''),
+      contactBy: ['영업', '관리'].includes(d.balance_contact_by) ? String(d.balance_contact_by) : '',
       state, promise, askOn, askAuto: !askSet, old: !isV2Contract(c),
       lateDays: state === 'late' ? diffDays(today, promise || due) : 0,
     }
-  }).filter(it => me.role !== 'ops' || (it.ops && baseName(it.ops) === baseName(me.name)))
+  }).filter(it => me.role !== 'ops' || !it.ops || baseName(it.ops) === baseName(me.name))
   const rank: Record<string, number> = { late: 0, ask: 1, promised: 2, later: 3, done: 4 }
   const keyDate = (it: any) => (it.state === 'ask' ? it.askOn : it.promise || it.due) || '9999'
   items.sort((a, b) => rank[a.state] - rank[b.state] || keyDate(a).localeCompare(keyDate(b)))
-  return NextResponse.json({ items, today, since: V2_START, canPay: me.role !== 'sales' })
+  return NextResponse.json({ items, removed, today, since: V2_START, canPay: me.role !== 'sales' })
 }
 
 // 요청 기록 / 요청일·약속일 정하기 (전 팀)  ·  입금 기록 / 완납 / 세팅일·기한 수정 (대표·관리팀)
@@ -106,12 +111,13 @@ export async function POST(req: NextRequest) {
   if (!c) return NextResponse.json({ error: '고객 없음' }, { status: 404 })
   if (me.role === 'ops') {
     const { data: oc } = await supabaseAdmin.from('ops_cases').select('ops_user_name, details').eq('customer_id', id)
-    const mine = (oc || []).some(x => baseName(x.ops_user_name || x.details?.ops_user_name) === baseName(me.name))
+    const names = (oc || []).map(x => baseName(x.ops_user_name || x.details?.ops_user_name)).filter(Boolean)
+    const mine = !names.length || names.includes(baseName(me.name))
     if (!mine) return NextResponse.json({ error: '내가 맡은 건이 아닙니다' }, { status: 403 })
   }
   if (me.role === 'sales') {
     if (!isMySale(c, me)) return NextResponse.json({ error: '내 계약이 아닙니다' }, { status: 403 })
-    if (action !== 'request' && action !== 'plan') return NextResponse.json({ error: '입금 기록·완납·기한 조정은 관리팀이나 대표가 합니다' }, { status: 403 })
+    if (!['request', 'plan', 'contact'].includes(action)) return NextResponse.json({ error: '입금 기록·완납·기한 조정은 관리팀이나 대표가 합니다' }, { status: 403 })
   }
   const d: any = { ...(c.details || {}) }
   const today = kstToday()
@@ -129,6 +135,13 @@ export async function POST(req: NextRequest) {
     setPlan()
   } else if (action === 'plan') {
     setPlan()
+  } else if (action === 'contact') {
+    d.balance_contact_by = ['영업', '관리'].includes(body.contactBy) ? body.contactBy : ''
+  } else if (action === 'remove' || action === 'restore') {
+    // 이미 받은 옛 건·못 받는 건을 잔금 목록에서 뺀다. 매출·급여에는 아무것도 더하거나 빼지 않는다
+    if (me.role !== 'ceo') return NextResponse.json({ error: '삭제는 대표만 합니다' }, { status: 403 })
+    if (action === 'remove') d.balance_removed = { date: today, reason: String(body.reason || '').slice(0, 100), by: me.name || '' }
+    else delete d.balance_removed
   } else if (action === 'payment') {
     let amt = Math.round(Number(body.amount) || 0)
     if (amt <= 0) return NextResponse.json({ error: '입금액을 입력하세요' }, { status: 400 })

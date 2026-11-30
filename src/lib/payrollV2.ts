@@ -256,7 +256,7 @@ export function v2Receivables(customers: any[], today: string): V2Receivable {
     if (!isV2Contract(c)) continue
     const d = c.details || {}
     const total = parseMoney(d.contract_fee)
-    if (total <= 0 || d.balance_done === true) continue
+    if (total <= 0 || d.balance_done === true || d.balance_removed) continue
     const extraSum = (Array.isArray(d.extra_counts) ? d.extra_counts : []).reduce((s: number, e: any) => s + (parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), 0)
     const prepaid = parseMoney(d.net_paid) || (d.vat_included ? Math.round(parseMoney(d.payment_amount) / 1.1) : parseMoney(d.payment_amount))
     const remaining = Math.max(0, total - prepaid - Math.round(extraSum))

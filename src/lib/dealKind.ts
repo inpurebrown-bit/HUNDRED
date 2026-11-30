@@ -16,5 +16,5 @@ export function prepayDeal(d: any): PrepayDeal | null {
   const prepaid = money(d.net_paid) || (d.vat_included ? Math.round(money(d.payment_amount) / 1.1) : money(d.payment_amount))
   const paidExtra = Math.round((Array.isArray(d.extra_counts) ? d.extra_counts : []).reduce((s: number, e: any) => s + (parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), 0))
   const remain = Math.max(0, total - prepaid - paidExtra)
-  return { total, prepaid, paidExtra, remain, done: remain <= 0 || d.balance_done === true }
+  return { total, prepaid, paidExtra, remain, done: remain <= 0 || d.balance_done === true || !!d.balance_removed }
 }

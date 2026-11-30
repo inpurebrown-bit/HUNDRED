@@ -760,7 +760,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
 
     // 잔금 등 추가 입금 갯수 (입금한 달에 가산)
     if (yearMonthStr) {
-      for (const ex of calcExtraCounts(allCustomers, yearMonthStr, { skipV2: true })) {
+      for (const ex of calcExtraCounts(allCustomers, yearMonthStr)) {
         const uid = Object.keys(userMap).find(k => { const n = userMap[k].name; return n === ex.name || n.includes(ex.name) || ex.name.includes(n) })
         if (uid) userMap[uid].count += ex.weight
         else if (ex.name) userMap[`__extra__${ex.name}`] = { name: ex.name, count: ex.weight }
@@ -909,7 +909,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
       {/* ══ 이번 달 한눈에 ══ */}
       {(() => {
         const man = (v: number) => v >= 100000000 ? parseFloat((v / 100000000).toFixed(2)) + '억' : Math.round(v / 10000).toLocaleString('ko-KR') + '만'
-        const salesCnt = thisMonthContracts.reduce((sum, c) => sum + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0)
+        const salesCnt = thisMonthContracts.reduce((sum, c) => sum + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr).reduce((s, x) => s + x.weight, 0)
         const total = thisMonthSalesRaw + thisMonthOpsRaw
         const lastTotal = lastMonthSalesRaw + lastMonthOpsRaw
         const d = lastTotal > 0 ? (total - lastTotal) / lastTotal : null
@@ -968,7 +968,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
             title={`${thisMonth}월 현황`}
             ym={thisMonthStr}
             loading={loading}
-            contractCount={thisMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0)}
+            contractCount={thisMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, thisMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={thisInProgress}
             taxAmount={thisMonthTax}
             employeeRows={thisMonthRows}
@@ -982,7 +982,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
             title={`${lastMonth}월 현황`}
             ym={lastMonthStr}
             loading={loading}
-            contractCount={lastMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, lastMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0)}
+            contractCount={lastMonthContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, lastMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={lastInProgress}
             taxAmount={lastMonthTax}
             employeeRows={lastMonthRows}
@@ -995,7 +995,7 @@ export default function OverviewTabNew({ onNavigate }: { onNavigate?: (tab: stri
             title={`${twoAgoMonth}월 현황`}
             ym={twoAgoMonthStr}
             loading={loading}
-            contractCount={twoAgoContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, twoAgoMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0)}
+            contractCount={twoAgoContracts.reduce((s, c) => s + contractWeight(c.contract_amount, c.vat_included), 0) + calcExtraCounts(allCustomers, twoAgoMonthStr).reduce((s, x) => s + x.weight, 0)}
             inProgressCount={twoAgoInProgress}
             taxAmount={twoAgoTax}
             employeeRows={twoAgoRows}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { PrepayChip } from '@/components/shared/PrepayBadge'
 import { OpsDetailPanel, OpsCase, CERT_PROGRAMS, CERT_SHORT, CERT_GROUP, certOf, certStatus, certLabel } from '@/components/ops/OpsDashboard'
 
 // ─── Constants ─────────────────────────────────────────────
@@ -177,6 +178,8 @@ function CeoCaseCard({ c, isOpen, onToggle, onScriptToggle, onApprove }: {
         )}
       </div>
 
+      <div className="flex justify-center empty:hidden mb-0.5"><PrepayChip details={c.customers?.details} small /></div>
+
       {/* ② 업체명 — 네모 박스 */}
       <div className={`h-[50px] flex flex-col items-center justify-center border rounded-lg px-1.5 mt-0.5 ${isMonthly ? 'border-purple-300 bg-purple-100' : 'border-gray-300 bg-gray-50'}`}>
         <p className="font-bold text-[#1B2A45] text-[11px] leading-tight text-center break-all line-clamp-2 w-full"
@@ -257,6 +260,7 @@ function CeoCaseListRow({ c, isOpen, onToggle }: { c: OpsCase; isOpen: boolean; 
             <span className="text-xs text-gray-400">{c.customers.name}</span>
           )}
           {c.ops_user_name && <span className="text-[10px] text-violet-500">{c.ops_user_name}</span>}
+          <PrepayChip details={c.customers?.details} small />
         </div>
         {(c.institution || latestTl) && (
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">

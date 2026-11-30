@@ -11,6 +11,7 @@ interface Item {
   requests: { date: string; note: string; by: string }[]; requestCount: number
   payments: { date: string; amount: number; label: string }[]; note: string
   state: State; promise: string; askOn: string; askAuto: boolean; old: boolean; lateDays: number
+  contactBy: string
 }
 
 const won = (n: number) => Math.round(n).toLocaleString('ko-KR') + '원'
@@ -38,6 +39,9 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
   const [reqNote, setReqNote] = useState('')
   const [promise, setPromise] = useState('')
   const [askOn, setAskOn] = useState('')
+  const [view, setView] = useState<'list' | 'time'>('list')
+  const [removed, setRemoved] = useState<{ id: string; company: string; reason: string; date: string }[]>([])
+  const [showRemoved, setShowRemoved] = useState(false)
 
   async function load(silent = false) {
     if (!silent) setLoading(true)
@@ -47,6 +51,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
       const j = await r.json()
       if (!r.ok) throw new Error(j.error || '불러오기 실패')
       setItems(j.items || [])
+      setRemoved(j.removed || [])
       setCanPay(!!j.canPay)
     } catch (e: any) { setErr(e.message || '불러오기 실패') }
     setLoading(false)
@@ -66,6 +71,16 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
   const of = (k: State) => items.filter(i => i.state === k)
   const waiting = items.filter(i => !i.done)
   const shown = useMemo(() => items.filter(i => filter === 'open' ? !i.done : i.state === filter), [items, filter])
+
+  // 일정표: 요청할 날 · 입금 약속일 · 계약상 기한을 날짜순으로
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
+  const events = waiting.flatMap(i => [
+    ...(i.askOn && !i.promise ? [{ date: i.askOn, kind: '요청', tone: 'bg-amber-100 text-amber-700', i }] : []),
+    ...(i.promise ? [{ date: i.promise, kind: '입금 약속', tone: 'bg-sky-100 text-sky-700', i }] : []),
+    ...(i.due ? [{ date: i.due, kind: '기한', tone: 'bg-rose-100 text-rose-700', i }] : []),
+  ]).sort((a, b) => a.date.localeCompare(b.date))
+  const months = [...new Set(events.map(e => e.date.slice(0, 7)))]
+  const openCard = (i: Item) => { setView('list'); setFilter('open'); setOpen(i.id); setPayAmt(''); setPayVat(false); setReqNote(''); setPromise(i.promise); setAskOn(i.askAuto ? '' : i.askOn) }
 
   const badge = (i: Item) => {
     const s = STATES.find(x => x.key === i.state)!
@@ -104,6 +119,38 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
         })}
       </div>
 
+      <div className="flex gap-1.5">
+        {([['list', '목록'], ['time', '일정표']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`px-4 py-1.5 rounded-xl text-xs font-bold ${view === k ? 'bg-[#0b2140] text-white' : 'bg-white border border-gray-200 text-gray-500'}`}>{l}</button>
+        ))}
+      </div>
+
+      {view === 'time' && (
+        <div className="space-y-4">
+          {events.length === 0 && <p className="text-sm text-gray-400">잡힌 일정이 없습니다.</p>}
+          {months.map(m => (
+            <div key={m} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+              <p className="font-black text-[#0b2140] mb-2">{Number(m.slice(0, 4))}년 {Number(m.slice(5))}월</p>
+              <ul className="divide-y divide-gray-50">
+                {events.filter(e => e.date.startsWith(m)).map((e, k) => (
+                  <li key={k}>
+                    <button onClick={() => openCard(e.i)} className="w-full flex items-center gap-2.5 py-2 text-left flex-wrap">
+                      <span className={`w-12 shrink-0 text-sm font-black tabular-nums ${e.date < today ? 'text-rose-600' : e.date === today ? 'text-amber-600' : 'text-[#0b2140]'}`}>{md(e.date)}</span>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${e.tone}`}>{e.kind}{e.date < today ? ' 지남' : e.date === today ? ' 오늘' : ''}</span>
+                      <span className="font-bold text-[13px] text-[#0b2140] flex-1 min-w-0 truncate">{e.i.company}</span>
+                      <span className="text-[11px] text-gray-400">영업 {e.i.sales || '-'} · 관리 {e.i.ops || '배정 전'}</span>
+                      <span className={`text-[11px] font-bold ${e.i.contactBy ? 'text-emerald-700' : 'text-gray-300'}`}>{e.i.contactBy ? `${e.i.contactBy}팀 연락` : '연락 담당 미정'}</span>
+                      <span className="text-[13px] font-black tabular-nums text-[#0b2140]">{man(e.i.remaining)}원</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {view === 'list' && <>
       <p className="text-xs text-gray-500">
         {filter === 'open' ? <>받을 잔금 <b className="text-[#0b2140]">{waiting.length}건 · {won(waiting.reduce((s, i) => s + i.remaining, 0))}</b> (부가세 별도)</>
           : <button onClick={() => setFilter('open')} className="font-bold text-[#a8873f]">← 받을 잔금 전체 보기</button>}
@@ -125,7 +172,8 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                   <div className="flex items-center gap-3 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-[#0b2140] truncate">{i.company}</p>
-                      <p className="text-[11px] text-gray-400">영업 {i.sales || '-'}{i.ops ? ` · 관리 ${i.ops}` : ''} · 계약 {md(i.contractDate)}{i.old ? ' · 이전 계약' : ''}</p>
+                      <p className="text-[11px] text-gray-400">영업 {i.sales || '-'} · 관리 {i.ops || '배정 전'} · 계약 {md(i.contractDate)}{i.old ? ' · 이전 계약' : ''}</p>
+                      {!i.done && <p className={`text-[11px] font-bold ${i.contactBy ? 'text-emerald-700' : 'text-gray-300'}`}>{i.contactBy ? `${i.contactBy}팀이 연락` : '연락 담당 미정'}</p>}
                     </div>
                     <div className="text-right">
                       <p className="text-[11px] text-gray-400">남은 잔금</p>
@@ -153,6 +201,16 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                       <span>잔금 기한 <b className="text-gray-700">{i.due || '-'}</b></span>
                       <span>전화 <b className="text-gray-700">{i.phone || '-'}</b></span>
                     </div>
+
+                    {!i.done && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-bold text-gray-500">누가 연락할지</span>
+                        {(['영업', '관리'] as const).map(w => (
+                          <button key={w} disabled={busy} onClick={() => act(i.id, { action: 'contact', contactBy: i.contactBy === w ? '' : w })}
+                            className={`text-[11px] px-3 py-1.5 rounded-lg font-bold border ${i.contactBy === w ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-gray-200 text-gray-500'}`}>{w}팀</button>
+                        ))}
+                      </div>
+                    )}
 
                     <div>
                       <p className="text-[11px] font-bold text-gray-500 mb-1">잔금 요청 이력 ({i.requestCount}회)</p>
@@ -202,6 +260,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                           : i.doneManual && <button disabled={busy} onClick={() => act(i.id, { action: 'undo' })} className="text-[11px] px-3 py-1.5 rounded-lg border border-gray-300 text-gray-500 font-bold">완납 표시 되돌리기</button>}
                         <button disabled={busy} onClick={() => { const v = prompt('업무 세팅 완료일 (YYYY-MM-DD) — 이 날부터 90일이 잔금 기한입니다', i.setupDate || ''); if (v !== null) act(i.id, { action: 'edit', setupDate: v.trim(), due: '' }) }} className="text-[11px] px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500">세팅일 수정</button>
                         <button disabled={busy} onClick={() => { const v = prompt('잔금 기한을 직접 정합니다 (YYYY-MM-DD, 서면 합의로 조정한 경우)', i.due || ''); if (v !== null) act(i.id, { action: 'edit', due: v.trim() }) }} className="text-[11px] px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500">기한 조정</button>
+                        {isCeo && <button disabled={busy} onClick={() => { const v = prompt(`"${i.company}" 잔금을 목록에서 삭제합니다.\n매출·급여는 바뀌지 않습니다. 사유를 적어 주세요 (예: 이미 받음 / 못 받음)`, ''); if (v !== null) act(i.id, { action: 'remove', reason: v.trim() }) }} className="text-[11px] px-3 py-1.5 rounded-lg border border-rose-300 text-rose-600 font-bold ml-auto">삭제하기</button>}
                       </div>
                     )}
                   </div>
@@ -209,6 +268,23 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
               </div>
             )
           })}
+        </div>
+      )}
+      </>}
+
+      {isCeo && removed.length > 0 && (
+        <div className="pt-2">
+          <button onClick={() => setShowRemoved(v => !v)} className="text-[11px] font-bold text-gray-400">삭제한 잔금 {removed.length}건 {showRemoved ? '접기' : '보기'}</button>
+          {showRemoved && (
+            <ul className="mt-2 space-y-1">
+              {removed.map(r => (
+                <li key={r.id} className="flex items-center gap-2 bg-white border border-gray-100 rounded-lg px-3 py-1.5 text-[12px]">
+                  <span className="flex-1 min-w-0 truncate text-gray-600">{r.company} <span className="text-gray-400">· {r.date}{r.reason ? ` · ${r.reason}` : ''}</span></span>
+                  <button disabled={busy} onClick={() => act(r.id, { action: 'restore' })} className="text-[11px] font-bold text-[#a8873f]">되돌리기</button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

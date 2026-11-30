@@ -670,7 +670,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     (sum, c) => sum + contractWeight((c as any).details?.payment_amount, (c as any).details?.vat_included), 0
   )
   // 잔금 등 추가 입금 갯수 (입금한 달에만 가산, 매출·계약건수는 그대로)
-  const myExtraWeight = calcExtraCounts((customers as any[]).filter(c => !isNewModel(c)), thisMonth).reduce((s, x) => s + x.weight, 0)
+  const myExtraWeight = calcExtraCounts(customers as any[], thisMonth).reduce((s, x) => s + x.weight, 0)
   const myTotalContracted = (mySupplyCfg ? (Number(mySupplyCfg.base) || 0) + myDbContracted : myDbContracted) + myExtraWeight
 
   // 월 목표: 본인이 정한 값만 쓴다. 안 정했으면 0(미설정) — 기본값을 채우면 남의 목표처럼 보인다
