@@ -485,8 +485,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
         customer_id: customer.id,
         details: {
           // 계약 타입
-          contract_type: contractType || '일반',
-          ...(contractType === '월정기권' ? { monthly_fee: 100000, monthly_months: 12, monthly_total: 1200000 } : {}),
+          contract_type: '일반',   // 월정기권 폐지 — 계약은 선금·잔금 한 가지
           // 영업팀 세금계산서/결제방식 → 관리팀 착수금 섹션으로 직접 반영
           tax_invoice: anyDetails.tax_invoice === '발급' ? '희망' : anyDetails.tax_invoice === '미발급' ? '미희망' : undefined,
           // 결제방식: 영업팀 계약/자금팀 전송 창은 payment_method('카드'|'현금')로 저장하고, 고객 카드 화면은 has_card/has_cash로 저장한다 — 둘 다 인식
@@ -559,8 +558,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
 
   // transferToOps — 관리팀 직원 목록이 있으면 담당자 선택 모달 표시
   const transferToOps = useCallback(async (customer: Customer) => {
-    // 계약완료 모달에서 저장한 contract_type 자동 읽기 (없으면 '일반')
-    const savedType = (customer as any).details?.contract_type === '월정기권' ? '월정기권' : '일반'
+    const savedType = '일반'
     if (opsUserList.length > 0) {
       setOpsTransferModal({ customer, opsUserId: '', opsUserName: '', contractType: savedType })
     } else {
@@ -851,26 +849,6 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                 className="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
             </div>
             <div className="px-5 py-4 space-y-3">
-              {/* 계약 타입 선택 */}
-              <div>
-                <p className="text-xs text-gray-500 font-medium mb-2">계약 타입</p>
-                <div className="flex gap-2">
-                  {(['일반', '월정기권'] as const).map(type => (
-                    <button key={type}
-                      onClick={() => setOpsTransferModal(p => ({ ...p, contractType: type }))}
-                      className={`flex-1 py-2 rounded-xl text-sm font-semibold border transition-colors ${
-                        opsTransferModal.contractType === type
-                          ? type === '월정기권'
-                            ? 'bg-purple-600 text-white border-purple-600'
-                            : 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
-                      }`}>
-                      {type}
-                      {type === '월정기권' && <span className="block text-[10px] font-normal opacity-80">10만×12개월</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
               <p className="text-xs text-gray-500 font-medium">담당 관리팀 직원을 선택하세요</p>
               <div className="flex flex-wrap gap-2">
                 {opsUserList.filter(u => u.name !== 'ops-tester').map(u => (
