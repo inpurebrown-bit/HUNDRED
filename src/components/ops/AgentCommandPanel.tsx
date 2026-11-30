@@ -231,7 +231,7 @@ ${body}`)) return
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 space-y-1.5">
           {AUTO_KINDS.map(a => {
             const j = latest(a.key)
-            const when = contractDate ? `${addDays(contractDate, a.day - 1)} 오전` : `계약 ${a.day - 1}일 뒤`
+            const when = contractDate ? `${addDays(contractDate, a.day - 1)} 오후 2~3시` : `계약 ${a.day - 1}일 뒤`
             return (
               <div key={a.key} className="rounded-lg bg-white border border-emerald-100 px-2.5 py-1.5">
                 <div className="flex items-center gap-2">

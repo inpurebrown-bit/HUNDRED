@@ -5,7 +5,7 @@ import { AUTO_KINDS, AUTO_COMMENTS } from '@/lib/agentKinds'
 export const maxDuration = 60
 
 // 계약 후 2·3·4일차에 고정 자료 3종(재무제표 핵심 가이드 / 절세요령 / 정부지원금·인증 로드맵)을 주황이가 자동으로 보내게 작업을 만든다.
-// 매일 아침 9시(KST) 실행(vercel.json crons). 같은 업체·같은 자료는 한 번만 만든다(이미 있으면 건너뜀)라서 몇 번 불러도 안전하다.
+// 매일 오후 2~3시(KST) 사이 실행(vercel.json crons, UTC 05시). 대표 지시 2026-11-30. 같은 업체·같은 자료는 한 번만 만든다(이미 있으면 건너뜀)라서 몇 번 불러도 안전하다.
 const kstDay = (offsetDays = 0) => new Date(Date.now() + 9 * 3600 * 1000 - offsetDays * 86400000).toISOString().slice(0, 10)
 const SKIP_STAGE = /absorbed|환불|해지|종료|완료/
 
