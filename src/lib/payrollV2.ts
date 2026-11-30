@@ -178,7 +178,7 @@ export interface V2Pay {
 
 /** 영업 사원 한 사람의 새 구조 급여 (세전).
  *  joinDate: 계약 시작일(YYYY-MM-DD) — 시작한 달이 신입 정착 기간, startMember: 스타트 멤버(잔금 10%) 여부 */
-export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate?: string | null, startMember = false): V2Pay {
+export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all'): V2Pay {
   const x = b || emptyBucket()
   const newHire = !!joinDate && String(joinDate).slice(0, 7) === yearMonth
   const allRevenue = x.prepayFund + x.prepayCert + x.balanceFund + x.balanceCert
@@ -198,17 +198,18 @@ export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate
     const days = Math.min(V2.stipendDays, Math.max(1, 31 - day))   // 10월 16일 시작 → 15일분
     stipend = Math.round(V2.stipend * days / V2.stipendDays)
     newHireIncentive = Math.round(allRevenue * V2.newHireRate)
-    total = Math.max(stipend + newHireIncentive, regular) + weeklyPromo
+    // 고르면 그 방식, 안 고르면 높은 쪽
+    total = (mode === 'base7' ? stipend + newHireIncentive : mode === 'all' ? regular : Math.max(stipend + newHireIncentive, regular)) + weeklyPromo
   }
   const rotation = !newHire && prepayTotal < V2.rotationUnder
   return { newHire, stipend, startMember, rotation, prepayTotal, prepayFund: x.prepayFund, rate, tierPay, balancePay, certPay, promoWeeks, weeklyPromo, newHireIncentive, total }
 }
 
 /** 급여 화면·명세서·손익이 같이 쓰는 한 줄 계산: 고객 목록 + 직원 이름·시작일 → 새 구조 급여 */
-export function v2PayFor(customers: any[], yearMonth: string, name: string, joinDate?: string | null, startMember = false): V2Pay & { entries: V2Entry[] } {
+export function v2PayFor(customers: any[], yearMonth: string, name: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all'): V2Pay & { entries: V2Entry[] } {
   const map = buildSalesV2Map(customers, yearMonth)
   const key = Object.keys(map).find(k => k === name || k.includes(name) || name.includes(k))
-  const pay = calcSalesV2(key ? map[key] : undefined, yearMonth, joinDate, startMember)
+  const pay = calcSalesV2(key ? map[key] : undefined, yearMonth, joinDate, startMember, mode)
   return { ...pay, entries: key ? map[key].entries : [] }
 }
 

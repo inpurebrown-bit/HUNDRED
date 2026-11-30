@@ -304,6 +304,18 @@ export const SALES_PAY_MONTH_DAYS = 30            // 일할계산 기준일수(�
 
 export type SalesPayMode = 'base7' | 'all'
 
+// 정관(2026-11~): 신입 첫 1개월만 '업무정착비 150만원 + 입금 매출 5%' 를 고를 수 있고, 그 뒤는 인센제(올인센). 그 전 달은 옛 규정(160만+7%, 2달)
+export const NEW_PAY_FROM = '2026-11'
+export const NEW_HIRE_BASE = 1_500_000
+export const NEW_HIRE_RATE = 0.05
+/** 그 달에 입사 후 첫 1개월이 걸쳐 있는가 */
+export function inFirstMonth(joinDate: string | null | undefined, yearMonth: string | undefined): boolean {
+  if (!joinDate || !yearMonth || !/^\d{4}-\d{2}-\d{2}/.test(joinDate)) return false
+  const [y, m, d] = joinDate.slice(0, 10).split('-').map(Number)
+  const last = new Date(Date.UTC(y, m, d - 1)).toISOString().slice(0, 7)
+  return yearMonth >= joinDate.slice(0, 7) && yearMonth <= last
+}
+
 export function calcSalesStructure(p: {
   revenue: number; perfBonus: number; promo: number
   payMode?: SalesPayMode; basePay?: number; workDays?: number | null; yearMonth?: string; resignDate?: string | null
@@ -312,24 +324,32 @@ export function calcSalesStructure(p: {
   const revenue   = Number(p.revenue) || 0
   const allInc    = Math.round(revenue * SALES_ALLIN_RATE)
   const allTotal  = allInc + (Number(p.perfBonus) || 0) + (Number(p.promo) || 0)
-  const basePay   = Number(p.basePay) > 0 ? Number(p.basePay) : SALES_BASE_PAY
-  // 퇴사월이면 영업일 기준(근무한 영업일 ÷ 그 달 영업일), 그 밖에는 기존처럼 30일 기준
+  const isNewRule = (p.yearMonth || '') >= NEW_PAY_FROM
+  const custom    = Number(p.basePay) > 0 && !(isNewRule && Number(p.basePay) === SALES_BASE_PAY) ? Number(p.basePay) : 0
+  const basePay   = custom || (isNewRule ? NEW_HIRE_BASE : SALES_BASE_PAY)
+  const baseRate  = isNewRule ? NEW_HIRE_RATE : SALES_BASE_RATE
+  // 퇴사월이면 영업일 기준(근무한 영업일 ÷ 그 달 영업일), 그 밖에는 30일 기준 (새 규정의 입사월은 시작일부터 일할)
   const resign    = p.yearMonth ? resignBizProration(p.yearMonth, p.resignDate) : null
   const totalDays = resign ? resign.total : SALES_PAY_MONTH_DAYS
-  const days      = resign ? resign.worked : Math.min(SALES_PAY_MONTH_DAYS, Math.max(1, Math.round(Number(p.workDays) || SALES_PAY_MONTH_DAYS)))
+  const joinDays  = isNewRule && p.joinDate && p.joinDate.slice(0, 7) === p.yearMonth ? 31 - (Number(p.joinDate.slice(8, 10)) || 1) : SALES_PAY_MONTH_DAYS
+  const days      = resign ? resign.worked : Math.min(SALES_PAY_MONTH_DAYS, Math.max(1, Math.round(Number(p.workDays) || joinDays)))
   const baseProrated = Math.round(basePay * days / totalDays)
-  const revInc    = Math.round(revenue * SALES_BASE_RATE)
+  const revInc    = Math.round(revenue * baseRate)
   const baseTotal = baseProrated + revInc
   const lockedAll = (() => {
+    // 새 규정: 첫 1개월이 아니면 올인센. 12월 급여부터 신입 정착비는 새 구조(선금·잔금) 계산이 맡는다
+    if (isNewRule) return (p.yearMonth || '') >= '2026-12' || !inFirstMonth(p.joinDate, p.yearMonth)
     if (!p.joinDate || !p.yearMonth) return false
     const end = new Date(p.joinDate + 'T00:00:00'); end.setMonth(end.getMonth() + 2)
     return new Date(p.yearMonth + '-01T00:00:00').getTime() >= end.getTime()
   })()
   const mode: SalesPayMode | undefined = lockedAll ? 'all' : p.payMode
   const selected = mode === 'base7' || mode === 'all'
-  const chosen: SalesPayMode = mode === 'base7' ? 'base7' : 'all'
+  // 고르지 않았으면 새 규정은 높은 쪽(정관), 옛 규정은 올인센
+  const chosen: SalesPayMode = mode || (isNewRule && baseTotal > allTotal ? 'base7' : 'all')
   return {
     allInc, allTotal, basePay, days, totalDays, resignBiz: !!resign, baseProrated, revInc, baseTotal,
     selected, configured: chosen, chosen, main: chosen === 'base7' ? baseTotal : allTotal,
+    eligible: !lockedAll, baseRate,
   }
 }

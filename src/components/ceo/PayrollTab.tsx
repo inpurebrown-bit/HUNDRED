@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { isTester } from '@/lib/tester'
 import { bizDays } from '@/lib/digStats'
-import { calcWithholding, calcSalesStructure, resignBizProration, SALES_BASE_PAY, SALES_BASE_RATE, SALES_PAY_MONTH_DAYS, type SalesPayMode, getPromo, PERF_BONUS_MIN_COUNT, OPS_FEE_RATE, OPS_PUTO_RATE, NET_RATE, currentYearMonth, buildSalesContractMap, baseSalesName, calcMonthlySubBonus, calcRefundDeductions, calcDigSalary, calcDigMonth, digLeaveDays, digUnpaidLeaveCount, DIG_BASE_SALARY, DIG_HOURLY_BASE, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
+import { calcWithholding, calcSalesStructure, resignBizProration, SALES_BASE_PAY, SALES_BASE_RATE, SALES_PAY_MONTH_DAYS, type SalesPayMode, getPromo, PERF_BONUS_MIN_COUNT, OPS_FEE_RATE, OPS_PUTO_RATE, NET_RATE, currentYearMonth, buildSalesContractMap, NEW_PAY_FROM, baseSalesName, calcMonthlySubBonus, calcRefundDeductions, calcDigSalary, calcDigMonth, digLeaveDays, digUnpaidLeaveCount, DIG_BASE_SALARY, DIG_HOURLY_BASE, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
 import { v2PayFor, v2PayrollOn, V2_START, PAYROLL_V2_MONTH, V2, teamOf, OPS_V2_FROM, OPS_V2 } from '@/lib/payrollV2'
 import { contractWeight } from '@/lib/supplyRules'
 import { baseName } from '@/lib/personName'
@@ -89,15 +89,6 @@ function calcOps(e: OpsEmployee, ym?: string, totalRev = 0) {
   const before   = Number(e.base_salary) + feeInc + putoInc + Number(e.performance_bonus) + subBonus + awardsSum
   const after    = calcWithholding(before).after
   return { v2: false as const, feeInc, putoInc, subBonus, total5: 0, intro: 0, upsell: 0, certUp: 0, awardsSum, before, after }
-}
-
-// 기본제(160만+7%)는 계약 시작 후 2달까지만 고를 수 있고, 그 뒤에는 인센제(올인센)로 고정된다
-function payWindow(joinDate: string | undefined, ym: string) {
-  if (!joinDate) return null
-  const end = new Date(joinDate + 'T00:00:00'); end.setMonth(end.getMonth() + 2)   // 이 날부터 인센제
-  const locked = new Date(ym + '-01T00:00:00').getTime() >= end.getTime()
-  const left = Math.ceil((end.getTime() - Date.now()) / 86400000)
-  return { end, locked, left }
 }
 
 const ym2 = (v: string) => v   // 순환 대상 표시는 2026-12 급여부터 (11월은 옛 건과 섞여 있음)
@@ -344,6 +335,14 @@ function SalesCard({
   onRemoveAward: (ei: number, ai: number) => void
 }) {
   const c = calcSales(emp, yearMonth)
+  const resignedNow = !!emp.resign_date && emp.resign_date.slice(0, 7) === yearMonth
+  const [showResign, setShowResign] = useState(false)
+  // 11월까지는 개수 방식 안에서, 12월부터는 새 구조 안에서 신입 방식을 고른다
+  const v2Choice = yearMonth >= '2026-12' && !!emp.v2?.newHire
+  const canPick = c.eligible || v2Choice
+  const pickBase = v2Choice ? emp.v2!.stipend + emp.v2!.newHireIncentive + emp.v2!.weeklyPromo : c.baseTotal
+  const pickAll = v2Choice ? emp.v2!.tierPay + emp.v2!.balancePay + emp.v2!.certPay + emp.v2!.weeklyPromo : c.allTotal
+  const picked: SalesPayMode = emp.pay_mode || (pickBase > pickAll ? 'base7' : 'all')
   const has12 = emp.contract_count >= PERF_BONUS_MIN_COUNT
   const fmtN = (n: number) => parseFloat(n.toFixed(2))
   const promoLabel = emp.contract_count > 0 ? `${fmtN(emp.contract_count)}개` : '갯수 미정'
@@ -351,7 +350,6 @@ function SalesCard({
   const prorated = c.days < c.totalDays
   const man = (n: number) => n.toLocaleString('ko-KR')
 
-  const win = payWindow(emp.join_date, yearMonth)
   const modeBtn = (mode: SalesPayMode, label: string, amount: number, active: boolean, disabled = false) => (
     <button key={mode} disabled={disabled} onClick={() => onPatch(idx, { pay_mode: mode })}
       title={label + ' 방식으로 이번 달 지급'}
@@ -370,8 +368,13 @@ function SalesCard({
             type="text" value={emp.name}
             onChange={e => onChange(idx, 'name', e.target.value)}
             placeholder="사원명"
-            className="bg-transparent text-white font-bold text-sm placeholder-white/40 border-none outline-none w-full"
+            className="bg-transparent text-white font-bold text-sm placeholder-white/40 border-none outline-none min-w-0 w-24"
           />
+          <span className="text-[10px] font-bold bg-white/90 text-[#8a6d2b] rounded-full px-2 py-0.5 shrink-0">{emp.team_no ?? 1}팀</span>
+          {resignedNow && (
+            <button type="button" onClick={() => setShowResign(v => !v)} className="ml-1.5 text-[10px] font-bold bg-rose-600 text-white rounded-full px-2 py-0.5 shrink-0">퇴사 {emp.resign_date!.slice(5).replace('-', '/')} {showResign ? '▲' : '▼'}</button>
+          )}
+          <span className="flex-1" />
           <button onClick={() => onRemove(idx)} className="text-white/30 hover:text-white/70 text-sm ml-2 shrink-0">✕</button>
         </div>
         {/* 공제전/공제후 인라인 */}
@@ -380,26 +383,38 @@ function SalesCard({
           <span className="text-white/30 text-[10px]">→</span>
           <span className="text-[10px] text-white/60">공제후 <span className="text-yellow-100 font-bold">{c.after > 0 ? c.after.toLocaleString('ko-KR') + '원' : '-'}</span></span>
         </div>
-        {/* 지급 방식: 160+7% / 올인센 / 자동(높은 쪽) — 각각 지급 시 금액 바로 비교 */}
-        <div className="flex gap-1.5 mt-2">
-          {modeBtn('base7', '160만+7%', c.baseTotal, c.selected && c.chosen === 'base7', !!win?.locked)}
-          {modeBtn('all', '올인센', c.allTotal, c.selected && c.chosen === 'all')}
-        </div>
-        {win?.locked
-          ? <p className="text-[10px] text-white/90 mt-1 font-semibold">계약 시작 2달 경과 · 인센제(올인센) 고정</p>
-          : win
-            ? <p className="text-[10px] text-white/90 mt-1 font-semibold">기본제 선택 가능 · {win.end.getMonth() + 1}/{win.end.getDate()}까지 ({win.left > 0 ? `D-${win.left}` : '오늘 마감'})</p>
-            : <p className="text-[10px] text-white/70 mt-1">계약 시작일을 넣으면 선택 가능 기간(2달)이 표시됩니다</p>}
-        {!c.selected && !win?.locked && <p className="text-[10px] text-white/80 mt-1">방식 미선택 · 올인센 기준 표시 중</p>}
+        {/* 지급 방식: 신입 첫 1개월에만 고른다. 그 뒤는 올인센 */}
+        {canPick && (
+          <>
+            <div className="flex gap-1.5 mt-2">
+              {modeBtn('base7', yearMonth >= NEW_PAY_FROM ? '150만+5%' : '160만+7%', pickBase, picked === 'base7')}
+              {modeBtn('all', '올인센', pickAll, picked === 'all')}
+            </div>
+            <p className="text-[10px] text-white/80 mt-1">신입 첫 1개월 · 안 고르면 높은 쪽</p>
+          </>
+        )}
       </div>
       {/* 항목 */}
       <div className="px-4 py-3 space-y-0">
+        {resignedNow && showResign && (
+          <div className="mb-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1">
+            <div className="flex items-center justify-between py-1">
+              <span className="text-xs text-gray-500">퇴사일</span>
+              <input type="date" value={emp.resign_date || ''} onChange={e => onPatch(idx, { resign_date: e.target.value || undefined })}
+                className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-700" />
+            </div>
+            <div className="flex items-center justify-between py-1">
+              <span className="text-xs text-gray-500">근무일수 (일할)</span>
+              <span className="text-xs font-bold text-gray-700">{c.days} / {c.totalDays}{c.resignBiz ? ' 영업일' : '일'}</span>
+            </div>
+          </div>
+        )}
         <PayRow label="계약금매출(VAT제외)" value={emp.contract_revenue} autoTag />
 
         {isBase7 ? (
           <>
-            <PayRow label={prorated ? `기본급 ${man(c.basePay)}원 일할(${c.days}/${c.totalDays}일${c.resignBiz ? ' 영업일' : ''})` : `기본급(${man(c.basePay)}원)`} value={c.baseProrated} />
-            <PayRow label={`매출인센(${Math.round(SALES_BASE_RATE * 100)}%)`} value={c.revInc} />
+            <PayRow label={prorated ? `업무정착비·기본급 ${man(c.basePay)}원 일할(${c.days}/${c.totalDays}일${c.resignBiz ? ' 영업일' : ''})` : `기본급(${man(c.basePay)}원)`} value={c.baseProrated} />
+            <PayRow label={`매출인센(${Math.round(c.baseRate * 100)}%)`} value={c.revInc} />
             <div className="py-1 text-[10px] text-gray-300 border-b border-gray-50">성과급·프로모션은 올인센 방식에서만 적용됩니다</div>
           </>
         ) : (
@@ -442,39 +457,6 @@ function SalesCard({
             <PayRow label="새 구조 합계" value={emp.v2.total} bold />
           </div>
         )}
-        {/* 스타트 멤버: 잔금 매출 10% 지급 대상 */}
-        <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-          <span className="text-xs text-gray-400">영업 팀 <span className="text-[9px] text-gray-300">(직원관리에서 지정)</span></span>
-          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${(emp.team_no ?? 1) === 1 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-gray-100 text-gray-500'}`}>
-            {emp.team_no ?? 1}팀{(emp.team_no ?? 1) === 1 ? ' · 스타트 멤버(잔금 10%)' : ' · 잔금 인센 없음'}
-          </span>
-        </div>
-        {/* 계약 시작일 — 기본제 선택 가능 기간(2달) 계산 */}
-        <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-          <span className="text-xs text-gray-400">계약 시작일 <span className="text-[9px] text-gray-300">(기본제 선택 2달)</span></span>
-          <input type="date" value={emp.join_date || ''}
-            onChange={e => onPatch(idx, { join_date: e.target.value || undefined })}
-            className="text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300 text-gray-700" />
-        </div>
-        {/* 퇴사일 (퇴사월 기본급은 영업일 기준으로 일할) */}
-        <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-          <span className="text-xs text-gray-400">퇴사일 <span className="text-[9px] text-gray-300">(영업일 기준 일할)</span></span>
-          <input type="date" value={emp.resign_date || ''}
-            onChange={e => onPatch(idx, { resign_date: e.target.value || undefined })}
-            className="text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300 text-gray-700" />
-        </div>
-        {/* 일할 근무일수 (기본급 일할: 기본급 ÷ 30일 × 근무일수) */}
-        <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-          <span className="text-xs text-gray-400">일할 근무일수 <span className="text-[9px] text-gray-300">(기본급÷30일)</span></span>
-          <select value={prorated ? c.days : SALES_PAY_MONTH_DAYS}
-            onChange={e => onPatch(idx, { work_days: Number(e.target.value) >= SALES_PAY_MONTH_DAYS ? undefined : Number(e.target.value) })}
-            className="text-xs border border-gray-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300 text-gray-700">
-            {Array.from({ length: SALES_PAY_MONTH_DAYS }, (_, i) => SALES_PAY_MONTH_DAYS - i).map(d => (
-              <option key={d} value={d}>{d === SALES_PAY_MONTH_DAYS ? '30일' : `${d}일`}</option>
-            ))}
-          </select>
-        </div>
-
         {/* 시상금 */}
         <div className="py-1.5 border-b border-gray-50">
           <div className="flex items-center justify-between">
@@ -507,7 +489,7 @@ function SalesCard({
           <label className="text-xs text-gray-400 block mb-1">비고 <span className="text-[9px] text-gray-300">(계산 사유 · 급여명세서에도 표시)</span></label>
           <textarea value={emp.memo || ''} rows={2}
             onChange={e => onPatch(idx, { memo: e.target.value })}
-            placeholder="예) 9/25 입사, 160만원+7% 방식, 5일 일할계산"
+            placeholder="예) 12/7 입사, 신입 첫 1개월 방식"
             className="w-full text-[11px] border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-300 text-gray-600 resize-none" />
         </div>
       </div>
@@ -817,7 +799,7 @@ export default function PayrollTab() {
             if (!e.name) return e
             const tn = teamOf(teams, e.name)
             const sm = tn === 1
-            const r = v2PayFor(list!, yearMonth, e.name, e.join_date, sm)
+            const r = v2PayFor(list!, yearMonth, e.name, e.join_date, sm, e.pay_mode)
             const nv = { newHire: r.newHire, stipend: r.stipend, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total }
             if (e.team_no === tn && !!e.start_member === sm && Number(e.v2_total || 0) === r.total && JSON.stringify(e.v2 || null) === JSON.stringify(r.total > 0 || r.newHire || (r.rotation && yearMonth >= '2026-12') ? nv : null)) return e
             changed = true
@@ -829,6 +811,37 @@ export default function PayrollTab() {
     })()
     return () => { dead = true }
   }, [yearMonth, salesEmps]) // eslint-disable-line
+
+  // ── 입사일(직원 정보, 없으면 계정 만든 날)과 팀 번호를 카드에 채운다 ──
+  const staffRef = useRef<Promise<{ join: Record<string, string>; team: Record<string, number> }> | null>(null)
+  useEffect(() => {
+    if (!salesEmps.some(e => e.name && (!e.join_date || e.team_no === undefined))) return
+    let dead = false
+    staffRef.current ||= (async () => {
+      const get = async (url: string) => { try { const r = await fetch(url); return r.ok ? await r.json() : {} } catch { return {} } }
+      const [u, ps, tm] = await Promise.all([get('/api/users?role=sales'), get('/api/payslip-settings'), get('/api/staff-teams')])
+      const join: Record<string, string> = {}, team: Record<string, number> = {}
+      for (const x of (u.users || [])) if (x.name && x.created_at) join[x.name] = String(x.created_at).slice(0, 10)
+      for (const x of (ps.settings?.employees || [])) if (x.name && x.join_date) join[x.name] = String(x.join_date).slice(0, 10)
+      for (const x of (tm.teams || [])) if (x.name) team[x.name] = x.team_no
+      return { join, team }
+    })()
+    staffRef.current.then(m => {
+      if (dead) return
+      setSalesEmps(prev => {
+        let changed = false
+        const next = prev.map(e => {
+          const join = !e.join_date ? m.join[e.name] : undefined
+          const team = e.team_no === undefined ? m.team[e.name] ?? 1 : undefined
+          if (!e.name || (!join && team === undefined)) return e
+          changed = true
+          return { ...e, ...(join ? { join_date: join } : {}), ...(team !== undefined ? { team_no: team } : {}) }
+        })
+        return changed ? next : prev
+      })
+    })
+    return () => { dead = true }
+  }, [salesEmps]) // eslint-disable-line
 
   // ── 과거 월 계약 목록만 로드 (집계된 계약 표시용, salesEmps/doSave 건드리지 않음) ──
   // 저장된 contract_count(이미 환수 반영된 값)는 그대로 두고 지급명세 목록만 채움

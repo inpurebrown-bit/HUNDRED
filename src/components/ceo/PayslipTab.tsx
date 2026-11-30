@@ -1075,8 +1075,8 @@ export default function PayslipTab() {
                       }
                       return (
                         <div className="flex gap-1.5 mr-1">
-                          {btn('base7', '160만+7%', st.baseTotal)}
-                          {btn('all', '올인센', st.allTotal)}
+                          {st.eligible && btn('base7', `${st.basePay / 10000}만+${Math.round(st.baseRate * 100)}%`, st.baseTotal)}
+                          {st.eligible && btn('all', '올인센', st.allTotal)}
                         </div>
                       )
                     })()}
@@ -1284,7 +1284,7 @@ function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Pa
           <label className={lbl}>급여 방식 <span className="text-gray-400 text-[10px]">해당 월 월 정산 탭 선택값이 불러와집니다</span></label>
           <select value={fin.sales_pay_mode || ''} onChange={e => update({ sales_pay_mode: (e.target.value || undefined) as SalesPayMode | undefined })} className={inp}>
             <option value="">미선택 (올인센으로 표시)</option>
-            <option value="base7">160만원 + 7%</option>
+            <option value="base7">150만원 + 5% (신입 첫 1개월)</option>
             <option value="all">올인센 (25% + 성과급 + 프로모션)</option>
           </select>
         </div>
@@ -1304,7 +1304,7 @@ function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Pa
         <div className="col-span-2">
           <label className={lbl}>비고 <span className="text-gray-400 text-[10px]">명세서 하단에 표시</span></label>
           <textarea value={fin.memo || ''} rows={2} onChange={e => update({ memo: e.target.value })} className={inp + ' resize-none'}
-            placeholder="예) 9/25 입사, 160만원+7% 방식, 6일 일할계산" />
+            placeholder="예) 12/7 입사, 신입 첫 1개월 방식" />
         </div>
       </div>
 
