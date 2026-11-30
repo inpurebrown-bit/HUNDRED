@@ -564,7 +564,7 @@ function buildLivePayMap(customers: Customer[], ym: string): Record<string, { su
     else              map[name].supply += w
   }
   // 잔금 등 추가 입금 갯수
-  for (const ex of calcExtraCounts(customers as any[], ym)) {
+  for (const ex of calcExtraCounts(customers as any[], ym, { skipV2: true })) {
     if (!ex.name || isDiaryTester(ex.name)) continue
     if (!map[ex.name]) map[ex.name] = { supply: 0, direct: 0 }
     map[ex.name].supply += ex.weight
@@ -959,12 +959,12 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
 
   const thisMonthContractCount = useMemo(() =>
     thisMonthContracted.reduce((s, c) => s + contractWeight((c as any).details?.payment_amount, (c as any).details?.vat_included), 0)
-    + calcExtraCounts(customers, thisMonthStr).reduce((s, x) => s + x.weight, 0),
+    + calcExtraCounts(customers, thisMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0),
   [thisMonthContracted, customers, thisMonthStr])
 
   const lastMonthContractCount = useMemo(() =>
     lastMonthContracted.reduce((s, c) => s + contractWeight((c as any).details?.payment_amount, (c as any).details?.vat_included), 0)
-    + calcExtraCounts(customers, lastMonthStr).reduce((s, x) => s + x.weight, 0),
+    + calcExtraCounts(customers, lastMonthStr, { skipV2: true }).reduce((s, x) => s + x.weight, 0),
   [lastMonthContracted, customers, lastMonthStr])
 
   // 인별 이번달 매출
@@ -983,7 +983,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
       .filter(d => d.name === name || name.includes(d.name) || d.name.includes(name))
     const refundAmt   = myDeductions.reduce((s, d) => s + d.amount, 0)
     const refundCount = myDeductions.reduce((s, d) => s + d.weight, 0)
-    const extraCount  = calcExtraCounts(customers, thisMonthStr)
+    const extraCount  = calcExtraCounts(customers, thisMonthStr, { skipV2: true })
       .filter(x => x.name === name || name.includes(x.name) || x.name.includes(name))
       .reduce((s, x) => s + x.weight, 0)
     return {
@@ -1030,7 +1030,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
         .filter(c => (c as any).details?.supply_source !== 'self_supply')
         .reduce((sum, c) => sum + contractWeight((c as any).details?.payment_amount, (c as any).details?.vat_included), 0)
       // 잔금 등 추가 입금 갯수(이번달)도 총 결제에 포함 (대시보드 총결제와 동일 기준)
-      const myExtra = calcExtraCounts(customers as any[], thisMonthStr).filter(x => x.name === name || name.includes(x.name) || x.name.includes(name)).reduce((s, x) => s + x.weight, 0)
+      const myExtra = calcExtraCounts(customers as any[], thisMonthStr, { skipV2: true }).filter(x => x.name === name || name.includes(x.name) || x.name.includes(name)).reduce((s, x) => s + x.weight, 0)
       const totalContracted = cfg.base + dbContracted + selfContracted + myExtra
       // floor(소수점 2자리 버림) — 반올림 시 12.999...→13.00이 되어 공급 오계산 방지
       const rate = supplied > 0 ? Math.floor((cfg.base + dbContracted) / supplied * 10000) / 100 : 0

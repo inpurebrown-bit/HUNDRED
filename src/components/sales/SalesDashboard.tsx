@@ -20,6 +20,7 @@ import {
 } from '@/lib/businessDays'
 import { SUPPLY_RATE_TABLE, calcRecommendedSupply, isActiveRow, contractWeight } from '@/lib/supplyRules'
 import { calcRefundDeductions, calcExtraCounts, extraRevenueSum } from '@/lib/payrollCalc'
+import BalanceTab from '@/components/shared/BalanceTab'
 import { qty, qtyText, cnt, isRevMonth, goalField, goalWeight, keepGoals } from '@/lib/salesUnit'
 import { isNewModel } from '@/lib/payrollV2'
 import SalesScheduleTab from './SalesScheduleTab'
@@ -54,7 +55,7 @@ interface Props {
 // All sales users for assignee dropdown (legacy — replaced by dynamic salesUserNames)
 const SALES_USERS: string[] = []
 
-type SalesTab = 'board' | 'db010' | 'customers' | 'contracted' | 'emotional' | 'trash' | 'revenue' | 'report' | 'schedule' | 'profile'
+type SalesTab = 'board' | 'db010' | 'customers' | 'contracted' | 'emotional' | 'trash' | 'revenue' | 'balance' | 'report' | 'schedule' | 'profile'
 
 function filterCustomers(list: Customer[], q: string): Customer[] {
   if (!q.trim()) return list
@@ -70,7 +71,7 @@ function filterCustomers(list: Customer[], q: string): Customer[] {
 // ── Component ──────────────────────────────────────────────────────────
 export default function SalesDashboard({ userId, userName, username }: Props) {
   // 탭은 주소(#t=)에 남겨 뒤로가기·새로고침에서도 그 자리 유지
-  const [activeTab, setActiveTab] = useHistoryState<SalesTab>('t', 'board', ['board','db010','customers','contracted','emotional','trash','revenue','report','schedule','profile'])
+  const [activeTab, setActiveTab] = useHistoryState<SalesTab>('t', 'board', ['board','db010','customers','contracted','emotional','trash','revenue','balance','report','schedule','profile'])
   const goTab = (tab: SalesTab) => { setActiveTab(tab); setTabSearchQuery('') }
   const [customers, setCustomers] = useState<Customer[]>([])
   const [contracts, setContracts] = useState<Contract[]>([])
@@ -825,6 +826,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     { key: 'emotional',  label: '감성톡',      count: emotionalCustomers.length },
     { key: 'trash',      label: '자체거절',    count: trashCustomers.length },
     { key: 'revenue',    label: '매출',        count: revenueCustomers.length },
+    { key: 'balance',    label: '잔금' },
     { key: 'report',     label: '보고' },
     { key: 'schedule',   label: '일정' },
     { key: 'profile',    label: '사원정보' },
@@ -2091,6 +2093,8 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
         )}
 
         {/* ══════════ 사원정보 ══════════ */}
+        {activeTab === 'balance' && <BalanceTab isSales />}
+
         {activeTab === 'profile' && (
           <MyProfileTab />
         )}

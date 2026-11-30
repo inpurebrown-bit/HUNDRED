@@ -3,18 +3,27 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { isV2Contract, parseMoney, V2_START } from '@/lib/payrollV2'
+import { baseName } from '@/lib/personName'
 
-// 잔금 관리 — 1년 관리비(선금·잔금) 계약의 잔금을 놓치지 않게: 남은 잔금, 기한(업무 세팅 후 90일), 요청 이력, 완납 표시.
-// 대표는 전부, 관리팀은 자기가 맡은 건만 본다.
+// 잔금 관리 — 계약금액보다 덜 받은 계약을 놓치지 않게: 언제 요청할지, 언제까지 입금하기로 했는지, 이미 지난 것.
+// 대표는 전부, 관리팀은 자기가 맡은 건, 영업팀은 자기 계약만 본다. 입금 기록·완납·기한 조정은 대표·관리팀만.
 function kstToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10) }
 function addDays(d: string, n: number) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
 function diffDays(a: string, b: string) { return Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000) }
+const dateOr = (v: any, fallback = '') => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : fallback)
+const money = (v: any) => Math.round(parseFloat(String(v ?? 0).replace(/[^0-9.-]/g, '')) || 0)
+
+const ROLES = ['ceo', 'ops', 'sales']
+const isMySale = (c: any, me: any) => {
+  const owner = baseName(c.details?.sales_user_name)
+  return owner ? owner === baseName(me.name) : !!c.owner_id && (c.owner_id === me.id || c.owner_id === me.name)
+}
 
 export async function GET(_req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
   const me = session.user as any
-  if (me.role !== 'ceo' && me.role !== 'ops') return NextResponse.json({ error: '권한 없음' }, { status: 403 })
+  if (!ROLES.includes(me.role)) return NextResponse.json({ error: '권한 없음' }, { status: 403 })
 
   let all: any[] = []
   for (let from = 0; ; from += 1000) {
@@ -23,7 +32,19 @@ export async function GET(_req: NextRequest) {
     all = all.concat(data || [])
     if (!data || data.length < 1000) break
   }
-  const targets = all.filter(c => isV2Contract(c) && parseMoney(c.details?.contract_fee) > 0)
+
+  const prepaidOf = (d: any) => parseMoney(d.net_paid) || (d.vat_included ? Math.round(parseMoney(d.payment_amount) / 1.1) : parseMoney(d.payment_amount))
+  const extrasOf = (d: any): any[] => (Array.isArray(d.extra_counts) ? d.extra_counts : [])
+  // 새 구조(선금·잔금) 계약은 전부, 그 전 계약은 계약금액에서 덜 받은 돈이 있는 것만
+  let targets = all.filter(c => {
+    const d = c.details || {}
+    const total = parseMoney(d.contract_fee)
+    if (total <= 0 || d.is_cancelled) return false
+    if (isV2Contract(c)) return true
+    const short = total - prepaidOf(d) - extrasOf(d).reduce((s, e) => s + money(e?.amount), 0)
+    return short > 0
+  })
+  if (me.role === 'sales') targets = targets.filter(c => isMySale(c, me))
 
   // 관리팀 담당자 (ops_cases)
   const ids = targets.map(c => c.id)
@@ -37,66 +58,93 @@ export async function GET(_req: NextRequest) {
   const items = targets.map(c => {
     const d = c.details || {}
     const total = parseMoney(d.contract_fee)
-    const extras: any[] = Array.isArray(d.extra_counts) ? d.extra_counts : []
-    const extraSum = extras.reduce((s, e) => s + (parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), 0)
-    const prepaid = parseMoney(d.net_paid) || (d.vat_included ? Math.round(parseMoney(d.payment_amount) / 1.1) : parseMoney(d.payment_amount))
-    const remaining = Math.max(0, total - prepaid - Math.round(extraSum))
+    const extras = extrasOf(d)
+    const extraSum = extras.reduce((s, e) => s + money(e?.amount), 0)
+    const prepaid = prepaidOf(d)
+    const remaining = Math.max(0, total - prepaid - extraSum)
     const setupDate = String(d.setup_done_date || d.contract_date || '').slice(0, 10)
     const due = String(d.balance_due_date || (setupDate ? addDays(setupDate, 90) : '')).slice(0, 10)
     const done = remaining <= 0 || d.balance_done === true
     const reqs: any[] = Array.isArray(d.balance_requests) ? d.balance_requests : []
+    const promise = dateOr(d.balance_promise_date)
+    const askSet = dateOr(d.balance_ask_date)
+    const askOn = askSet || (due ? addDays(due, -14) : '')   // 따로 안 정했으면 기한 2주 전
+    // late: 약속일(없으면 기한)이 지남 · ask: 7일 안에 요청해야 함 · promised: 약속일 대기 · later: 아직
+    const state = done ? 'done'
+      : promise ? (promise < today ? 'late' : 'promised')
+      : due && due < today ? 'late'
+      : askOn && askOn <= addDays(today, 7) ? 'ask' : 'later'
     return {
       id: c.id, company: d.company || c.name, phone: c.phone, sales: String(d.sales_user_name || '').trim(), ops: opsByCustomer[c.id] || '',
       contractDate: String(d.contract_date || '').slice(0, 10), setupDate, due,
       dday: due ? diffDays(due, today) : null,
-      total, prepaid, paidExtra: Math.round(extraSum), remaining, done, doneManual: d.balance_done === true && remaining > 0,
+      total, prepaid, paidExtra: extraSum, remaining, done, doneManual: d.balance_done === true && remaining > 0,
       requests: reqs.slice(-5), requestCount: reqs.length,
-      payments: extras.map(e => ({ date: String(e.date || '').slice(0, 10), amount: Math.round(parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), label: e.label || '잔금' })),
+      payments: extras.map(e => ({ date: String(e.date || '').slice(0, 10), amount: money(e?.amount), label: e.label || '잔금' })),
       note: String(d.balance_note || ''),
+      state, promise, askOn, askAuto: !askSet, old: !isV2Contract(c),
+      lateDays: state === 'late' ? diffDays(today, promise || due) : 0,
     }
-  }).filter(it => me.role === 'ceo' || (it.ops && it.ops === String(me.name || '').trim()))
-  items.sort((a, b) => Number(a.done) - Number(b.done) || (a.due || '9999').localeCompare(b.due || '9999'))
-  return NextResponse.json({ items, today, since: V2_START })
+  }).filter(it => me.role !== 'ops' || (it.ops && baseName(it.ops) === baseName(me.name)))
+  const rank: Record<string, number> = { late: 0, ask: 1, promised: 2, later: 3, done: 4 }
+  const keyDate = (it: any) => (it.state === 'ask' ? it.askOn : it.promise || it.due) || '9999'
+  items.sort((a, b) => rank[a.state] - rank[b.state] || keyDate(a).localeCompare(keyDate(b)))
+  return NextResponse.json({ items, today, since: V2_START, canPay: me.role !== 'sales' })
 }
 
-// 잔금 요청 기록 / 잔금 입금 기록 / 완납 표시 / 기한·세팅일·메모 수정
+// 요청 기록 / 요청일·약속일 정하기 (전 팀)  ·  입금 기록 / 완납 / 세팅일·기한 수정 (대표·관리팀)
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
   const me = session.user as any
-  if (me.role !== 'ceo' && me.role !== 'ops') return NextResponse.json({ error: '권한 없음' }, { status: 403 })
+  if (!ROLES.includes(me.role)) return NextResponse.json({ error: '권한 없음' }, { status: 403 })
   const body = await req.json().catch(() => ({}))
   const id = String(body.id || '')
   const action = String(body.action || '')
   if (!id) return NextResponse.json({ error: '고객이 필요합니다' }, { status: 400 })
-  const { data: c } = await supabaseAdmin.from('customers').select('id, details').eq('id', id).single()
+  const { data: c } = await supabaseAdmin.from('customers').select('id, details, owner_id').eq('id', id).single()
   if (!c) return NextResponse.json({ error: '고객 없음' }, { status: 404 })
   if (me.role === 'ops') {
     const { data: oc } = await supabaseAdmin.from('ops_cases').select('ops_user_name, details').eq('customer_id', id)
-    const mine = (oc || []).some(x => String(x.ops_user_name || x.details?.ops_user_name || '').trim() === String(me.name || '').trim())
+    const mine = (oc || []).some(x => baseName(x.ops_user_name || x.details?.ops_user_name) === baseName(me.name))
     if (!mine) return NextResponse.json({ error: '내가 맡은 건이 아닙니다' }, { status: 403 })
+  }
+  if (me.role === 'sales') {
+    if (!isMySale(c, me)) return NextResponse.json({ error: '내 계약이 아닙니다' }, { status: 403 })
+    if (action !== 'request' && action !== 'plan') return NextResponse.json({ error: '입금 기록·완납·기한 조정은 관리팀이나 대표가 합니다' }, { status: 403 })
   }
   const d: any = { ...(c.details || {}) }
   const today = kstToday()
+  // 약속일·다음 요청일은 보낸 경우에만 바꾼다(빈 값이면 지움)
+  const setPlan = () => {
+    if (body.promise !== undefined) d.balance_promise_date = dateOr(body.promise)
+    if (body.askOn !== undefined) d.balance_ask_date = dateOr(body.askOn)
+  }
 
   if (action === 'request') {
     const reqs = Array.isArray(d.balance_requests) ? d.balance_requests : []
-    d.balance_requests = [...reqs, { date: String(body.date || today).slice(0, 10), note: String(body.note || '').slice(0, 200), by: me.name || '' }]
+    const promise = dateOr(body.promise)
+    const note = [String(body.note || '').slice(0, 200), promise ? `입금 약속 ${promise}` : ''].filter(Boolean).join(' · ')
+    d.balance_requests = [...reqs, { date: dateOr(body.date, today), note, by: me.name || '' }]
+    setPlan()
+  } else if (action === 'plan') {
+    setPlan()
   } else if (action === 'payment') {
     let amt = Math.round(Number(body.amount) || 0)
     if (amt <= 0) return NextResponse.json({ error: '입금액을 입력하세요' }, { status: 400 })
     if (body.vatIncluded) amt = Math.round(amt / 1.1)
     const list = Array.isArray(d.extra_counts) ? d.extra_counts : []
     // 급여·매출이 읽는 기록 형식 (weight: 입금액 10만원당 0.2 — 새 구조 급여는 금액만 쓴다)
-    list.push({ date: String(body.date || today).slice(0, 10), weight: Math.max(0.01, Math.round(amt / 100000 * 0.2 * 100) / 100), amount: amt, label: String(body.label || '잔금') })
+    list.push({ date: dateOr(body.date, today), weight: Math.max(0.01, Math.round(amt / 100000 * 0.2 * 100) / 100), amount: amt, label: String(body.label || '잔금') })
     d.extra_counts = list
+    d.balance_promise_date = ''   // 약속분이 들어왔으니 남은 금액은 다시 약속을 잡는다
   } else if (action === 'done') {
     d.balance_done = true
   } else if (action === 'undo') {
     d.balance_done = false
   } else if (action === 'edit') {
-    if (body.setupDate !== undefined) d.setup_done_date = String(body.setupDate || '').slice(0, 10)
-    if (body.due !== undefined) d.balance_due_date = String(body.due || '').slice(0, 10)
+    if (body.setupDate !== undefined) d.setup_done_date = dateOr(body.setupDate)
+    if (body.due !== undefined) d.balance_due_date = dateOr(body.due)
     if (body.note !== undefined) d.balance_note = String(body.note || '').slice(0, 300)
   } else {
     return NextResponse.json({ error: '알 수 없는 동작' }, { status: 400 })
