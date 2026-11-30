@@ -1,5 +1,6 @@
 'use client'
 
+import { CHECK_LABELS } from '@/lib/digReview'
 import { useState, useEffect, useCallback } from 'react'
 import { bizDays } from '@/lib/digStats'
 
@@ -57,19 +58,10 @@ function fmtKst(v?: string | null): string {
   return `${String(mo).padStart(2, '0')}/${String(d).padStart(2, '0')}(${dow}) ${hh}:${mm}`
 }
 
-const CHECKLIST_LABELS: Record<string, string> = {
-  identity_disclosed:  '소속 고지',
-  purpose_disclosed:   '목적 고지',
-  source_disclosed:    '출처 고지',
-  needs_check:         '니즈 확인',
-  basic_info:          '기본정보',
-  cancel_checked:      '캔슬확인',
-  check_requirements:  '체크요건',
-  closing_done:        '클로징',
-  phone_secured:       '010 확보',
-}
+const CHECKLIST_LABELS = CHECK_LABELS
 
-type ViewTab = 'pending' | 'approved' | 'rejected'
+type ViewTab = 'pending' | 'approved' | 'rejected' | 'dead'
+const isDead = (p: any) => p.status === 'rejected' && p.recording_analysis?.review?.result === 'reject'
 
 export default function DigManageTab() {
   const [viewTab, setViewTab] = useState<ViewTab>('pending')
@@ -134,7 +126,8 @@ export default function DigManageTab() {
   const pendingList  = prospects.filter(p => p.status === 'pending')
   const approvedListRaw = prospects.filter(p => p.status === 'approved')
   const assignedList = prospects.filter(p => p.status === 'assigned')
-  const rejectedList = prospects.filter(p => p.status === 'rejected')
+  const rejectedList = prospects.filter(p => p.status === 'rejected' && !isDead(p))   // 반려: 고치면 인정 가능
+  const deadList     = prospects.filter(isDead)                                           // 부결: 다시 접수 불가
 
   // 긴급배정 건을 맨 위로
   const approvedList = [
@@ -144,12 +137,13 @@ export default function DigManageTab() {
 
   const filtered = viewTab === 'pending'  ? pendingList
                  : viewTab === 'approved' ? [...approvedList, ...assignedList]
-                 : rejectedList
+                 : viewTab === 'dead' ? deadList : rejectedList
 
   const counts = {
     pending:  pendingList.length,
     approved: approvedList.length + assignedList.length,
     rejected: rejectedList.length,
+    dead:     deadList.length,
   }
 
   // 긴급 미배정 건수
@@ -242,19 +236,19 @@ export default function DigManageTab() {
     setProcessing(null)
   }
 
-  async function reject(id: string) {
+  async function reject(id: string, review: 'return' | 'reject') {
     if (!commentMap[id]?.trim()) {
-      showToast('거절 사유를 입력해주세요', 'error')
+      showToast('사유를 입력해주세요', 'error')
       return
     }
     setProcessing(id)
     const res = await fetch(`/api/dig-prospects/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reject', ceo_comment: commentMap[id] }),
+      body: JSON.stringify({ action: 'reject', review, ceo_comment: commentMap[id] }),
     })
     if (res.ok) {
-      showToast('거절 처리됨')
+      showToast(review === 'reject' ? '부결 처리됨' : '반려 처리됨')
       setExpanded(null)
       await load()
     } else {
@@ -711,13 +705,17 @@ export default function DigManageTab() {
             })()}
             </div>
 
+            {p.status === 'pending' && p.ceo_comment && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900 whitespace-pre-line">{p.ceo_comment}</div>
+            )}
+
             {/* 심사 대기: 승인/거절 액션 */}
             {p.status === 'pending' && (
               <div className="space-y-3 border-t border-gray-100 pt-3">
                 <textarea
                   value={commentMap[p.id] || ''}
                   onChange={e => setCommentMap(prev => ({ ...prev, [p.id]: e.target.value }))}
-                  placeholder="코멘트 입력 (거절 시 필수)"
+                  placeholder="코멘트 입력 (반려·부결 시 사유 필수)"
                   rows={2}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B2A45]/20 resize-none"
                 />
@@ -729,10 +727,16 @@ export default function DigManageTab() {
                     {processing === p.id ? '처리 중...' : '✓ 승인'}
                   </button>
                   <button
-                    onClick={() => reject(p.id)}
+                    onClick={() => reject(p.id, 'return')}
+                    disabled={processing === p.id}
+                    className="flex-1 py-2.5 bg-amber-500 text-white text-sm font-bold rounded-xl hover:bg-amber-600 disabled:opacity-50 transition-colors">
+                    {processing === p.id ? '처리 중...' : '↩ 반려'}
+                  </button>
+                  <button
+                    onClick={() => reject(p.id, 'reject')}
                     disabled={processing === p.id}
                     className="flex-1 py-2.5 bg-red-500 text-white text-sm font-bold rounded-xl hover:bg-red-600 disabled:opacity-50 transition-colors">
-                    {processing === p.id ? '처리 중...' : '✗ 거절'}
+                    {processing === p.id ? '처리 중...' : '⛔ 부결'}
                   </button>
                 </div>
               </div>
@@ -778,10 +782,22 @@ export default function DigManageTab() {
             )}
 
             {/* 거절됨: 코멘트 표시 */}
-            {p.status === 'rejected' && p.ceo_comment && (
+            {p.status === 'rejected' && (
               <div className="bg-red-50 border border-red-100 rounded-lg px-3 py-2 text-xs text-red-700">
-                <p className="font-semibold mb-0.5">거절 사유</p>
-                {p.ceo_comment}
+                <p className="font-semibold mb-0.5">{p.recording_analysis?.review?.result === 'reject' ? '⛔ 부결 (규칙 위반)' : '↩ 반려 (보완 후 재심사 가능)'}</p>
+                <p className="whitespace-pre-line">{p.ceo_comment || '사유 없음'}</p>
+                <div className="mt-2 flex gap-1.5 flex-wrap">
+                  <button type="button" disabled={processing === p.id} onClick={() => { if (confirm('녹취를 들어보고 승인으로 바꿀까요?')) approve(p.id) }}
+                    className="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-700 text-[11px] font-bold rounded-lg">대표 판단으로 승인</button>
+                  {(['return', 'reject'] as const).filter(r => r !== (isDead(p) ? 'reject' : 'return')).map(r => (
+                    <button key={r} type="button" disabled={processing === p.id} onClick={async () => {
+                      const reason = prompt(r === 'reject' ? '부결 사유 (다시 접수할 수 없는 이유)' : '반려 사유 (무엇을 고치면 되는지)', '')
+                      if (!reason?.trim()) return
+                      await fetch(`/api/dig-prospects/${p.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reject', review: r, ceo_comment: reason.trim() }) })
+                      await load()
+                    }} className="px-3 py-1.5 bg-white border border-gray-300 text-gray-600 text-[11px] font-bold rounded-lg">{r === 'reject' ? '부결로 옮기기' : '반려로 옮기기'}</button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -979,11 +995,12 @@ export default function DigManageTab() {
       </div>
 
       {/* 뷰 탭 — 큰 카드형 */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {([
           { key: 'pending',  title: '심사 대기', big: String(counts.pending), unit: '건', sub: '대표 확인이 필요한 가망' },
           { key: 'approved', title: '승인됨',    big: String(counts.approved), unit: '건', sub: `미배정 ${approvedList.length} · 배정완료 ${assignedList.length}` },
-          { key: 'rejected', title: '거절됨',    big: String(counts.rejected), unit: '건', sub: '부결 처리된 가망' },
+          { key: 'rejected', title: '반려',    big: String(counts.rejected), unit: '건', sub: '고치면 인정 가능' },
+          { key: 'dead',     title: '부결',    big: String(counts.dead), unit: '건', sub: '다시 접수 불가' },
         ] as const).map(t => (
           <button key={t.key}
             onClick={() => setViewTab(t.key)}
@@ -1057,7 +1074,7 @@ export default function DigManageTab() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-100 p-12 text-center text-gray-400 text-sm">
-          {viewTab === 'pending' ? '심사 대기 중인 가망이 없습니다' : '거절된 가망이 없습니다'}
+          {viewTab === 'pending' ? '심사 대기 중인 가망이 없습니다' : viewTab === 'dead' ? '부결된 가망이 없습니다' : '반려된 가망이 없습니다'}
         </div>
       ) : (
         <div className="space-y-3">

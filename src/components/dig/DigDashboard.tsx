@@ -1,5 +1,6 @@
 'use client'
 
+import { mergeAnalyses } from '@/lib/digReview'
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
 import { useHistoryState } from '@/lib/navHistory'
 import Image from 'next/image'
@@ -20,17 +21,21 @@ const DAILY_GOAL        = 8
 const BONUS_PER_EXTRA   = 10000
 const MAX_RECS          = 5
 
-// 통화 전 체크리스트 (9항목 전부 필수)
+// 통화 전 체크리스트 (전부 필수) — 위 6개는 법정 고지이며 서비스 설명보다 먼저 (아웃바운드 운영 기준)
 const CHECKLIST_ITEMS = [
-  { key: 'identity_disclosed',  label: '소속 고지',         desc: '✅ "저희는 헌드레드컨설팅 OOO입니다" — 이름·소속 반드시 먼저 고지', legal: true },
-  { key: 'purpose_disclosed',   label: '목적 고지',         desc: '✅ "정책자금 관련 무료 상담 안내차 연락드렸습니다" — 목적 고지', legal: true },
-  { key: 'source_disclosed',    label: '출처 고지',         desc: '✅ "연락처는 네이버를 통해 확인했습니다" — 수집 경로 고지', legal: true },
-  { key: 'needs_check',         label: '니즈 확인',         desc: '"혹시 정책자금 알아보신 적 있으시거나 사용하고 계신 게 있으세요?"' },
-  { key: 'basic_info',          label: '기본 정보 수집',    desc: '업력 / 연매출 / 업종 / 연체·체납 여부 / 신용점수 / 대표자 성함 (5가지 이상)' },
-  { key: 'cancel_checked',      label: '캔슬조건 확인',     desc: '❌ 확실히 필요 없다는 의사가 분명하면 종료 (이유 없이 한 번 거절한 건 재권유 가능) | 단순 호기심 → 대환/캐피탈 여부 체크 후 판단' },
-  { key: 'check_requirements',  label: '체크요건 확인',     desc: '① 통화 희망 시간대 확인 ② 실제 자금 필요 여부 확인 (대환 포함)' },
-  { key: 'closing_done',        label: '클로징 멘트',       desc: '"내일 전문 컨설턴트가 결과 안내드릴 건데, 통화 편한 시간이 언제이실까요?"' },
-  { key: 'phone_secured',       label: '010 번호 확보',     desc: '통화 가능한 010 번호 확보 (문자·카카오톡 발송 금지 — 유선 통화만)' },
+  { key: 'ad_disclosed',        label: '① 광고 안내 고지',   desc: '✅ 첫 마디에 "광고"라는 단어를 말한다 ("안내 전화"·"홍보차"는 인정 안 됨)', legal: true },
+  { key: 'identity_disclosed',  label: '② 회사명 고지',      desc: '✅ "헌드레드컨설팅이라는 경영자문회사입니다"', legal: true },
+  { key: 'address_disclosed',   label: '③ 소재지 고지',      desc: '✅ "서울 구로 디지털로에 있는" — 주소를 말한다', legal: true },
+  { key: 'source_disclosed',    label: '④ 연락처 출처 고지', desc: '✅ "네이버에 공개된 사업장 정보를 보고" — "인터넷에서"는 인정 안 됨', legal: true },
+  { key: 'optout_disclosed',    label: '⑤ 수신거부 안내',    desc: '✅ "원치 않으시면 지금 말씀만 주셔도 바로 수신거부 처리해 드립니다"', legal: true },
+  { key: 'free_disclosed',      label: '⑥ 비용 없음 안내',   desc: '✅ "따로 비용 드는 건 전혀 없습니다" — 여기까지 마친 뒤에 설명 시작', legal: true },
+  { key: 'purpose_disclosed',   label: '목적 고지',          desc: '"정책자금 관련 안내차 연락드렸습니다"' },
+  { key: 'needs_check',         label: '니즈 확인',          desc: '고객이 스스로 "필요하다·알아보고 싶다"고 말해야 인정' },
+  { key: 'basic_info',          label: '기본 정보 수집',     desc: '업력 / 연매출 / 업종 / 연체·체납 / 신용점수 / 필요자금 — 고객이 답한 것 3가지 이상' },
+  { key: 'cancel_checked',      label: '거절 시 바로 종료',  desc: '❌ "관심 없다·필요 없다·신청 안 했다·싫다"가 나오면 설득하지 말고 인사 후 종료. 두 번 이상 다시 권하면 부결' },
+  { key: 'check_requirements',  label: '체크요건 확인',      desc: '① 통화 희망 시간대 ② 실제 자금 필요 여부 (대환 포함)' },
+  { key: 'closing_done',        label: '클로징 멘트',        desc: '고객이 상담 연락을 받겠다고 분명히 답한 상태에서 마무리' },
+  { key: 'phone_secured',       label: '010 번호 확보',      desc: '통화 가능한 010 번호 확보 (문자·카카오톡 발송 금지 — 유선 통화만)' },
 ]
 
 interface Prospect {
@@ -75,99 +80,81 @@ const EMPTY_FORM = {
   // 연체·체납: '' 미선택 / none 없음 / yes 있음 — 있으면 말소 가능 여부(delinquency_clearable: yes|no) 확인 필수
   delinquency_status: '', delinquency_clearable: '',
 }
-const EMPTY_CHECKLIST: Record<string, boolean> = {
-  identity_disclosed: false, purpose_disclosed: false, source_disclosed: false,
-  needs_check: false, basic_info: false, cancel_checked: false,
-  check_requirements: false, closing_done: false, phone_secured: false,
-}
-
-// 여러 통화의 분석을 하나로: 체크리스트·고객정보는 합치고, 위험 구간은 모두 남긴다
-function mergeAnalyses(list: any[]) {
-  const ok = list.filter(a => a && !a.parse_error)
-  if (ok.length === 0) return null
-  if (ok.length === 1) return ok[0]
-  const base = [...ok].sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0))[0]
-  const checklist: Record<string, boolean> = {}
-  const info: Record<string, any> = {}
-  for (const a of ok) {
-    for (const [k, v] of Object.entries(a.checklist || {})) checklist[k] = checklist[k] || !!v
-    for (const [k, v] of Object.entries(a.customer_info || {})) if (v != null && v !== '' && info[k] == null) info[k] = v
-  }
-  return { ...base, checklist, customer_info: info, timeline: ok.flatMap(a => a.timeline || []) }
-}
+const EMPTY_CHECKLIST: Record<string, boolean> = Object.fromEntries(CHECKLIST_ITEMS.map(i => [i.key, false]))
 
 const SCRIPT_SECTIONS = [
   {
-    label: 'STEP 1 — 도입부 (소속·목적·출처 고지 필수)', color: 'blue' as const,
+    label: '⭐ 심사 기준 — 승인 · 반려 · 부결', color: 'cancel' as const,
     content: [
-      { bold: true,  text: '"안녕하세요 대표님~ (회사명) 대표님 맞으실까요~?"' },
-      { bold: false, text: '(대표 아닌 경우) → "아 네ㅎㅎ~ 그럼 다음에 연락드릴게요~"' },
-      { bold: true,  text: '⚠ 법적 필수 — 반드시 순서대로 고지:' },
-      { bold: true,  text: '"저희는 헌드레드컨설팅이라는 경영자문회사 OOO입니다."  ← 소속+이름' },
-      { bold: true,  text: '"네이버 보고 대표님 업체에 해당되는 정책자금 관련 무료 상담 도와드리려 전화드렸는데 잠깐 통화 괜찮으실까요?"  ← 목적+출처' },
-      { bold: false, text: '(통화 가능 확인 후) "요새 나라 경제가 많이 어렵잖아요.. 최근 정부에서 사업자들 대상으로 지원 혜택들이 4000개 넘게 나오고 있는데 대표님 업종도 해당되는 게 많은 거 알고 계실까요? 이런 게 있는지 몰라서 못 받으시거나, 절차가 어렵고 까다로워서 못 하시는 분들이 많아서 그런 대표님들께 무료 자문을 도와드리고 있거든요~"' },
-      { bold: true,  text: '"혹시 지금 정책자금 알아보신 적 있으시거나 사용하고 계신 게 있으세요?"' },
+      { bold: true,  text: '✅ 승인: 모든 항목이 해당될 때만 (고지 · 니즈 · 정보 · 분명한 동의 · 마무리)' },
+      { bold: true,  text: '↩ 반려: 애매한 것 — 니즈가 분명하지 않음, 마지못한 동의, 거절 뒤 한 번 더 권유, 확인 안 된 항목. 사유를 보고 보완해 재심사' },
+      { bold: true,  text: '⛔ 부결: 규칙 위반 — 거절했는데 두 번 이상 권유, 거절한 고객 접수, 고지 누락, 확정·과장·사칭 표현, 문자 발송 약속. 재심사 없음' },
     ],
   },
   {
-    label: 'STEP 2 — 니즈 분기 & 정보 수집', color: 'green' as const,
+    label: 'STEP 1 — 도입부 (고지 6가지를 설명보다 먼저)', color: 'blue' as const,
     content: [
-      { bold: false, text: '▶ 있다고 할 경우: "아~ 그럼 어디서 어떻게 받으셨는지 잘 기억 안 나시죠ㅎㅎ (너무 딥하게 파악 X, 인폼 진행이 더 중요) 한번 받았다고 더 못 받는 게 아니라, 기관마다 추가로 가능한 게 다 다르거든요~"' },
-      { bold: false, text: '▶ 없다/모른다: "아~ 사업하시면서 자금이 계속 필요하실 텐데, 캐피탈 같은 고금리가 아니라 시중 은행보다 금리가 낮은 정책자금을 활용하시면 이자비용을 아끼실 수 있거든요~"' },
+      { bold: true,  text: '"대표님 안녕하세요, 광고 안내 하나 드리려고 연락드렸는데요."' },
+      { bold: true,  text: '"저희는 서울 구로 디지털로에 있는 헌드레드컨설팅이라는 경영자문회사 OOO입니다."' },
+      { bold: true,  text: '"대표님 연락처는 네이버에 공개된 사업장 정보를 보고 연락드렸습니다."' },
+      { bold: true,  text: '"앞으로 이런 안내 원치 않으시면 지금 말씀만 주셔도 바로 수신거부 처리해 드리고, 따로 비용 드는 건 전혀 없으신데요,"' },
+      { bold: true,  text: '"다만 사업자분들이 받을 수 있는 자금이나 인증 혜택 쪽을 많이 놓치고 계셔서, 1분 정도만 안내드려 보려 하는데 괜찮으실까요?"' },
+      { bold: false, text: '(괜찮다고 하면) "혹시 지금 정책자금 알아보신 적 있으시거나 사용하고 계신 게 있으세요?"' },
+      { bold: false, text: '(거절하면) "네, 알겠습니다. 좋은 하루 보내세요." → 바로 끊습니다.' },
+    ],
+  },
+  {
+    label: 'STEP 2 — 니즈 확인 & 정보 수집', color: 'green' as const,
+    content: [
+      { bold: false, text: '▶ 쓰고 있다고 할 때: "기관마다 추가로 가능한 게 다를 수 있어서요, 지금 상황을 몇 가지만 여쭤봐도 될까요?"' },
+      { bold: false, text: '▶ 없다·모른다: "사업하시면서 자금이 필요하신 때가 있으실까요? 대환이나 새 자금 중에 생각하시는 게 있으세요?"' },
       { bold: true,  text: '정보 수집 순서: 업력 → 연매출 → 연체·체납 → 업종 → 필요자금 → 신용점수' },
-      { bold: false, text: '"혹시 사업 시작하신 지 얼마나 되셨어요?" / "연매출은 대략 어느 정도 되세요?" / "세금 체납이나 대출·카드 연체 같은 건 없으시죠?" / "업종이 OOO 맞나요?" / "필요하신 자금은 얼마 정도이실까요?" / "신용점수는 대략 몇 점이실까요~?"' },
-      { bold: true,  text: '▶ 니즈 불명확 시 반드시 확인:' },
-      { bold: false, text: '[대환 체크] "혹시 지금 쓰고 계신 대출을 더 낮은 금리로 갈아타실 목적이신가요, 아니면 새로 필요하신 건가요?"' },
-      { bold: false, text: '[캐피탈 체크] "혹시 캐피탈이나 카드론 같은 것도 쓰고 계신 게 있으실까요?"' },
-      { bold: true,  text: '→ 대환 or 캐피탈 사용 중이면 니즈 있는 것으로 보고 인폼 이어가기. 둘 다 해당 없고 실제 니즈도 없으면 캔슬조건 처리.' },
+      { bold: false, text: '"사업 시작하신 지 얼마나 되셨어요?" / "연매출은 대략 어느 정도세요?" / "세금 체납이나 연체는 없으시죠?" / "업종이 OOO 맞나요?" / "필요하신 자금은 얼마 정도세요?" / "신용점수는 대략 몇 점이세요?"' },
+      { bold: true,  text: '▶ 니즈가 불분명하면 확인: "지금 대출을 낮은 금리로 갈아타실 목적이 있으세요?" "캐피탈이나 카드론을 쓰고 계세요?"' },
+      { bold: true,  text: '→ 확인해도 고객이 필요하다고 하지 않으면 접수하지 않습니다.' },
     ],
   },
   {
-    label: 'STEP 3 — 취지 설명 + 번호 확보 + 통화시간', color: 'purple' as const,
+    label: 'STEP 3 — 상담 연결 동의 + 번호 + 통화시간', color: 'purple' as const,
     content: [
-      { bold: false, text: '"말씀 감사드려요~ 우선 대표님이 정책자금 어떤 기관에서 어떤 상품으로 들어가고, 한도는 얼마나 나올 것 같은지, 금리는 몇%대로 나올 것 같은지에 대해 저희 컨설팅 매니저님이 자세히 무료 상담을 도와드릴 거예요! 대신 안내받아 보시고 요건이 되셔서 컨설팅을 맡기고 싶으시면 그때 문의 주시면 됩니다~"' },
-      { bold: false, text: '(갑자기 끊으려 할 때) "당장 계약하자는 게 아니라, 우선 가능한 정책자금이 있는지 무료 진단받아 보신 후에 조건 들어보시고 결정하셔도 되니까 걱정 마세요~"' },
-      { bold: false, text: '(수수료 물어볼 때) "다 들어보신 후에 진행하신다고 하시면 그때 업종·자금마다 착수금이 달라서 안내드립니다."' },
-      { bold: true,  text: '"저희 전문 컨설턴트님이 내일 자세히 안내드릴 건데, 받아보실 번호가 010에 몇 번이실까요?"' },
-      { bold: true,  text: '"내일 통화 편하신 시간대가 언제쯤이실까요?" ← 체크요건 ① 통화 희망시간 반드시 확인' },
-      { bold: true,  text: '"대표님 성함은 어떻게 되실까요~? 네, 알겠습니다! 좋은 하루 보내세요~"' },
-      { bold: false, text: '※ 문자·카카오톡으로 자료를 전송하지 않습니다. 후속 연락은 확보한 시간대에 유선으로만 진행합니다.' },
+      { bold: false, text: '"말씀 감사드려요. 어떤 기관에서 어떤 상품을 검토해 볼 수 있는지 컨설팅 매니저가 자세히 상담드립니다. 들어보시고 결정하시면 됩니다."' },
+      { bold: false, text: '(비용을 물을 때) "상담은 비용이 없고, 진행하시게 되면 그때 업종·상황에 맞춰 안내드립니다."' },
+      { bold: true,  text: '"내일 전문 컨설턴트가 연락드려도 괜찮으실까요?" ← 분명한 "네"가 있어야 접수' },
+      { bold: true,  text: '"받아보실 번호가 010에 몇 번이실까요?" / "통화 편하신 시간대가 언제쯤이실까요?"' },
+      { bold: true,  text: '"대표님 성함이 어떻게 되실까요? 네, 알겠습니다. 좋은 하루 보내세요."' },
+      { bold: false, text: '※ 문자·카카오톡으로 자료를 보내지 않습니다. 후속 연락은 확보한 시간대에 전화로만 합니다.' },
     ],
   },
   {
-    label: '반론 대응', color: 'red' as const,
+    label: '거절 · 질문 대응', color: 'red' as const,
     rows: [
-      { q: '바빠요 / 됐어요',     a: '"아 바쁘시죠~ 연락처만 주시면 편한 시간에 매니저가 연락드릴게요. 010~"' },
-      { q: '필요없어요',           a: '"아 그러세요~ 무료로 진단만 받아 놓으셔도 나중에 필요하실 때 도움이 되실 거예요." → 자세한 설명 없이 거절하신 거라면 바로 접지 말고 한 번 더 권유해 보세요. 설명을 듣고도 재차 분명히 거절하면 캔슬조건 ①' },
-      { q: '이미 쓰고 있어요',    a: '"기관마다 중복으로 추가 가능한 것도 있어서 무료 진단 한번 받아보시면 좋은 정보 얻으실 거예요!"' },
-      { q: '사기 같아요',          a: '"무료 컨설팅이고 진행 원하실 때만 비용 발생해요~ 부담 없이 상담만 받아보세요."' },
-      { q: '문자 남겨주세요',      a: '"문자로는 정확한 안내가 어려워서요~ 연락처 주시면 상담사가 5분만 설명드릴게요."' },
-      { q: '나중에요',             a: '"아 그러세요~ 언제가 편하세요? 그때 맞춰서 연락드릴게요. 010~"' },
-      { q: '모르는 질문',          a: '"그 부분은 제가 전문적으로 답변드리기 어려워서요~ 상담사분이 정확히 설명드릴 수 있어요."' },
-      { q: '비용 물어볼 때',       a: '"비용은 업종·상황에 따라 달라지는데요, 우선 무료 컨설팅이니 받아보시고 상담 이후에 정확하게 안내드릴 거예요."' },
-      { q: '안 된다던데',          a: '"자금마다 기준이 달라서요~ 무료니까 일단 상담만 받아보시면 정확히 확인해드려요."' },
+      { q: '관심 없어요 / 필요 없어요', a: '"네, 알겠습니다. 좋은 하루 보내세요." → 바로 종료. 설득하지 않습니다.' },
+      { q: '신청한 적 없는데요 / 싫어요', a: '"네, 실례했습니다." → 바로 종료. 접수하지 않습니다.' },
+      { q: '전화하지 마세요',            a: '"네, 바로 수신거부 처리하겠습니다." → 종료 후 당일 수신거부 목록에 기록. 다시 걸지 않습니다.' },
+      { q: '바빠요',                     a: '"네, 편하신 시간이 있으시면 그때 전화드려도 될까요?" → 시간을 말하지 않으면 종료.' },
+      { q: '문자 남겨주세요',            a: '"문자는 보내드리지 않고 있습니다. 편하신 시간에 전화드려도 될까요?" → 아니라고 하면 종료.' },
+      { q: '어디라고요? / 사기 같아요',  a: '"서울 구로 디지털로에 있는 헌드레드컨설팅이라는 경영자문회사이고, 정부기관은 아닙니다."' },
+      { q: '비용이 드나요',              a: '"상담은 비용이 없습니다. 진행하시게 될 때 비용은 상담에서 먼저 안내드립니다."' },
+      { q: '모르는 질문',                a: '"그 부분은 상담 담당자가 정확히 설명드리겠습니다."' },
     ],
   },
   {
-    label: '🚫 캔슬조건 — 해당 시 즉시 가망 등록 금지', color: 'cancel' as const,
+    label: '🚫 접수하지 않는 경우', color: 'cancel' as const,
     content: [
-      { bold: true,  text: '① 대표님이 "안 한다 / 필요 없다"고 거절 — 자세한 설명 없이 처음 한 번 거절한 건 한 번 더 권유 가능, 설명을 듣고도 재차 분명히 거절하면 → 종료' },
-      { bold: true,  text: '② 확실하게 정책자금이 필요하지 않다고 판단되는 경우' },
-      { bold: true,  text: '③ 단순 호기심 / 가볍게 알아보는 경우 → 아래 두 가지 체크 후에도 니즈 없으면 캔슬' },
-      { bold: false, text: '  ③-1. 대환(기존 대출 금리 갈아타기) 목적 여부 확인' },
-      { bold: false, text: '  ③-2. 캐피탈·카드론 사용 여부 확인' },
-      { bold: true,  text: '④ 어거지로 유도해서 가망 등록하는 것 금지 — 자발적 답변만 인정' },
+      { bold: true,  text: '① "관심 없다 / 필요 없다 / 안 한다 / 신청 안 했다 / 싫다"는 말이 나온 경우' },
+      { bold: true,  text: '② 정책자금이 필요하지 않다고 판단되는 경우' },
+      { bold: true,  text: '③ 단순 호기심 — 대환·캐피탈 여부를 확인해도 고객이 필요하다고 하지 않는 경우' },
+      { bold: true,  text: '④ 마지못해 번호만 준 경우 (어거지 접수 금지 — 자발적 답변만 인정)' },
     ],
   },
   {
-    label: '⚠ 주의사항 — 절대 하면 안 되는 행동', color: 'warning' as const,
+    label: '⚠ 절대 하면 안 되는 행동 (부결 + 과태료 위험)', color: 'warning' as const,
     content: [
-      { bold: true,  text: '❌ 지원금·공짜 표현으로 후킹하는 것' },
-      { bold: true,  text: '❌ 정책자금 니즈 없는 고객을 억지로 확보하는 것' },
-      { bold: true,  text: '❌ 두리뭉실한 유도 질문으로 번호만 받는 것' },
-      { bold: true,  text: '❌ 확정·과장 표현 — "무조건 나옵니다", "100% 된다" 등 금지' },
-      { bold: true,  text: '❌ 문자·카카오톡으로 자료·안내 전송 — 후속 연락은 반드시 유선 통화로만' },
-      { bold: true,  text: '❌ 소속·목적·출처 고지를 생략하거나 얼버무리는 것' },
+      { bold: true,  text: '❌ 거절한 사람에게 계속 말하기 · 거절한 번호에 다시 걸기' },
+      { bold: true,  text: '❌ "광고"를 다른 말로 바꾸기 · 고지를 설명 뒤로 미루기' },
+      { bold: true,  text: '❌ 확정·과장 표현 ("무조건 됩니다", "100% 나옵니다") · 지원금·공짜로 꾀기' },
+      { bold: true,  text: '❌ 공공기관·금융기관과 관계 있는 것처럼 말하기 · 목적을 숨기고 대화 끌기' },
+      { bold: true,  text: '❌ 문자·카카오톡 전송 · 벨만 울리고 끊기 · 밤 9시 이후 발신 (운영시간 평일 09:30~19:00)' },
     ],
   },
 ]
@@ -352,7 +339,9 @@ export default function DigDashboard({ userId, userName, username }: Props) {
 
   const pendingList   = prospects.filter(p => p.status === 'pending')
   const approvedList  = prospects.filter(p => p.status === 'approved' || p.status === 'assigned')
-  const rejectedList  = prospects.filter(p => p.status === 'rejected')
+  const isDead        = (p: Prospect) => p.recording_analysis?.review?.result === 'reject'
+  const rejectedList  = prospects.filter(p => p.status === 'rejected' && !isDead(p))   // 반려: 고치면 인정
+  const deadList      = prospects.filter(p => p.status === 'rejected' && isDead(p))    // 부결: 다시 접수 불가
   const canceledList  = prospects.filter(p => p.status === 'canceled')
   const kstDay = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10) : '')
   const cancelDay = (p: Prospect) => kstDay(p.recording_analysis?.canceled_at)
@@ -582,7 +571,9 @@ export default function DigDashboard({ userId, userName, username }: Props) {
       body: JSON.stringify({ action: 'resubmit', recording_url, recording_filename, recording_analysis }),
     })
     if (res.ok) {
-      showToast('재심사 제출 완료! 대표님 심사를 기다려주세요')
+      const d = await res.json()
+      const rv = d.prospect?.recording_analysis?.review?.result
+      showToast(rv === 'approved' ? '✅ 재심사 승인!' : rv ? '재심사 결과: ' + (rv === 'reject' ? '부결' : '반려') + ' — 사유를 확인해 주세요' : '재심사 제출 완료', rv && rv !== 'approved' ? 'error' : 'success')
       setResubmitProspect(null)
       setResubmitFile(null)
       setResubmitAnalysis(null)
@@ -644,7 +635,8 @@ export default function DigDashboard({ userId, userName, username }: Props) {
       const data = await res.json()
       if (res.ok) {
         const autoApproved = data.auto_approved
-        showToast(autoApproved ? '✅ 승인 처리됐습니다!' : '가망 등록 완료! 대표님 심사를 기다려주세요')
+        const rv = data.review?.result
+        showToast(autoApproved ? '✅ 승인 처리됐습니다!' : rv === 'reject' ? '⛔ 부결 — 사유를 확인해 주세요' : rv === 'return' ? '↩ 반려 — 사유를 확인하고 보완해 주세요' : '접수 완료 — 대표님 확인을 기다려주세요', autoApproved ? 'success' : rv ? 'error' : 'success')
         if (activeDraft) { await fetch(`/api/dig-drafts?id=${activeDraft.id}`, { method: 'DELETE' }); loadDrafts() }
         resetForm()
         setRecs([])
@@ -777,8 +769,8 @@ export default function DigDashboard({ userId, userName, username }: Props) {
             {/* 부결 사유 */}
             {resubmitProspect.ceo_comment && (
               <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                <p className="text-[10px] text-red-500 font-bold mb-1">부결 사유</p>
-                <p className="text-sm text-red-700">{resubmitProspect.ceo_comment}</p>
+                <p className="text-[10px] text-red-500 font-bold mb-1">반려 사유 — 아래를 보완한 새 녹취를 올려 주세요</p>
+                <p className="text-sm text-red-700 whitespace-pre-line">{resubmitProspect.ceo_comment}</p>
               </div>
             )}
 
@@ -992,12 +984,21 @@ export default function DigDashboard({ userId, userName, username }: Props) {
 
               {/* 승인부결 */}
               <SplitBox
-                icon="❌" label="승인부결"
+                icon="↩" label="반려 (고치면 인정)"
                 colorCls="bg-red-50 border-red-200" headerCls="bg-red-100/60" textCls="text-red-600" dotCls="bg-red-400"
                 left={{ label: '금일', items: rejectedList.filter(isToday), dateKind: 'call' }}
                 right={{ label: '월간', items: rejectedList.filter(isMonth), dateKind: 'call' }}
                 showComment onPick={loadProspect} onMore={openListModal}
                 onResubmit={p => setResubmitProspect(p)}
+              />
+
+              {/* 부결 — 다시 접수할 수 없는 건 */}
+              <SplitBox
+                icon="⛔" label="부결 (접수 불가)"
+                colorCls="bg-gray-100 border-gray-300" headerCls="bg-gray-200/70" textCls="text-gray-700" dotCls="bg-gray-500"
+                left={{ label: '금일', items: deadList.filter(isToday), dateKind: 'call' }}
+                right={{ label: '월간', items: deadList.filter(isMonth), dateKind: 'call' }}
+                showComment onPick={loadProspect} onMore={openListModal}
               />
 
               {/* 저장함 — 통화 중간에 저장한 건 / 나중에 통화할 건 */}
@@ -1054,10 +1055,10 @@ export default function DigDashboard({ userId, userName, username }: Props) {
                 <div className="mb-3 bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 flex items-start gap-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-gray-700">
-                      📖 {viewing.company || viewing.ceo_name} — 지난 접수 내용 ({({ pending: '승인요청중', approved: '승인완료', assigned: '승인완료', rejected: '승인부결', canceled: '취소건' } as Record<string, string>)[viewing.status]})
+                      📖 {viewing.company || viewing.ceo_name} — 지난 접수 내용 ({({ pending: '승인요청중', approved: '승인완료', assigned: '승인완료', rejected: '반려·부결', canceled: '취소건' } as Record<string, string>)[viewing.status]})
                     </p>
                     <p className="text-[11px] text-gray-500 mt-0.5">접수 {viewing.call_date}{viewing.status === 'canceled' && cancelDay(viewing) ? ` · 취소 ${cancelDay(viewing)}` : ''} · 읽기용입니다. 새로 등록하려면 번호 중복검색부터 다시 하세요.</p>
-                    {viewing.status === 'rejected' && viewing.ceo_comment && <p className="text-[11px] text-red-500 mt-0.5">부결 사유: {viewing.ceo_comment}</p>}
+                    {viewing.status === 'rejected' && viewing.ceo_comment && <p className="text-[11px] text-red-500 mt-0.5">{viewing.ceo_comment}</p>}
                   </div>
                   <button type="button" onClick={resetForm} className="text-[11px] text-gray-500 font-semibold shrink-0">닫기</button>
                 </div>
@@ -1416,7 +1417,7 @@ function SplitBox({
                 <span className="text-xs text-gray-700 truncate">{p.company || p.ceo_name || p.phone_010}</span>
               </button>
               {showComment && p.ceo_comment && <p className="text-[10px] text-red-400 truncate pl-2.5">{p.ceo_comment}</p>}
-              {onResubmit && p.status === 'rejected' && (
+              {onResubmit && p.status === 'rejected' && p.recording_analysis?.review?.result !== 'reject' && (
                 <button type="button" onClick={() => onResubmit(p)} className="text-[10px] text-red-500 font-semibold pl-2.5 hover:underline">재심사 제출 →</button>
               )}
             </div>

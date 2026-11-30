@@ -3,7 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { releaseDue, loadQueue } from '@/lib/digAssign'
-import { analyzeRecordingUrl, isValidAnalysis } from '@/lib/recordingAnalysis'
+import { analyzeRecordingUrl } from '@/lib/recordingAnalysis'
+import { judgeProspect, reviewComment, reviewOpinion, AUTO_JUDGE, isReviewable, mergeAnalyses } from '@/lib/digReview'
 import { playableUrl } from '@/lib/recordingConvert'
 import { findPhoneMatches } from '@/lib/phoneDup'
 
@@ -87,10 +88,14 @@ export async function POST(req: NextRequest) {
   let recording_analysis = Array.isArray(recordings) && recordings.length > 1
     ? { ...(rawAnalysis || {}), recordings: recordings.map((r: any) => ({ url: r.url, name: r.name })) }
     : rawAnalysis
-  // 화면에서 AI 분석이 비어 넘어온 경우(AI 서버 일시 오류 등) 서버가 저장된 녹취로 직접 다시 분석 — 니즈·리포트가 빠진 채 접수되지 않게
-  if (!isValidAnalysis(recording_analysis) && recording_url) {
-    const redo = await analyzeRecordingUrl(recording_url, recording_filename)
-    if (redo) recording_analysis = { ...(recording_analysis || {}), ...redo }
+  // 분석이 비었거나 예전 기준(v1)으로 넘어온 경우 서버가 녹취를 직접 다시 분석한다
+  if (!isReviewable(recording_analysis) && recording_url) {
+    const urls = Array.isArray(recordings) && recordings.length > 1 ? recordings.map((r: any) => ({ url: r.url, name: r.name })) : [{ url: recording_url, name: recording_filename }]
+    const redone: any[] = []
+    for (const r of urls) redone.push(await analyzeRecordingUrl(r.url, r.name))
+    // 하나라도 분석에 실패하면 거절·위반을 놓칠 수 있으므로 자동 판정하지 않는다
+    const merged = redone.every(Boolean) ? mergeAnalyses(redone) : null
+    if (merged) recording_analysis = { ...(recording_analysis || {}), ...merged }
   }
 
   if (!phone_010) {
@@ -101,86 +106,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '체납이 있는 건은 말소 가능 확인 후에만 접수할 수 있습니다 (화면을 새로고침해 주세요)' }, { status: 400 })
   }
 
-  // AI 분석 결과로 자동 승인 여부 결정
-  // verdict=통과 → 자동 승인 / 위험 감지 → 대표에게 플래그
+  // 판정: 모두 해당되면 승인 / 애매하면 반려 / 규칙 위반이면 부결 (lib/digReview). 분석을 못 했을 때만 대표 확인(pending)
+  const callDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
   let autoStatus = 'pending'
-  let autoComment: string | null = null
-  if (recording_analysis && !recording_analysis.parse_error) {
-    const verdict: string = recording_analysis.verdict || ''
-    const score: number = recording_analysis.overall_score ?? 0
-    const timeline: any[] = recording_analysis.timeline || []
-    const ceoSummary: string = recording_analysis.ceo_comment || ''
-    const cl = (recording_analysis.checklist || {}) as Record<string, boolean>
-    const ci = (recording_analysis.customer_info || {}) as Record<string, any>
-
-    const CHECKLIST_KO: Record<string, string> = {
-      identity_disclosed: '소속 고지', purpose_disclosed: '목적 고지', source_disclosed: '출처 고지',
-      needs_check: '니즈 확인', basic_info: '기본정보', cancel_checked: '캔슬조건',
-      check_requirements: '체크요건(자금확인)', closing_done: '클로징', phone_secured: '010 확보',
-    }
-
-    // ★ 필수 7개 항목 — 하나라도 빠지면 자동 승인 불가
-    const MANDATORY = ['identity_disclosed', 'purpose_disclosed', 'source_disclosed',
-                       'basic_info', 'check_requirements', 'closing_done', 'phone_secured']
-    const mandatoryFailed = MANDATORY.filter(k => !cl[k]).map(k => CHECKLIST_KO[k] || k)
-
-    // 위험 이벤트 감지
-    const dangerItems = timeline.filter((t: any) => t.type === 'legal_violation' || t.type === 'risk')
-    const hasDanger = dangerItems.length > 0
-
-    // 정보 불일치 감지 (녹취 추출값 vs 직원 입력값)
-    const mismatches: string[] = []
-    const normalize = (v: any) => String(v || '').replace(/[,\s억원만]/g, '').trim().toLowerCase()
-    if (ci.annual_revenue && annual_revenue) {
-      const a = normalize(ci.annual_revenue), b = normalize(annual_revenue)
-      if (a && b && !a.includes(b) && !b.includes(a)) mismatches.push(`연매출: 녹취 "${ci.annual_revenue}" vs 입력 "${annual_revenue}"`)
-    }
-    if (ci.required_fund && required_fund) {
-      const a = normalize(ci.required_fund), b = normalize(required_fund)
-      if (a && b && !a.includes(b) && !b.includes(a)) mismatches.push(`필요자금: 녹취 "${ci.required_fund}" vs 입력 "${required_fund}"`)
-    }
-    if (ci.business_age && business_age) {
-      const a = normalize(ci.business_age), b = normalize(business_age)
-      if (a && b && !a.includes(b) && !b.includes(a)) mismatches.push(`업력: 녹취 "${ci.business_age}" vs 입력 "${business_age}"`)
-    }
-
-    const missingItems = Object.entries(cl).filter(([, v]) => !v).map(([k]) => CHECKLIST_KO[k] || k)
-    const passed = Object.values(cl).filter(Boolean).length
-    const total = Object.keys(CHECKLIST_KO).length
-
-    // 판정 로직
-    const extraWarnings = [
-      ...(mismatches.length > 0 ? [`⚠️ 정보 불일치: ${mismatches.join(' / ')}`] : []),
-      ...(ceoSummary ? [ceoSummary] : []),
-    ]
-
-    if (hasDanger) {
-      autoStatus = 'pending'
-      const dangerDesc = dangerItems.map((d: any) => `${d.time} ${d.label}`).join(' / ')
-      autoComment = `🚨 위험 감지 — 직접 들어보세요\n${dangerDesc}${extraWarnings.length ? '\n' + extraWarnings.join('\n') : ''}`
-    } else if (mandatoryFailed.length > 0) {
-      // 필수 항목 미충족 → 자동 승인 불가
-      autoStatus = 'pending'
-      autoComment = `필수 항목 미충족 — ${mandatoryFailed.join(', ')}${mismatches.length ? '\n⚠️ ' + mismatches.join(' / ') : ''}${ceoSummary ? '\n' + ceoSummary : ''}`
-    } else if (mismatches.length > 0) {
-      // 필수는 통과했지만 정보 불일치 → 대표 확인
-      autoStatus = 'pending'
-      autoComment = `⚠️ 정보 불일치 확인 필요\n${mismatches.join('\n')}${ceoSummary ? '\n' + ceoSummary : ''}`
-    } else if (verdict === '통과' || score >= 70) {
-      autoStatus = 'approved'
-      autoComment = `자동 승인 (${score}점)${ceoSummary ? ' — ' + ceoSummary : ''}`
-    } else if (verdict === '즉시 면담 필요' || score < 50) {
-      autoStatus = 'pending'
-      autoComment = `🚨 즉시 면담 필요 (${score}점) — 직접 들어보세요${missingItems.length > 0 ? '\n미흡: ' + missingItems.join(', ') : ''}${ceoSummary ? '\n' + ceoSummary : ''}`
+  let autoComment: string | null = 'AI 분석을 하지 못했습니다 — 대표가 녹취를 직접 듣고 판단합니다'
+  if (isReviewable(recording_analysis)) {
+    const review = judgeProspect(recording_analysis, callDate, `${company || ''} ${industry || ''}`)
+    if (AUTO_JUDGE) {
+      autoStatus = review.result === 'approved' ? 'approved' : 'rejected'
+      autoComment = reviewComment(review)
+      recording_analysis = { ...recording_analysis, review }
     } else {
-      autoStatus = 'pending'
-      autoComment = `재교육 필요 (${score}점)${missingItems.length > 0 ? ' — 미흡: ' + missingItems.join(', ') : ''}${ceoSummary ? '\n' + ceoSummary : ''}`
-    }
-
-    // 구버전 호환
-    if (!verdict && !score && passed >= Math.ceil(total * 0.67) && mandatoryFailed.length === 0) {
-      autoStatus = 'approved'
-      autoComment = `자동 승인 (${passed}/${total} 통과)`
+      autoComment = reviewOpinion(review)
+      recording_analysis = { ...recording_analysis, review_preview: review }
     }
   }
 
@@ -210,5 +148,5 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ prospect: data, auto_approved: autoStatus === 'approved' })
+  return NextResponse.json({ prospect: data, auto_approved: autoStatus === 'approved', review: AUTO_JUDGE ? recording_analysis?.review || null : null })
 }

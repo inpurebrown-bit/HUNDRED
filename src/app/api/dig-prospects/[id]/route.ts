@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { assignProspect, queueAssign, cancelQueue } from '@/lib/digAssign'
 import { analyzeRecordingUrl } from '@/lib/recordingAnalysis'
+import { judgeProspect, reviewComment, reviewOpinion, AUTO_JUDGE, isReviewable } from '@/lib/digReview'
 
 export const maxDuration = 120
 
@@ -100,9 +101,14 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       approved_at: new Date().toISOString(),
     }
   } else if (action === 'reject') {
+    // 대표가 직접: 반려(재심사 가능) 또는 부결
+    const result = body.review === 'reject' ? 'reject' : 'return'
+    const reason = String(body.ceo_comment || '').trim()
+    const { data: cur } = await supabaseAdmin.from('dig_prospects').select('recording_analysis').eq('id', id).maybeSingle()
     updateData = {
       status: 'rejected',
-      ceo_comment: body.ceo_comment || null,
+      ceo_comment: `[${result === 'reject' ? '부결' : '반려'}] ${reason}`,
+      recording_analysis: { ...(cur?.recording_analysis || {}), review: { result, reasons: [reason], rule: '대표 판단' } },
     }
   } else if (action === 'assign') {
     // 즉시 배정(now) 또는 다음 영업일 아침 자동 배정 예약(schedule)
@@ -126,7 +132,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     }
     const { data: existing } = await supabaseAdmin
       .from('dig_prospects')
-      .select('status, dig_user_id')
+      .select('status, dig_user_id, recording_url, recording_analysis, call_date')
       .eq('id', id)
       .single()
     if (!existing) return NextResponse.json({ error: '가망 없음' }, { status: 404 })
@@ -136,12 +142,24 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     if (user.role === 'dig' && existing.dig_user_id !== user.id) {
       return NextResponse.json({ error: '권한 없음' }, { status: 403 })
     }
+    if (existing.recording_analysis?.review?.result === 'reject') {
+      return NextResponse.json({ error: '부결(규칙 위반) 건은 재심사할 수 없습니다' }, { status: 400 })
+    }
+    if (!body.recording_url || body.recording_url === existing.recording_url) {
+      return NextResponse.json({ error: '반려 사유를 보완한 새 녹취를 첨부해 주세요' }, { status: 400 })
+    }
+    let a: any = body.recording_analysis
+    if (!isReviewable(a)) a = (await analyzeRecordingUrl(body.recording_url, body.recording_filename || undefined)) || a
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
+    const judged = isReviewable(a) ? judgeProspect(a, today) : null
+    const review = AUTO_JUDGE ? judged : null
     updateData = {
-      status: 'pending',
-      ceo_comment: null,
-      recording_url: body.recording_url ?? null,
+      status: !review ? 'pending' : review.result === 'approved' ? 'approved' : 'rejected',
+      ceo_comment: review ? reviewComment(review) : judged ? reviewOpinion(judged) : '재심사 — AI 분석 실패, 대표 확인',
+      recording_url: body.recording_url,
       recording_filename: body.recording_filename ?? null,
-      recording_analysis: body.recording_analysis ?? null,
+      recording_analysis: a ? { ...a, ...(review ? { review } : {}), ...(judged && !review ? { review_preview: judged } : {}), previous: existing.recording_analysis?.review || null } : null,
+      ...(review?.result === 'approved' ? { approved_at: new Date().toISOString() } : {}),
     }
   } else {
     return NextResponse.json({ error: '알 수 없는 action' }, { status: 400 })
