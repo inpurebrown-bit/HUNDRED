@@ -299,7 +299,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
                     <td className={tdL}>① 기본급{salesCalc.days < salesCalc.totalDays ? ' (일할)' : ''}</td>
                     <td className={tdV}>
                       {fmt(salesCalc.basePay)}원{salesCalc.days < salesCalc.totalDays
-                        ? ` ÷ ${salesCalc.totalDays}일${salesCalc.resignBiz ? '(영업일)' : ''} × ${salesCalc.days}일 근무`
+                        ? ` ÷ ${salesCalc.totalDays}일${salesCalc.resignBiz ? '(영업일)' : ''} × ${salesCalc.days}일 업무`
                         : ''}
                     </td>
                     <td className={tdN}>{fmt(salesCalc.baseProrated)}</td>
@@ -1293,7 +1293,7 @@ function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Pa
           <input type="date" value={fin.resign_date || ''} onChange={e => update({ resign_date: e.target.value || undefined })} className={inp} />
         </div>
         <div>
-          <label className={lbl}>근무일수 <span className="text-gray-400 text-[10px]">기본급 ÷ 30일 × 근무일수</span></label>
+          <label className={lbl}>업무일수 <span className="text-gray-400 text-[10px]">기본급 ÷ 30일 × 업무일수</span></label>
           <select value={fin.work_days || SALES_PAY_MONTH_DAYS}
             onChange={e => update({ work_days: Number(e.target.value) >= SALES_PAY_MONTH_DAYS ? undefined : Number(e.target.value) })} className={inp}>
             {Array.from({ length: SALES_PAY_MONTH_DAYS }, (_, i) => SALES_PAY_MONTH_DAYS - i).map(d => (

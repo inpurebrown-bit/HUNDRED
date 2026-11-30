@@ -3,7 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { sendPushNotification } from '@/lib/pushNotify'
 
 /**
- * 보고 미이행 독촉 체크 엔드포인트 (cron-job.org에서 호출)
+ * 보고 안내 알림 (cron-job.org에서 호출)
+ * 마감보고 안내는 하루에 딱 한 번, 19시대(KST)에만 보낸다 — 재촉 민원 (2026-11-30 대표 지시)
  *
  * 인증: 요청 헤더에 x-cron-secret: <NEXTAUTH_SECRET 값> 포함 필수.
  *
@@ -27,6 +28,13 @@ export async function GET(req: NextRequest) {
   const kstOffset = 9 * 60 * 60 * 1000
   const kstDate = new Date(today.getTime() + kstOffset)
   const todayStr = kstDate.toISOString().slice(0, 10)
+
+  if (type === 'daily') {
+    if (kstDate.getUTCHours() !== 19) return NextResponse.json({ sent: 0, reason: '마감보고 안내는 19시에만 보냅니다' })
+    const { data: last } = await supabaseAdmin.from('settings').select('value').eq('key', 'daily_report_push').maybeSingle()
+    if (last?.value?.date === todayStr) return NextResponse.json({ sent: 0, reason: '오늘은 이미 보냈습니다' })
+    await supabaseAdmin.from('settings').upsert({ key: 'daily_report_push', value: { date: todayStr } }, { onConflict: 'key' })
+  }
 
   // 오늘 해당 type 보고 제출한 user_id 목록 조회
   const { data: submittedReports, error: reportsError } = await supabaseAdmin
@@ -71,12 +79,12 @@ export async function GET(req: NextRequest) {
   const message =
     type === 'morning'
       ? {
-          title: '⏰ 오전보고 미제출',
-          body: '오전보고를 아직 제출하지 않으셨습니다. 지금 바로 제출해주세요!',
+          title: '오전보고 안내',
+          body: '오전보고를 올려 주세요.',
         }
       : {
-          title: '⏰ 마감보고 미제출',
-          body: '마감보고를 아직 제출하지 않으셨습니다. 지금 바로 제출해주세요!',
+          title: '마감보고 안내',
+          body: '오늘 업무를 마치신 뒤 마감보고를 올려 주세요.',
         }
 
   let sent = 0
