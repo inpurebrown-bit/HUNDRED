@@ -167,7 +167,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
 
   async function saveGoal() {
     const num = Number(goalEditValue)
-    const ym = new Date().toISOString().slice(0, 7)
+    const ym = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
     if (isNaN(num) || num < 0) return
     setGoalSaving(true)
     await fetch('/api/supply-config', {
@@ -249,7 +249,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     setCustomers(loadedCustomers)
     setContracts(conData.contracts || [])
     setNotices(nData.notices || [])
-    const thisMonth = new Date().toISOString().slice(0, 7)
+    const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
     if (scData.config) {
       const people = scData.config.people || scData.config
       if (scData.config.month && scData.config.month !== thisMonth) {
@@ -284,7 +284,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
       const now = new Date()
       const evRes = await fetch(`/api/events?year=${now.getFullYear()}&month=${now.getMonth() + 1}`)
       const evData = await evRes.json()
-      const today = now.toISOString().slice(0, 10)
+      const today = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)
       const twoWeeks = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
       const mine = (evData.events || [])
         .filter((e: any) => e.created_by === userName && e.start_date >= today && e.start_date <= twoWeeks)
@@ -387,7 +387,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     }
     const reason = window.prompt(`"${company}" 삭제를 대표님께 요청합니다.\n\n사유를 입력해주세요 (선택사항):`, '')
     if (reason === null) return
-    const todayIso = new Date().toISOString().slice(0, 10)
+    const todayIso = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
     await fetch(`/api/customers/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -425,7 +425,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     )
     if (reason === null) return // 취소
 
-    const todayIso = new Date().toISOString().slice(0, 10)
+    const todayIso = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
     await fetch(`/api/customers/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -594,7 +594,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
         required_funds: rest.required_funds,
         sensitivity: rest.sensitivity,
         // 직가DB 등록 시 등록월 + 직가 플래그 영구 기록 (거절/삭제/계약 후에도 직가 카운팅 유지)
-        ...(status === 'db010' ? { db010_month: new Date().toISOString().slice(0, 7), is_direct: true } : {}),
+        ...(status === 'db010' ? { db010_month: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7), is_direct: true } : {}),
       },
     }
   }
@@ -647,7 +647,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
 
   // ── Derived values ────────────────────────────────────────────────
   const now = new Date()
-  const thisMonth = now.toISOString().slice(0, 7)
+  const thisMonth = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 7)
 
   const yr = now.getFullYear()
   const mo = now.getMonth()
@@ -735,7 +735,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   const generalNotices = notices.filter(n => n.notice_type !== 'supply_count' && n.notice_type !== 'supply_config')
 
   // 오늘 재통화 예정 고객 (전체 탭 통합)
-  const todayStr2 = new Date().toISOString().slice(0, 10)
+  const todayStr2 = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
   const todayCallbackCustomers = customers.filter(c => (c as any).details?.follow_up_date === todayStr2)
 
   // ── 검색 ────────────────────────────────────────────────────────────
@@ -1201,7 +1201,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                             <p className="text-[8px] text-sky-400 mt-0 leading-tight">이번달 투입</p>
                           </div>
                           <div className="rounded-lg bg-emerald-50 px-2 py-1.5 text-center">
-                            <p className="text-[9px] text-emerald-500 font-semibold mb-0">공급결제</p>
+                            <p className="text-[9px] text-emerald-500 font-semibold mb-0">{isRevMonth(thisMonth) ? '공급 매출' : '공급결제'}</p>
                             <p className="text-xl font-black text-emerald-700 leading-none">{qtyText(supPay, thisMonth)}</p>
                             <p className="text-[8px] text-emerald-400 mt-0 leading-tight">공가 계약</p>
                           </div>
@@ -1225,7 +1225,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           <p className="text-[8px] text-violet-400 mt-0 leading-tight">직가 DB 등록</p>
                         </div>
                         <div className="rounded-lg bg-purple-50 px-2 py-1.5 text-center">
-                          <p className="text-[9px] text-purple-400 font-semibold mb-0">직접결제</p>
+                          <p className="text-[9px] text-purple-400 font-semibold mb-0">{isRevMonth(thisMonth) ? '직접 매출' : '직접결제'}</p>
                           <p className="text-xl font-black text-purple-700 leading-none">{qtyText(dirPay, thisMonth)}</p>
                           <p className="text-[8px] text-purple-400 mt-0 leading-tight">직가 계약</p>
                         </div>
@@ -1240,7 +1240,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                     {/* 통합 요약 */}
                     <div className="border border-[#C5A258]/30 bg-gradient-to-r from-[#1B2A45]/5 to-[#C5A258]/5 rounded-2xl px-3 py-4 grid grid-cols-3 divide-x divide-[#C5A258]/20 text-center items-center">
                       <div className="pr-3">
-                        <p className="text-[9px] text-[#C5A258] font-bold mb-0.5 tracking-wide">총결제</p>
+                        <p className="text-[9px] text-[#C5A258] font-bold mb-0.5 tracking-wide">{isRevMonth(thisMonth) ? '총 매출 실적' : '총결제'}</p>
                         <p className={`text-xl font-black ${
                           target > 0 && total >= target ? 'text-emerald-500' :
                           achievePct >= 60 ? 'text-[#C5A258]' : 'text-orange-500'
@@ -1287,7 +1287,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                           return (
                             <>
                               <p className="text-[9px] text-violet-500 font-semibold mb-0.5">직가 추가필요</p>
-                              <p className="text-lg font-black text-violet-700">{needMore}개</p>
+                              <p className="text-lg font-black text-violet-700">{isRevMonth(thisMonth) ? 'DB ' : ''}{needMore}개</p>
                               <p className="text-[8px] text-violet-400">{fmtP(dirRate)} 기준</p>
                             </>
                           )
@@ -1832,7 +1832,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
 
             {/* 오늘 재통화 업체 미니맵 */}
             {(() => {
-              const today = new Date().toISOString().slice(0, 10)
+              const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
               const todayCallbacks = emotionalCustomers.filter(c => (c as any).details?.follow_up_date === today)
               if (todayCallbacks.length === 0) return null
               return (

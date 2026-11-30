@@ -82,7 +82,7 @@ interface Props {
   userName: string
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
 // ── 공통 입력 스타일 ────────────────────────────────────
 const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'
@@ -200,7 +200,7 @@ export default function ReportTab({ userId, userName }: Props) {
       // 형식: { month, people: { 이름: { goal, ... } } } 또는 { 이름: { goal } }
       const people = cfg.people || cfg
       const mine = people[userName]
-      const g = Number(mine?.[goalField(new Date().toISOString().slice(0, 7))])
+      const g = Number(mine?.[goalField(new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7))])
       if (g) setSupplyGoal(g)
     }).catch(() => {})
   }, [userName])

@@ -4,8 +4,7 @@ import { getBusinessDaysInMonth, getElapsedBusinessDays } from './businessDays'
 
 // ── 날짜 헬퍼 ─────────────────────────────────────────────
 export function currentYearMonth(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)   // 한국 시각의 이번 달
 }
 
 // ── 퇴사 일할 (영업일 기준) ─────────────────────────────
@@ -137,7 +136,7 @@ export function calcRefundDeductions(customers: any[], yearMonth: string, opts: 
 export const DIG_BASE_SALARY     = 2_100_000  // 기본급 (월)
 export const DIG_DAILY_GOAL      = 8          // 무인센 기준
 export const DIG_BONUS_PER_EXTRA = 10_000     // 초과 1건당 인센
-export const DIG_HOURLY_BASE     = 1_400_000  // 시급 기준 보수 (기본급 210만 = 이 금액 + 만근수당 70만)
+export const DIG_HOURLY_BASE     = 1_400_000  // 월 기본보수 (월 210만 = 이 금액 + 성실수행수당 70만)
 
 /** 발굴팀 월 급여 계산
  *  @param approvedCount  해당 월 승인 건수
@@ -149,7 +148,7 @@ export function calcDigSalary(
   workedDays?: number,
   totalDays?: number,
   monthBizDays?: number,   // 그 달 영업일 수 — 월 목표 = 영업일 × 일 8건, 초과분부터 1건당 인센
-  resigned?: boolean,      // 퇴사월 — 만근수당(70만)이 없으니 시급 기준 140만만 영업일로 일할 (10원 미만 절사)
+  resigned?: boolean,      // 계약 종료 월 — 성실수행수당(70만)이 없으니 월 기본보수 140만만 영업일로 일할 (10원 미만 절사)
   unpaidDays?: number,     // 무급 휴무일수 — 기본급을 영업일로 나눈 일할 금액을 공제
 ): { base: number; incentive: number; leaveDeduction: number; total: number; before: number; after: number } {
   const ratio = (workedDays != null && totalDays && totalDays > 0)

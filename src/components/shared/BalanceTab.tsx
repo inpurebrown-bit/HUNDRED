@@ -91,7 +91,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
     return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${s.badge}`}>{text}</span>
   }
 
-  const dateInput = 'w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white'
+  const dateInput = 'w-full min-w-0 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white'
 
   return (
     <div className="space-y-5 max-w-4xl pb-10">
@@ -225,8 +225,8 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                         <div className="rounded-xl bg-amber-50/70 border border-amber-100 p-3 space-y-2">
                           <p className="text-[11px] font-bold text-amber-700">📞 요청·약속 관리</p>
                           <div className="grid grid-cols-2 gap-2">
-                            <label className="text-[10px] text-gray-500">입금 약속일<input type="date" value={promise} onChange={e => setPromise(e.target.value)} className={dateInput} /></label>
-                            <label className="text-[10px] text-gray-500">다음 요청할 날<input type="date" value={askOn} onChange={e => setAskOn(e.target.value)} className={dateInput} /></label>
+                            <label className="flex flex-col gap-0.5 min-w-0 text-[10px] text-gray-500">입금 약속일<input type="date" value={promise} onChange={e => setPromise(e.target.value)} className={dateInput} /></label>
+                            <label className="flex flex-col gap-0.5 min-w-0 text-[10px] text-gray-500">다음 요청할 날<input type="date" value={askOn} onChange={e => setAskOn(e.target.value)} className={dateInput} /></label>
                           </div>
                           <input value={reqNote} onChange={e => setReqNote(e.target.value)} placeholder="통화 메모 (예: 다음 주 입금하겠다고 함)" className={dateInput} />
                           <div className="flex gap-1.5">

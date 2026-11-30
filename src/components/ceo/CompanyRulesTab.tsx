@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
 // 대표 전용 — 규정·서식: 서식·문서 보관함 + 정관·규정
@@ -54,6 +54,8 @@ export default function CompanyRulesTab() {
 }
 
 // ───────────────────────── 서식·문서 보관함 ─────────────────────────
+const CAT_ORDER = ['회사 소개', '계약서', '고객 안내', '계약 시작', '규정', '교육', '프로그램 사용법', '휴무', '지급', '계약 종료', '기타', '지난 서식']
+const catRank = (c: string) => { const i = CAT_ORDER.indexOf(c); return i < 0 ? 10 : i }
 function DocLibrary() {
   const [docs, setDocs] = useState<LibDoc[]>([])
   const [cats, setCats] = useState<string[]>([])
@@ -82,9 +84,15 @@ function DocLibrary() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])
 
-  const list = useMemo(() => docs.filter(d =>
-    (team === '전체' || d.team === team) && (cat === '전체' || d.category === cat) &&
-    (!q.trim() || `${d.title} ${d.desc} ${d.category} ${d.team} ${d.files.map(f => f.name).join(' ')} ${d.text || ''}`.toLowerCase().includes(q.trim().toLowerCase()))), [docs, team, cat, q])
+  // 항목 순서 → 팀 순서(공통·발굴·영업·관리) → 파일 없는 것은 뒤 → 제목
+  const list = useMemo(() => {
+    const found = docs.filter(d =>
+      (team === '전체' || d.team === team) && (cat === '전체' || d.category === cat) &&
+      (!q.trim() || `${d.title} ${d.desc} ${d.category} ${d.team} ${d.files.map(f => f.name).join(' ')} ${d.text || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
+    const teamRank = (t: string) => { const i = ['공통', '발굴팀', '영업팀', '관리팀'].indexOf(t); return i < 0 ? 9 : i }
+    return found.sort((a, b) => catRank(a.category) - catRank(b.category) || a.category.localeCompare(b.category, 'ko') || teamRank(a.team) - teamRank(b.team)
+      || Number(!a.files.length && !a.text) - Number(!b.files.length && !b.text) || a.title.localeCompare(b.title, 'ko'))
+  }, [docs, team, cat, q])
 
   async function saveDoc(d: Partial<LibDoc>) {
     await post('/api/company-docs', { action: 'save', doc: { files: [], history: [], desc: '', ...d } })
@@ -119,6 +127,11 @@ function DocLibrary() {
   }
   const del = async (d: LibDoc) => { if (confirm(`"${d.title}" 문서를 삭제할까요? 올려 둔 파일도 함께 지워집니다.`)) { await post('/api/company-docs', { action: 'delete', id: d.id }); await load() } }
 
+  // 지금 고른 팀에 문서가 있는 항목 버튼만 보여 준다
+  const inTeam = docs.filter(d => team === '전체' || d.team === team)
+  const usedCats = [...new Set(inTeam.map(d => d.category))].sort((a, b) => catRank(a) - catRank(b) || a.localeCompare(b, 'ko'))
+  const catCount = (c: string) => inTeam.filter(d => d.category === c).length
+
   if (loading) return <p className="text-sm text-gray-400 py-10 text-center">불러오는 중…</p>
   const chip = (on: boolean) => `px-3.5 py-1.5 rounded-full text-[13px] font-bold border transition-colors ${on ? 'bg-[#0b2140] text-white border-[#0b2140]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'}`
 
@@ -127,21 +140,25 @@ function DocLibrary() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-[22px] font-black text-[#0b2140]">서식·문서 보관함</h3>
-          <p className="text-[13px] text-gray-500 mt-0.5">계약서, 교육자료, 사용법, 퇴사 서식까지 최종본을 여기에 두고 언제든 출력하고 내려받습니다. 파일을 교체해도 이전 파일은 이력에 남습니다.</p>
+          <p className="text-[13px] text-gray-500 mt-0.5">계약서, 교육자료, 사용법, 계약 종료 서식까지 최종본을 여기에 두고 언제든 출력하고 내려받습니다. 파일을 교체해도 이전 파일은 이력에 남습니다.</p>
         </div>
         <button onClick={() => setEdit({ title: '', team: '공통', category: cats[0] || '기타', desc: '', files: [], history: [] })} className="px-5 py-2.5 rounded-full text-[14px] font-bold text-white bg-gradient-to-r from-[#0b2140] to-[#4a5a9a]">+ 새 문서 추가</button>
       </div>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">팀</span>{['전체', ...teams].map(t => <button key={t} className={chip(team === t)} onClick={() => setTeam(t)}>{t}</button>)}</div>
-        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">항목</span>{['전체', ...cats].map(t => <button key={t} className={chip(cat === t)} onClick={() => setCat(t)}>{t}</button>)}</div>
+        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">팀</span>{['전체', ...teams].map(t => <button key={t} className={chip(team === t)} onClick={() => { setTeam(t); setCat('전체') }}>{t} <span className="opacity-50">{t === '전체' ? docs.length : docs.filter(d => d.team === t).length}</span></button>)}</div>
+        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">항목</span>{['전체', ...usedCats].map(t => <button key={t} className={chip(cat === t)} onClick={() => setCat(t)}>{t} <span className="opacity-50">{t === '전체' ? inTeam.length : catCount(t)}</span></button>)}</div>
         <input ref={searchRef} value={q} onChange={e => setQ(e.target.value)} placeholder="문서 검색 (Ctrl+F) — 제목·설명·파일명·문구" className={inp} />
       </div>
       {msg && <p className="text-[13px] font-bold text-emerald-700 bg-emerald-50 rounded-xl px-3 py-2">{msg}</p>}
 
       <div className="space-y-3">
-        {list.map(d => (
-          <div key={d.id} className="rounded-3xl bg-white border border-gray-100 shadow-sm p-5">
+        {list.map((d, i) => (
+          <Fragment key={d.id}>
+          {(i === 0 || list[i - 1].category !== d.category) && (
+            <p className="text-[16px] font-black text-[#0b2140] pt-3 border-b-2 border-[#0b2140]/10 pb-1.5">{d.category} <span className="text-gray-400 text-[13px]">{list.filter(x => x.category === d.category).length}건</span></p>
+          )}
+          <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -153,14 +170,14 @@ function DocLibrary() {
                 {d.desc && <p className="text-[13px] text-gray-500 mt-1 whitespace-pre-wrap">{d.desc}</p>}
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button onClick={() => print(d)} disabled={!d.files.length} className="px-4 py-2 rounded-full text-[13px] font-bold text-white bg-[#0b2140] disabled:opacity-30">🖨 출력</button>
+                {d.files.length > 0 && <button onClick={() => print(d)} className="px-4 py-2 rounded-full text-[13px] font-bold text-white bg-[#0b2140]">🖨 {d.files.some(f => f.kind === 'pdf') ? '출력' : '내려받기'}</button>}
                 <label className={`px-4 py-2 rounded-full text-[13px] font-bold border cursor-pointer ${busy === d.id ? 'opacity-50' : 'border-[#b8995a] text-[#8a6d2b] hover:bg-[#fffaf0]'}`}>
                   {d.files.length ? '파일 교체' : '파일 올리기'}
                   <input type="file" multiple className="hidden" disabled={busy === d.id} onChange={e => { attach(d, e.target.files, 'replace'); e.target.value = '' }} />
                 </label>
-                <label className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 cursor-pointer hover:bg-gray-50">+ 추가
+                {d.files.length > 0 && <label className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 cursor-pointer hover:bg-gray-50">+ 추가
                   <input type="file" multiple className="hidden" onChange={e => { attach(d, e.target.files, 'add'); e.target.value = '' }} />
-                </label>
+                </label>}
                 <button onClick={() => setEdit(d)} className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 hover:bg-gray-50">수정</button>
               </div>
             </div>
@@ -191,6 +208,7 @@ function DocLibrary() {
               </div>
             )}
           </div>
+          </Fragment>
         ))}
         {list.length === 0 && <p className="text-center text-gray-300 text-sm py-10">조건에 맞는 문서가 없습니다</p>}
       </div>

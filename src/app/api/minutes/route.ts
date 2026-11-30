@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const { raw_text, meeting_date, mode, summary: directSummary } = body
 
-  const date = meeting_date || new Date().toISOString().slice(0, 10)
+  const date = meeting_date || new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
   // 구조화된 회의록 직접 저장 (AI 불필요)
   if (mode === 'structured') {

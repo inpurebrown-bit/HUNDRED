@@ -10,9 +10,9 @@ interface OpsReport {
   data: any
 }
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 const yesterdayStr = () => {
-  const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10)
+  const d = new Date(Date.now() + 9 * 3600 * 1000); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10)
 }
 const fmtMoney = (n: number) => n >= 10000 ? `${(n / 10000).toFixed(0)}만원` : `${n.toLocaleString()}원`
 

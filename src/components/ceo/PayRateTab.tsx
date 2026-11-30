@@ -924,7 +924,7 @@ function PayRateSubView() {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
           <div>
             <h3 className="text-[19px] font-black text-[#0b2140]">영업팀 <span className="text-[14px] font-semibold text-gray-400 ml-1">{month.replace('-', '년 ')}월</span></h3>
-            <p className="text-[13px] text-gray-500 mt-0.5">목표 · 결제율 · 갯수 · 달성률, 오늘 DB 공급 갯수는 카드에서 직접 입력하세요</p>
+            <p className="text-[13px] text-gray-500 mt-0.5">목표 · 결제율 · 실적 · 달성률, 오늘 DB 공급 갯수는 카드에서 직접 입력하세요</p>
           </div>
           <div className="flex items-center gap-2">
             {employees.length > 0 && employees.every(r => Number(r.target) === 0 && Object.keys(r.daily_supplies || {}).length === 0) && (

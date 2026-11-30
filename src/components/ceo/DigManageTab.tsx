@@ -84,7 +84,7 @@ export default function DigManageTab() {
   const [processing, setProcessing] = useState<string | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type })
@@ -379,9 +379,7 @@ export default function DigManageTab() {
   }
 
   function renderCard(p: Prospect) {
-    const checkCount = Object.values(p.checklist || {}).filter(Boolean).length
-    const totalItems = Object.keys(CHECKLIST_LABELS).length
-    const allPassed = checkCount === totalItems
+    const allPassed = ['ad_disclosed', 'identity_disclosed', 'address_disclosed', 'source_disclosed', 'optout_disclosed', 'free_disclosed'].every(k => p.checklist?.[k])
     const isExpanded = expanded === p.id
 
     return (
@@ -435,10 +433,8 @@ export default function DigManageTab() {
                 {p.urgent_assign && (
                   <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full font-black">🚨 긴급</span>
                 )}
-                {allPassed ? (
-                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">체크리스트 완료</span>
-                ) : (
-                  <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">{checkCount}/{totalItems} 완료</span>
+                {allPassed && (
+                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">고지 6가지 체크</span>
                 )}
                 {p.recording_url && (
                   <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded-full">녹취 있음</span>
@@ -945,7 +941,7 @@ export default function DigManageTab() {
               })}
             </div>
           )}
-          <p className="text-gray-400 text-[12px] mt-3">니즈 점수 = 상 3 · 중 2 · 하 1 평균 (⭐ = 접수 3건 이상 중 니즈가 가장 좋은 직원) · 승인율 = 승인 ÷ (승인+부결)</p>
+          <p className="text-gray-400 text-[12px] mt-3">니즈 점수 = 상 3 · 중 2 · 하 1 평균 (⭐ = 접수 3건 이상 중 니즈가 가장 좋은 직원) · 승인율 = 승인 ÷ (승인+반려+부결)</p>
         </div>
 
         {/* 오늘 현황 */}

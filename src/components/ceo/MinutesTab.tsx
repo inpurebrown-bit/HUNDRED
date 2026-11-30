@@ -18,9 +18,9 @@ interface NextDayCheck {
 }
 
 // ── 헬퍼 ──────────────────────────────────────────────────
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 const yesterdayStr = () => {
-  const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10)
+  const d = new Date(Date.now() + 9 * 3600 * 1000); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10)
 }
 const pct = (n: number, d: number) => d === 0 ? '—' : (n / d * 100).toFixed(0) + '%'
 const pctNum = (n: number, d: number) => d === 0 ? 100 : (n / d * 100)

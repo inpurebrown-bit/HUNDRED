@@ -166,7 +166,7 @@ function CeoCaseCard({ c, isOpen, onToggle, onScriptToggle, onApprove }: {
         </div>
       )}
       {/* ① 담당자명 + 뱃지 — 고정 높이 1줄 */}
-      <div className="h-[14px] flex items-center gap-1 mb-0.5 overflow-hidden">
+      <div className="min-h-[14px] flex flex-wrap items-center gap-1 mb-0.5">
         {needsAbsorb && (
           <span className="text-[7px] font-bold bg-indigo-500 text-white px-1 rounded leading-tight shrink-0">흡수</span>
         )}
@@ -181,7 +181,7 @@ function CeoCaseCard({ c, isOpen, onToggle, onScriptToggle, onApprove }: {
       <div className="flex justify-center empty:hidden mb-0.5"><PrepayChip details={c.customers?.details} small /></div>
 
       {/* ② 업체명 — 네모 박스 */}
-      <div className={`h-[50px] flex flex-col items-center justify-center border rounded-lg px-1.5 mt-0.5 ${isMonthly ? 'border-purple-300 bg-purple-100' : 'border-gray-300 bg-gray-50'}`}>
+      <div className={`min-h-[58px] py-1 flex flex-col items-center justify-center border rounded-lg px-1.5 mt-0.5 ${isMonthly ? 'border-purple-300 bg-purple-100' : 'border-gray-300 bg-gray-50'}`}>
         <p className="font-bold text-[#1B2A45] text-[11px] leading-tight text-center break-all line-clamp-2 w-full"
           style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
           {companyName}
@@ -965,7 +965,7 @@ export default function OpsCeoTab() {
                 {stageChips.map(s => (
                   <button key={s} onClick={() => setStageFilter(f => (f === s ? '' : s))}
                     className={`text-[12.5px] px-3 py-1 rounded-full font-bold border transition-colors ${stageFilter === s ? 'bg-[#b8995a] text-white border-[#b8995a]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#b8995a]'}`}>
-                    {s} {stageCounts[s]}
+                    {s === 'absorbed' ? '흡수완료' : s === 'completed' ? '완료' : s} {stageCounts[s]}
                   </button>
                 ))}
               </div>

@@ -247,7 +247,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
               {/* 발굴팀 */}
               <tr>
                 <td className={tdL}>① 기본급</td>
-                <td className={tdV}>{financial.dig_resigned ? '시급분 1,400,000원 영업일 일할 (퇴사월, 만근수당 제외)' : `${DIG_BASE_SALARY.toLocaleString('ko-KR')}원 (월)`}</td>
+                <td className={tdV}>{financial.dig_resigned ? '월 기본보수 1,400,000원 영업일 일할 (계약 종료 월, 성실수행수당 제외)' : `${DIG_BASE_SALARY.toLocaleString('ko-KR')}원 (월)`}</td>
                 <td className={tdN}>{fmt(digCalc.base)}</td>
               </tr>
               {(financial.dig_leave_days || []).length > 0 && (

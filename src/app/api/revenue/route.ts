@@ -253,10 +253,10 @@ export async function GET(req: NextRequest) {
     })
 
   // ── 월별 집계 (최근 6개월) ──────────────────────────────────────────
-  const now = new Date()
+  const now = new Date(Date.now() + 9 * 3600 * 1000)
   const monthlyMap: Record<string, { sales: number; ops: number; ops_contract: number }> = {}
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    const d = new Date(now.getUTCFullYear(), now.getUTCMonth() - i, 1)
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     monthlyMap[key] = { sales: 0, ops: 0, ops_contract: 0 }
   }
@@ -322,7 +322,7 @@ export async function GET(req: NextRequest) {
   }))
 
   // ── 연도별 매출 집계 ────────────────────────────────────────────────
-  const thisYear = now.getFullYear()
+  const thisYear = now.getUTCFullYear()
   const lastYear = thisYear - 1
   const annualRevenue: Record<string, { sales: number; ops: number; total: number }> = {
     [String(lastYear)]: { sales: 0, ops: 0, total: 0 },
@@ -468,8 +468,8 @@ export async function GET(req: NextRequest) {
   }
 
   // ── 이달 / 지난달 내역 ──────────────────────────────────────────────
-  const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  const lastMonthDate2 = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const thisMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+  const lastMonthDate2 = new Date(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)
   const lastMonthKey  = `${lastMonthDate2.getFullYear()}-${String(lastMonthDate2.getMonth() + 1).padStart(2, '0')}`
 
   const thisMonthSales = [
@@ -481,7 +481,7 @@ export async function GET(req: NextRequest) {
   const thisMonthOpsContracts  = opsContractEntries.filter(e => e.date?.startsWith(thisMonthKey))
   const lastMonthOps           = opsEntries.filter(e => e.date?.startsWith(lastMonthKey))
   const lastMonthOpsContracts  = opsContractEntries.filter(e => e.date?.startsWith(lastMonthKey))
-  const twoMonthsAgoDate2 = new Date(now.getFullYear(), now.getMonth() - 2, 1)
+  const twoMonthsAgoDate2 = new Date(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)
   const twoAgoKey = `${twoMonthsAgoDate2.getFullYear()}-${String(twoMonthsAgoDate2.getMonth() + 1).padStart(2, '0')}`
   const twoAgoOps          = opsEntries.filter(e => e.date?.startsWith(twoAgoKey))
   const twoAgoOpsContracts = opsContractEntries.filter(e => e.date?.startsWith(twoAgoKey))

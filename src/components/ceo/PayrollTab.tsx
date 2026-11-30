@@ -570,7 +570,7 @@ function DigCard({
       </div>
       <div className="px-4 py-3 space-y-0">
         <PayRow label={emp.resign_date && emp.resign_date.slice(0, 7) === yearMonth
-          ? `기본급 시급분 ${DIG_HOURLY_BASE.toLocaleString('ko-KR')}원 일할 (퇴사 ${emp.resign_date.slice(5).replace('-', '/')}, 만근수당 제외)`
+          ? `월 기본보수 ${DIG_HOURLY_BASE.toLocaleString('ko-KR')}원 일할 (종료 ${emp.resign_date.slice(5).replace('-', '/')}, 성실수행수당 제외)`
           : `기본급 (${DIG_BASE_SALARY.toLocaleString('ko-KR')}원)`} value={c.base} autoTag />
         {c.leaveDeduction > 0 && (
           <PayRow label={`무급 휴무 공제 (기본급 ÷ 영업일 × ${digUnpaidLeaveCount(emp.leave_days, yearMonth)}일)`} value={-c.leaveDeduction} colorClass="text-red-500" />

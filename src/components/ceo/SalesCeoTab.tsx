@@ -589,7 +589,7 @@ function SalesDiaryView({ customers }: { customers: Customer[] }) {
       .catch(() => setLoading(false))
   }, [])
 
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
   // 이번달 실시간 계약수 맵 (contractWeight 기준)
   const livePayMap = useMemo(() => buildLivePayMap(customers, thisMonth), [customers, thisMonth])
 
@@ -740,7 +740,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     async function load(silent = false) {
       if (!silent) setLoading(true)
       try {
-        const thisMonthYm = new Date().toISOString().slice(0, 7)
+        const thisMonthYm = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
         const [cRes, oRes, scRes, uRes, prRes] = await Promise.all([
           fetch('/api/customers'),
           fetch('/api/ops-cases'),
@@ -760,7 +760,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
         )) as string[]
         setOpsUsers(names)
         // 공급 설정 로드 (이번달 것만 사용)
-        const thisMonth = new Date().toISOString().slice(0, 7)
+        const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
         if (scData.config?.month === thisMonth) {
           setSupplyConfig(scData.config.people || {})
         } else {
@@ -879,7 +879,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     await fetch('/api/supply-config', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ month: new Date().toISOString().slice(0, 7), people: updatedPeople }),
+      body: JSON.stringify({ month: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7), people: updatedPeople }),
     })
     setSupplyConfig(updatedPeople)
   }
@@ -909,7 +909,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
 
   // ── 공급 현황 계산 ──────────────────────────────────────
   const now = new Date()
-  const thisMonthStr = now.toISOString().slice(0, 7)
+  const thisMonthStr = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 7)
   const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   const lastMonthStr = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`
 
@@ -1071,7 +1071,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
   // ── 공급 설정 저장 ──────────────────────────────────────
   async function saveSupplyConfig() {
     setSupplySaving(true)
-    const thisMonth = new Date().toISOString().slice(0, 7)
+    const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
     const people: SupplyConfig = {}
     for (const name of Object.keys(supplyDraft)) {
       people[name] = {
@@ -1097,7 +1097,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
       const cfg = supplyConfig[name] || { supplied: 0, goal: 0, base: 0 }
       draft[name] = {
         supplied: String(cfg.supplied),
-        goal:     String((cfg as any)[goalField(new Date().toISOString().slice(0, 7))] || 0),
+        goal:     String((cfg as any)[goalField(new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7))] || 0),
         base:     String(cfg.base),
       }
     }
@@ -1125,7 +1125,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
       await updateCustomer(id, {
         details: {
           sales_user_name: destPerson,
-          ...(destBucket === 'db010' ? { db010_month: new Date().toISOString().slice(0, 7), is_direct: true } : {}),
+          ...(destBucket === 'db010' ? { db010_month: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7), is_direct: true } : {}),
           transfer_history: [
             ...((customers.find(x => x.id === id) as any)?.details?.transfer_history || []),
             { from: (customers.find(x => x.id === id) as any)?.details?.sales_user_name || '—', to: destPerson, at: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), by: 'CEO' },
@@ -1219,7 +1219,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
   async function handleMarkDirect(id: string) {
     const c = customers.find(x => x.id === id)
     const details = (c as any)?.details || {}
-    const thisMonth = new Date().toISOString().slice(0, 7)
+    const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
     await updateCustomer(id, {
       details: {
         is_direct: true,
@@ -1233,7 +1233,7 @@ export default function SalesCeoTab({ initialView, initialStatusTab, initialSear
     setCeoDirectSaving(true)
     try {
       const now = new Date()
-      const db010Month = now.toISOString().slice(0, 7)
+      const db010Month = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 7)
       const payload = {
         name:    data.name,
         phone:   data.phone,

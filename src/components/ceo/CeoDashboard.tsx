@@ -1471,7 +1471,7 @@ function RevenueTab() {
           <div className="bg-white rounded-2xl border border-emerald-100 p-5 md:p-6">
             <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
               <h3 className="text-sm font-bold text-[#0b2140]">새 구조 매출 (선금·잔금)</h3>
-              <p className="text-[11px] text-gray-400">2026-11-16 이후 신규·월정기권 계약 · 수수료 계약은 아래 기존 매출에 그대로 포함</p>
+              <p className="text-[11px] text-gray-400">2026-11-25 이후 신규 계약 · 수수료 계약은 아래 기존 매출에 그대로 포함</p>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[

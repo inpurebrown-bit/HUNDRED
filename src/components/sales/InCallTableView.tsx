@@ -357,7 +357,7 @@ function CeoMoveModal({
 
 /** 이번달 특정 영업사원의 기존 누적매출 합산 */
 function calcMonthlyRevenue(allCustomers: Customer[], salesUserName: string): number {
-  const currentMonth = new Date().toISOString().slice(0, 7) // 'YYYY-MM'
+  const currentMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7) // 'YYYY-MM'
   return allCustomers
     .filter(c =>
       c.status === 'contracted' &&
@@ -861,7 +861,7 @@ function CustomerCard({
 
   // 직가DB로 설정: status + is_direct 플래그 + db010_month 동시 설정
   async function setToDirectDb() {
-    const thisMonth = new Date().toISOString().slice(0, 7)
+    const thisMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
     await onUpdate(c.id, {
       details: {
         is_direct: true,
@@ -884,7 +884,7 @@ function CustomerCard({
     if (opt === '직가') {
       if (st === 'db010') return
       if (st === 'lead') { await setToDirectDb(); onExpand(null); return }
-      await onUpdate(c.id, { details: { lead_type: '직가', is_direct: true, db010_month: (c.details as any)?.db010_month || new Date().toISOString().slice(0, 7) } })
+      await onUpdate(c.id, { details: { lead_type: '직가', is_direct: true, db010_month: (c.details as any)?.db010_month || new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7) } })
     } else {
       if (st === 'lead') return
       if (st === 'db010') { await setToSupplyDb('lead'); onExpand(null); return }

@@ -2790,7 +2790,7 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
       onClick={() => onToggle(c.id)}
     >
       {/* ① 담당자명 + 뱃지 — 고정 높이 1줄 */}
-      <div className="h-[14px] flex items-center gap-1 mb-0.5 overflow-hidden">
+      <div className="min-h-[14px] flex flex-wrap items-center gap-1 mb-0.5">
         {isMonthlyCard && (
           <span className="text-[7px] font-bold bg-purple-500 text-white px-1 rounded leading-tight shrink-0">월정기</span>
         )}
@@ -2820,7 +2820,7 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
       </div>
 
       {/* ② 업체명 — 네모 박스 */}
-      <div className="h-[50px] flex flex-col items-center justify-center border border-gray-300 rounded-lg bg-gray-50 px-1.5 mt-0.5">
+      <div className="min-h-[58px] py-1 flex flex-col items-center justify-center border border-gray-300 rounded-lg bg-gray-50 px-1.5 mt-0.5">
         <p className="font-bold text-[#1B2A45] text-[11px] leading-tight text-center break-all line-clamp-2 w-full"
           style={{ wordBreak: 'break-all', overflowWrap: 'anywhere' }}>
           {companyName}
@@ -5568,7 +5568,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
                 {stageChips.map(st => (
                   <button key={st} onClick={() => setStageFilter(f => (f === st ? '' : st))}
                     className={`text-xs px-3 py-1 rounded-full font-bold border transition-colors ${stageFilter === st ? 'bg-[#C5A258] text-white border-[#C5A258]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#C5A258]'}`}>
-                    {st} {stageCounts[st]}
+                    {st === 'absorbed' ? '흡수완료' : st === 'completed' ? '완료' : st} {stageCounts[st]}
                   </button>
                 ))}
               </div>

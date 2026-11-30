@@ -2,6 +2,7 @@ import { contractWeight } from '@/lib/supplyRules'
 import { isTester } from '@/lib/tester'
 import { DIG_BASE_SALARY, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
 import { baseName } from '@/lib/personName'
+import { isBusinessDay } from '@/lib/businessDays'
 
 /** 한경연 DB 기본 단가 (대표 화면에서 바꿀 수 있음) */
 export const DB_UNIT_DEFAULT = 40000
@@ -10,7 +11,8 @@ export const REVENUE_PER_COUNT = 500000
 
 export const todayKST = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
-/** 해당 월 영업일(월~금): 전체 / 오늘까지 지난 날 / 오늘 이후 남은 날 */
+/** 해당 월 영업일(월~금): 전체 / 오늘까지 지난 날 / 오늘 이후 남은 날.
+ *  2026-12 부터는 공휴일·대체공휴일도 뺀다(정관). 그 전 달은 이미 정산한 방식 그대로 */
 export function bizDays(ym: string): { total: number; elapsed: number; remaining: number } {
   const [y, m] = ym.split('-').map(Number)
   const today = todayKST()
@@ -19,6 +21,7 @@ export function bizDays(ym: string): { total: number; elapsed: number; remaining
   for (let d = 1; d <= last; d++) {
     const dow = new Date(y, m - 1, d).getDay()
     if (dow === 0 || dow === 6) continue
+    if (ym >= '2026-12' && !isBusinessDay(new Date(y, m - 1, d))) continue
     total++
     const ds = `${ym}-${String(d).padStart(2, '0')}`
     if (ds <= today) elapsed++

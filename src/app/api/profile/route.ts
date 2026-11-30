@@ -100,7 +100,7 @@ export async function PATCH(req: NextRequest) {
   // 이름 최초 설정 시 join_date 자동 세팅 (기존 이름 없거나 비어있을 때)
   const isFirstNameSet = newName && (!currentName || currentName.trim() === '')
   const autoJoinDate = isFirstNameSet && !existing.join_date
-    ? new Date().toISOString().slice(0, 10)
+    ? new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
     : undefined
 
   // 기본정보 저장 후 잠금 (비밀번호/PIN 변경은 이 경로를 타지 않으므로 영향 없음)

@@ -21,7 +21,7 @@ const DAILY_GOAL        = 8
 const BONUS_PER_EXTRA   = 10000
 const MAX_RECS          = 5
 
-// 통화 전 체크리스트 (전부 필수) — 위 6개는 법정 고지이며 서비스 설명보다 먼저 (아웃바운드 운영 기준)
+// 직원이 누르는 체크는 법정 고지 6가지만 (서비스 설명보다 먼저). 니즈·정보·마무리 등은 녹취 AI 심사가 확인한다 (2026-11-30)
 const CHECKLIST_ITEMS = [
   { key: 'ad_disclosed',        label: '① 광고 안내 고지',   desc: '✅ 첫 마디에 "광고"라는 단어를 말한다 ("안내 전화"·"홍보차"는 인정 안 됨)', legal: true },
   { key: 'identity_disclosed',  label: '② 회사명 고지',      desc: '✅ "헌드레드컨설팅이라는 경영자문회사입니다"', legal: true },
@@ -29,13 +29,7 @@ const CHECKLIST_ITEMS = [
   { key: 'source_disclosed',    label: '④ 연락처 출처 고지', desc: '✅ "네이버에 공개된 사업장 정보를 보고" — "인터넷에서"는 인정 안 됨', legal: true },
   { key: 'optout_disclosed',    label: '⑤ 수신거부 안내',    desc: '✅ "원치 않으시면 지금 말씀만 주셔도 바로 수신거부 처리해 드립니다"', legal: true },
   { key: 'free_disclosed',      label: '⑥ 비용 없음 안내',   desc: '✅ "따로 비용 드는 건 전혀 없습니다" — 여기까지 마친 뒤에 설명 시작', legal: true },
-  { key: 'purpose_disclosed',   label: '목적 고지',          desc: '"정책자금 관련 안내차 연락드렸습니다"' },
-  { key: 'needs_check',         label: '니즈 확인',          desc: '고객이 스스로 "필요하다·알아보고 싶다"고 말해야 인정' },
-  { key: 'basic_info',          label: '기본 정보 수집',     desc: '업력 / 연매출 / 업종 / 연체·체납 / 신용점수 / 필요자금 — 고객이 답한 것 3가지 이상' },
-  { key: 'cancel_checked',      label: '거절 시 바로 종료',  desc: '❌ "관심 없다·필요 없다·신청 안 했다·싫다"가 나오면 설득하지 말고 인사 후 종료. 두 번 이상 다시 권하면 부결' },
-  { key: 'check_requirements',  label: '체크요건 확인',      desc: '① 통화 희망 시간대 ② 실제 자금 필요 여부 (대환 포함)' },
-  { key: 'closing_done',        label: '클로징 멘트',        desc: '고객이 상담 연락을 받겠다고 분명히 답한 상태에서 마무리' },
-  { key: 'phone_secured',       label: '010 번호 확보',      desc: '통화 가능한 010 번호 확보 (문자·카카오톡 발송 금지 — 유선 통화만)' },
+
 ]
 
 interface Prospect {
@@ -335,7 +329,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
   }
 
   const today        = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
-  const currentMonth = new Date().toISOString().slice(0, 7)
+  const currentMonth = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7)
   const dateLabel    = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
 
   // 저장함: 최근 순 · 종류 필터 · 검색 (날짜는 한국시간 기준)
@@ -363,7 +357,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
   const MONTHLY_GOAL  = monthBizDays * DAILY_GOAL
   const bonusCount    = Math.max(0, monthApproved - MONTHLY_GOAL)
   const bonusAmount   = bonusCount * BONUS_PER_EXTRA
-  const checkDoneCount   = Object.values(checklist).filter(Boolean).length
+  const checkDoneCount   = CHECKLIST_ITEMS.filter(i => checklist[i.key]).length
   const checklistAllDone = checkDoneCount === CHECKLIST_ITEMS.length
 
   function handleTabClick(key: Tab) {
@@ -940,8 +934,8 @@ export default function DigDashboard({ userId, userName, username }: Props) {
           <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3">
             <p className="text-amber-800 text-xs font-black mb-1">📢 통화 전 필수 공지사항</p>
             <p className="text-amber-700 text-[11px] leading-relaxed">
-              통화 시작 즉시 <strong>소속(헌드레드컨설팅 OOO)·목적(무료 상담 안내)·출처(네이버)</strong>를 반드시 먼저 고지하세요.
-              문자·카카오톡 자료 전송 금지. 확정·과장 표현 금지.
+              설명보다 먼저 <strong>광고 안내 · 회사명 · 소재지 · 연락처 출처 · 수신거부 방법 · 비용 없음</strong> 6가지를 말하세요.
+              거절하면 바로 인사하고 마칩니다. 문자·카카오톡 자료 전송 금지.
             </p>
           </div>
 
@@ -1224,20 +1218,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
                       </label>
                     ))}
                   </div>
-                  {/* 나머지 체크리스트 항목 */}
-                  {CHECKLIST_ITEMS.filter(i => !i.legal).map(item => (
-                    <label key={item.key} className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${
-                      checklist[item.key] ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-gray-200'
-                    }`}>
-                      <input type="checkbox" checked={checklist[item.key]}
-                        onChange={e => setChecklist(prev => ({ ...prev, [item.key]: e.target.checked }))}
-                        className="w-4 h-4 accent-emerald-600 shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <p className={`text-xs font-bold leading-snug ${checklist[item.key] ? 'text-emerald-700' : 'text-gray-700'}`}>{item.label}</p>
-                        <p className="text-[11px] text-gray-500 leading-snug mt-0.5">{item.desc}</p>
-                      </div>
-                    </label>
-                  ))}
+
                 </div>
 
                 {!checklistAllDone && (
