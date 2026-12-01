@@ -2,7 +2,7 @@
 
 // 인콜카드 "환불·정산" 탭 — 만약 환불(해지·정산)해 준다면 얼마가 나가야 하는지 계산하고,
 // 이미 교부(전달)된 내용이 언제(날짜·시간) 됐는지 체크해 둔다. 관리팀은 이걸 보면서 핸들링한다.
-//  · 계산식(정관·계약서 제10조·별지2): 반환액 = 착수금 − (업무수행비용 + 관리비 + 위약금) → 부가세 10% 가산
+//  · 계산식(정관·계약서 제10조·별지2): 반환액 = 받은 착수금 − (업무수행비용 + 관리비 + 위약금) → 부가세 10% 가산
 //     관리비 = 착수금 × 월 8% × 경과 월수(1개월 미만은 1개월), 총한도 50만원 / 위약금 = 착수금 × 10%
 //     업무수행비용 = 교부된 단계의 업무금액 × 단계 비율(별지2)
 //  · 지급일 = 해지 확정일 다음 달 10일(주말이면 다음 월요일)
@@ -125,7 +125,7 @@ export default function RefundTab({ caseId, company, custDetails, opsDetails, on
     <div className="space-y-3">
       <div className="rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5">
         <p className="text-xs font-black text-rose-700">환불·정산 계산 <span className="font-normal text-gray-500">· 만약 해지·환불해 준다면 얼마가 나가야 하는지</span></p>
-        <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">반환액 = 착수금 − (업무수행비용 + 관리비 + 위약금) 에 부가세 10%를 더한 금액. 교부(전달)된 단계만 공제합니다. 최종 처리는 대표가 합니다.</p>
+        <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">반환액 = 받은 착수금 − (업무수행비용 + 관리비 + 위약금) 에 부가세 10%를 더한 금액(관리비·위약금은 착수금 총액 기준). 공제액이 받은 돈보다 커도 더 청구하지 않습니다. 교부(전달)된 단계만 공제합니다. 최종 처리는 대표가 합니다.</p>
       </div>
 
       <div className={box}>
