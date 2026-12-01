@@ -122,7 +122,7 @@ const INFO_LABEL: Record<string, string> = {
   company: '업체명', ceo_name: '대표자', phone: '연락처',
   loan_history: '대출이력', employee_name: '직원', as_request: 'A/S 내용', loan_policy: '대출(정책)', assets: '자산', industry: '업종',
 }
-const SKIP_KEYS = new Set(['activity_log', 'incall_journal', 'sales_customer_info', 'contract_draft', 'transfer_history', 'db010_month'])
+const SKIP_KEYS = new Set(['activity_log', 'incall_journal', 'sales_customer_info', 'contract_draft', 'proposal', 'transfer_history', 'db010_month'])
 function diffInfo(prev: any, next: any, known: Set<string>, a: Actor, out: ActLog[]) {
   const labels = new Set<string>()
   for (const k of Object.keys(next || {})) {

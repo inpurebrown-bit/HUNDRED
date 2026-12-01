@@ -1,6 +1,7 @@
 'use client'
 import ActivityStamps, { type StampEntry } from '@/components/shared/ActivityStamps'
 import ContractWizard from '@/components/shared/ContractWizard'
+import ProposalStudio from '@/components/sales/ProposalStudio'
 
 import { useState, useRef, useEffect } from 'react'
 import { useBackToClose } from '@/lib/navHistory'
@@ -892,6 +893,7 @@ function CustomerCard({
     }
   }
   const [contractModalOpen, setContractModalOpen] = useState(false)
+  const [proposalOpen, setProposalOpen] = useState(false)
   const [contractDocOpen, setContractDocOpen] = useState(false)   // 계약서(한글) 만들기
   const [quickTransferOpen, setQuickTransferOpen] = useState(false)
   const [qtCheckedGroup, setQtCheckedGroup] = useState(false)
@@ -1359,6 +1361,8 @@ function CustomerCard({
           </div>
         </div>
       )}
+
+      {proposalOpen && <ProposalStudio customerId={c.id} company={(c.details as any)?.company || (c as any).company || c.name || ''} onClose={() => setProposalOpen(false)} />}
 
       {/* 계약서 만들기 */}
       {contractDocOpen && (() => {
@@ -1851,6 +1855,14 @@ function CustomerCard({
               className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[#C5A258] hover:bg-[#b8923f] text-white flex items-center gap-1"
             >
               미팅일지
+            </button>
+            {/* 대표님께 보여 줄 제안서 (인콜일지 + 상담 녹취) */}
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); setProposalOpen(true) }}
+              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-gradient-to-r from-[#0b2140] to-[#4a5a9a] hover:opacity-90 text-white flex items-center gap-1"
+            >
+              제안서
             </button>
             {/* 계약서(한글 파일) 만들기 */}
             <button
