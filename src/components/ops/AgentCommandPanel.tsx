@@ -231,22 +231,24 @@ ${body}`)) return
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 space-y-1.5">
           {AUTO_KINDS.map(a => {
             const j = latest(a.key)
+            const done = !isManual(a.key) && j?.status === 'sent'
+            const locked = isManual(a.key) || done   // 직접 보냄 · 전송 완료는 회색으로 잠근다
             const when = contractDate ? `${addDays(contractDate, a.day - 1)} 오후 2~3시` : `계약 ${a.day - 1}일 뒤`
             return (
-              <div key={a.key} className={'rounded-lg border px-2.5 py-1.5 ' + (isManual(a.key) ? 'bg-gray-100 border-gray-200' : 'bg-white border-emerald-100')}>
+              <div key={a.key} className={'rounded-lg border px-2.5 py-1.5 ' + (locked ? 'bg-gray-100 border-gray-200' : 'bg-white border-emerald-100')}>
                 <div className="flex items-center gap-2">
-                  <span className={'text-[10px] font-black rounded px-1.5 py-0.5 shrink-0 ' + (isManual(a.key) ? 'text-gray-500 bg-gray-200' : 'text-emerald-700 bg-emerald-100')}>{a.day}일차</span>
-                  <span className={'text-[11.5px] font-bold flex-1 min-w-0 truncate ' + (isManual(a.key) ? 'text-gray-400' : 'text-[#1B2A45]')}>{label(a.key)}</span>
-                  {isManual(a.key) && <span className="text-[10px] font-bold text-gray-500 bg-gray-200 rounded px-1.5 py-[1px] shrink-0">보냄 완료 · 잠김</span>}
-                  {isManual(a.key) ? null : j ? <Chip k={a.key} /> : <span className="text-[10px] text-gray-400 shrink-0">{when} 예약</span>}
-                  <ManualCheck k={a.key} />
+                  <span className={'text-[10px] font-black rounded px-1.5 py-0.5 shrink-0 ' + (locked ? 'text-gray-500 bg-gray-200' : 'text-emerald-700 bg-emerald-100')}>{a.day}일차</span>
+                  <span className={'text-[11.5px] font-bold flex-1 min-w-0 truncate ' + (locked ? 'text-gray-400' : 'text-[#1B2A45]')}>{label(a.key)}</span>
+                  {locked && <span className="text-[10px] font-bold text-gray-500 bg-gray-200 rounded px-1.5 py-[1px] shrink-0">{done ? '전송 완료 · 잠김' : '보냄 완료 · 잠김'}</span>}
+                  {locked ? null : j ? <Chip k={a.key} /> : <span className="text-[10px] text-gray-400 shrink-0">{when} 예약</span>}
+                  {!done && <ManualCheck k={a.key} />}
                   {!isManual(a.key) && (!j || ['failed', 'canceled'].includes(j.status)) && (
                     <button type="button" disabled={!!busy} onClick={() => confirmKinds(label(a.key) + ' 지금 보내기', [a.key], '자동 발송 일정을 기다리지 않고 지금 보냅니다.\n')}
                       className="text-[10px] font-semibold text-emerald-700 border border-emerald-200 rounded px-1.5 py-0.5 shrink-0 hover:bg-emerald-50">지금 보내기</button>
                   )}
                 </div>
                 {/* 멘트는 접어 두고 필요할 때 펼쳐 본다 */}
-                <details className={'mt-1 group ' + (isManual(a.key) ? 'hidden' : '')}>
+                <details className={'mt-1 group ' + (locked ? 'hidden' : '')}>
                   <summary className="cursor-pointer list-none text-[10px] font-semibold text-emerald-700 select-none">함께 보내는 멘트 <span className="group-open:hidden">보기 ▾</span><span className="hidden group-open:inline">접기 ▴</span></summary>
                   <p className="mt-1 text-[10px] text-gray-500 whitespace-pre-line leading-snug border-l-2 border-emerald-200 pl-2">{AUTO_COMMENTS[a.key]}</p>
                 </details>

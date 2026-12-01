@@ -17,6 +17,14 @@ export default function HandoverDocs({ customerId, opsCaseId, only, onRead, onMi
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [over, setOver] = useState('')   // 파일을 끌어다 올려놓은 칸
+
+  // 칸 밖에 잘못 놓아도 브라우저가 파일을 열어 버리지 않게 (입력 중인 계약서가 사라진다)
+  useEffect(() => {
+    const stop = (e: DragEvent) => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault() }
+    window.addEventListener('dragover', stop); window.addEventListener('drop', stop)
+    return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop) }
+  }, [])
 
   const load = useCallback(async () => {
     const q = new URLSearchParams()
@@ -41,8 +49,8 @@ export default function HandoverDocs({ customerId, opsCaseId, only, onRead, onMi
     return j
   }
 
-  async function upload(docType: string, list: FileList | null) {
-    if (!list?.length) return
+  async function upload(docType: string, list: FileList | File[] | null) {
+    if (!list?.length || busy) return
     setErr(''); setMsg(''); setBusy(docType)
     try {
       let info: BizInfo | null = null
@@ -73,7 +81,16 @@ export default function HandoverDocs({ customerId, opsCaseId, only, onRead, onMi
       {HANDOVER_DOCS.filter(d => !only || only.includes(d.key)).map(d => {
         const files = docs?.[d.key] || []
         return (
-          <div key={d.key} className={`rounded-xl border px-3 py-2.5 ${files.length ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50/60'}`}>
+          <div key={d.key}
+            onDragOver={e => { e.preventDefault(); e.stopPropagation(); setOver(d.key) }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver('') }}
+            onDrop={e => {
+              e.preventDefault(); e.stopPropagation(); setOver('')
+              const all = Array.from(e.dataTransfer.files), ok = all.filter(f => /\.(pdf|jpe?g|png|webp)$/i.test(f.name))
+              if (all.length && !ok.length) { setErr('PDF 또는 사진(JPG·PNG) 파일만 올릴 수 있습니다'); return }
+              upload(d.key, ok)
+            }}
+            className={`rounded-xl border-2 border-dashed px-3 py-3 transition-colors ${over === d.key ? 'border-[#0b2140] bg-[#eef2fb]' : files.length ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50/60'}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#0b2140]">{d.label} {files.length ? <span className="text-emerald-600">✓</span> : <span className="text-red-500">없음</span>}</span>
               <label className={`text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shrink-0 ${busy ? 'bg-gray-200 text-gray-500' : 'bg-[#0b2140] text-white'}`}>
@@ -81,6 +98,7 @@ export default function HandoverDocs({ customerId, opsCaseId, only, onRead, onMi
                 <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" className="hidden" disabled={!!busy} onChange={e => { upload(d.key, e.target.files); e.target.value = '' }} />
               </label>
             </div>
+            <p className="mt-1 text-[11px] text-gray-500">{over === d.key ? '여기에 놓으세요' : '파일을 여기로 끌어다 놓아도 됩니다 (PDF·JPG·PNG)'}</p>
             {files.map((f, i) => (
               <div key={f.path || i} className="flex items-center justify-between gap-2 mt-1 text-[11px] text-gray-600">
                 <span className="truncate">{f.fileName}</span>
