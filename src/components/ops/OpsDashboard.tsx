@@ -1,6 +1,7 @@
 'use client'
 import ActivityStamps from '@/components/shared/ActivityStamps'
 import ContractWizard from '@/components/shared/ContractWizard'
+import BusinessTabs from '@/components/ops/BusinessTabs'
 
 import { useState, useEffect, useRef, useCallback, FormEvent, ReactNode } from 'react'
 import { useHistoryState } from '@/lib/navHistory'
@@ -1696,6 +1697,11 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       {/* ── 인콜일지 ── */}
       {activeDetailTab === '인콜일지' && (
         <div className="space-y-0">
+        <BusinessTabs
+          caseId={c.id} details={d} customerDetails={local.customers?.details || {}}
+          fallbackName={local.customers?.name || ''}
+          onChange={(patch) => detailFields(patch)}
+        >
           {(() => {
             const cd = local.customers?.details || {}
             const ij = d.incall_journal || {}
@@ -2028,6 +2034,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
               </div>
             )
           })()}
+        </BusinessTabs>
         </div>
       )}
 
@@ -2699,6 +2706,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       {/* ── 고객서류 (재무제표·신분증·부가세증명·완납증명·특허 등 보관) ── */}
       {activeDetailTab === '고객서류' && (
         <ConsultingReportTab
+          businesses={Array.isArray(d.businesses) ? d.businesses : []}
           caseId={c.id}
           companyName={d.biz_name || local.customers?.details?.company || local.customers?.name || ''}
           incall={{ ...(local.customers?.details || {}), ...(d.incall_journal || {}), representative: d.incall_journal?.representative || local.customers?.name || '' }}

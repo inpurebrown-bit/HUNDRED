@@ -99,7 +99,8 @@ export async function POST(req: NextRequest) {
   }
 
   if (action !== 'register' || !String(path || '').startsWith(folder)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
-  const entry = { path: String(path), fileName: String(filename || docType).slice(0, 120), by: user.name || '', at: new Date().toISOString() }
+  const bizId = opsCaseId && /^b[a-z0-9]{4,}$/.test(String(b.bizId || '')) ? String(b.bizId) : ''   // 추가 사업장 서류
+  const entry = { path: String(path), fileName: String(filename || docType).slice(0, 120), by: user.name || '', at: new Date().toISOString(), ...(bizId ? { biz: bizId } : {}) }
   const read: any = docType === 'biz_reg' ? await readCertificate(entry.path) : null
   if (read?.notCertificate) return NextResponse.json({ error: '사업자등록증이 아닌 파일 같습니다. 파일을 확인해 주세요.' }, { status: 400 })
   const info = read && read.company ? read : null
@@ -110,11 +111,11 @@ export async function POST(req: NextRequest) {
   else cases.push(...((await supabaseAdmin.from('ops_cases').select('id, details').eq('customer_id', customerId)).data || []))
   for (const c of cases) {
     const d: any = c.details || {}
-    const { error } = await supabaseAdmin.from('ops_cases').update({ details: { ...d, ...mergeDocs(d, { [docType]: [entry] }, info) } }).eq('id', c.id)
+    const { error } = await supabaseAdmin.from('ops_cases').update({ details: { ...d, ...mergeDocs(d, { [docType]: [entry] }, bizId ? null : info) } }).eq('id', c.id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  if (customerId) {
+  if (customerId && !bizId) {
     const { data } = await supabaseAdmin.from('customers').select('details').eq('id', customerId).single()
     const d: any = data?.details || {}
     const next = { ...d, handover_docs: { ...(d.handover_docs || {}), [docType]: [...(d.handover_docs?.[docType] || []), entry] }, ...(info ? { biz_info: info } : {}) }

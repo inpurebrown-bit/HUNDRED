@@ -24,7 +24,7 @@ const DOC_TYPES: { key: string; label: string; hint?: string; kind: DocKind; amo
   { key: 'etc',          label: '기타자료', hint: '추가로 참고할 자료', kind: 'file' },
 ]
 
-interface DocFile { path: string; fileName: string }
+interface DocFile { path: string; fileName: string; biz?: string }
 interface DocState { files?: DocFile[]; none?: boolean; amount?: string; owned?: boolean; price?: string }
 
 // 이전 단일파일 형식 호환
@@ -36,7 +36,8 @@ function normalizeDocs(raw: Record<string, any> | null): Record<string, DocState
   }
   return out
 }
-export default function ConsultingReportTab({ caseId, companyName, incall, credit, savedDocs, savedReport, receivedAt, onSave }: {
+export default function ConsultingReportTab({ businesses = [], caseId, companyName, incall, credit, savedDocs, savedReport, receivedAt, onSave }: {
+  businesses?: { id: string; name?: string }[]
   caseId: string
   companyName: string
   incall: Record<string, any>
@@ -48,6 +49,8 @@ export default function ConsultingReportTab({ caseId, companyName, incall, credi
 }) {
   const [docs, setDocs] = useState<Record<string, DocState>>(() => normalizeDocs(savedDocs))
   const [dragKey, setDragKey] = useState('')
+  const [uploadBiz, setUploadBiz] = useState('main')
+  const bizOptions = [{ id: 'main', name: '본 사업장' }, ...businesses.map((b, i) => ({ id: b.id, name: b.name || `사업장 ${i + 2}` }))]
   const wrapRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.6)
@@ -90,7 +93,7 @@ export default function ConsultingReportTab({ caseId, companyName, incall, credi
         if (up.error) throw new Error(up.error.message)
         // 3MB 넘는 스캔 PDF 는 서버가 줄여서 같은 자리에 바꿔 둔다(문서 작성 AI 가 큰 스캔본을 읽다 끊기는 문제 방지)
         if (/\.pdf$/i.test(file.name) && file.size > 3 * 1024 * 1024) { try { await fetch('/api/consulting-docs-shrink', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: j.path }) }) } catch { /* 실패해도 원본 그대로 사용 */ } }
-        added.push({ path: j.path, fileName: file.name })
+        added.push({ path: j.path, fileName: file.name, ...(uploadBiz !== 'main' ? { biz: uploadBiz } : {}) })
       }
       const cur = docs[type] || {}
       persistDocs({ ...docs, [type]: { ...cur, none: false, files: [...(cur.files || []), ...added] } })
@@ -218,6 +221,12 @@ export default function ConsultingReportTab({ caseId, companyName, incall, credi
             <p className="text-sm font-bold text-gray-800">고객 서류 보관 <span className="text-xs font-normal text-gray-400">({uploaded}/{DOC_TYPES.length} 업로드)</span></p>
             <p className="text-[10px] text-gray-400">파일을 각 항목에 끌어다 놓기 · PDF·이미지·한글·워드·엑셀 · 여러 개 가능</p>
           </div>
+          {businesses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-2">
+              <span className="text-[11px] font-bold text-gray-500">지금 올리는 서류의 사업장</span>
+              {bizOptions.map(o => <button key={o.id} type="button" onClick={() => setUploadBiz(o.id)} className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${uploadBiz === o.id ? 'bg-[#1B2A45] text-white border-[#1B2A45]' : 'bg-white text-gray-600 border-gray-200'}`}>{o.name}</button>)}
+            </div>
+          )}
           <div className="space-y-1.5">
             {DOC_TYPES.map(d => {
               const st = docs[d.key] || {}
@@ -282,6 +291,13 @@ export default function ConsultingReportTab({ caseId, companyName, incall, credi
                       {files.map((f, i) => (
                         <span key={f.path} className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 rounded px-2 py-0.5 text-[10px] max-w-[220px]">
                           <span className="truncate">{f.fileName}</span>
+                          {businesses.length > 0 && (
+                            <select value={f.biz && businesses.some(b => b.id === f.biz) ? f.biz : 'main'} onClick={e => e.stopPropagation()}
+                              onChange={e => patchDoc(d.key, { files: files.map((x, k) => (k === i ? { ...x, biz: e.target.value === 'main' ? undefined : e.target.value } : x)) })}
+                              className="bg-white border border-emerald-200 rounded text-[10px] max-w-[84px]">
+                              {bizOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                            </select>
+                          )}
                           <button type="button" onClick={() => removeFile(d.key, i)} className="text-emerald-500 hover:text-red-500 font-bold">×</button>
                         </span>
                       ))}

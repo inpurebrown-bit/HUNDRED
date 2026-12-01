@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
 import { AGENT_KIND_LIST } from '@/lib/agentKinds'
+import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
 const BUCKET = 'consulting-docs'
 const now = () => new Date().toISOString()
@@ -30,7 +31,8 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     const withUrl = []
     for (const f of files) {
       const s = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(f.path, 3600)
-      withUrl.push({ fileName: f.fileName, path: f.path, url: s.data?.signedUrl || null })
+      const biz = f.biz ? (d.businesses || []).find((x: any) => x.id === f.biz)?.name || '추가 사업장' : ''
+      withUrl.push({ fileName: f.fileName, path: f.path, url: s.data?.signedUrl || null, ...(biz ? { business: biz } : {}) })
     }
     docs[type] = { none: !!st?.none, amount: st?.amount, owned: st?.owned, price: st?.price, files: withUrl }
   }
@@ -40,7 +42,19 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     outputs.push({ ...o, url: s.data?.signedUrl || null })
   }
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
+  // 사업장이 여러 개인 업체: 본 사업장 + 추가 사업장 + 합산 (사업장 간 거래를 빼지 않은 단순 합계)
+  let multi: Record<string, any> = {}
+  const extras: Biz[] = Array.isArray(d.businesses) ? d.businesses : []
+  if (extras.length) {
+    const all = [mainBusiness(d, cu?.details, cu?.name || oc.customer_name), ...extras]
+    multi = {
+      businesses: all.map(b => scrub(b)),
+      combined: combine(all).map(r => ({ item: r.label, total: r.total === null ? null : r.unit === 'count' ? r.total + '명' : manwonText(r.total), incomplete: r.unsure })),
+      businesses_note: '사업장이 여러 개입니다. 보고서·계획서는 합산 현황과 사업장별 구분을 함께 쓰세요. combined 는 사업장 간 거래를 빼지 않은 단순 합계이고, incomplete=true 인 항목은 미입력·불명확한 칸이 빠진 값이라 확정 수치처럼 쓰지 않습니다.',
+    }
+  }
   return NextResponse.json({
+    ...multi,
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
     company: {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)

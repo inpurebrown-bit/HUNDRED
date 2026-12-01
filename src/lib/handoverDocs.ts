@@ -20,7 +20,7 @@ export function mergeDocs(details: any, docs: Record<string, any[]>, info?: BizI
     const cur = consulting[key] || {}
     const files = Array.isArray(cur.files) ? cur.files : (cur.path ? [{ path: cur.path, fileName: cur.fileName || '' }] : [])
     const add = list.filter(f => !files.some((x: any) => x.path === f.path))
-    consulting[key] = { ...cur, none: false, files: [...files, ...add.map(f => ({ path: f.path, fileName: f.fileName, by: f.by }))] }
+    consulting[key] = { ...cur, none: false, files: [...files, ...add.map(f => ({ path: f.path, fileName: f.fileName, by: f.by, ...(f.biz ? { biz: f.biz } : {}) }))] }
   }
   return {
     consulting_docs: consulting,
