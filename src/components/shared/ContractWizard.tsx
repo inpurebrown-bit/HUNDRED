@@ -281,7 +281,7 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
               </div>
               <div className="flex items-center gap-3 px-3 py-2">
                 <input type="checkbox" checked={pLine} onChange={e => setPLine(e.target.checked)} className="w-4 h-4" />
-                <span className={`flex-1 text-[13.5px] ${pLine ? 'font-bold text-[#0b2140]' : 'text-gray-400 line-through'}`}>P라인(프리미엄) <span className="font-normal text-gray-400">사업계획서·접수 대행·사후관리</span></span>
+                <span className={`flex-1 text-[13.5px] ${pLine ? 'font-bold text-[#0b2140]' : 'text-gray-400 line-through'}`}>P라인(프리미엄) <span className="font-normal text-gray-400">사업계획서·접수 지원·사후관리</span></span>
               </div>
             </div>
             <p className="text-[12.5px] text-gray-500 mt-2 tabular-nums">합계 <b>{sum.toLocaleString('ko-KR')}</b>원 + 부가세 {vat.toLocaleString('ko-KR')}원 = <b className="text-[#0b2140]">착수금 {(sum + vat).toLocaleString('ko-KR')}원</b> <span className="text-gray-400">(P라인·사후관리는 합계에 넣지 않습니다)</span></p>
