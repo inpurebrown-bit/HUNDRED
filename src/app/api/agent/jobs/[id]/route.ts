@@ -41,6 +41,23 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     const s = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(o.path, 3600)
     outputs.push({ ...o, url: s.data?.signedUrl || null })
   }
+  // 문서를 만들 때 수집된 정보를 모두 쓰게 한다 (2026-12-01 대표 지시): 영업 인콜카드 값 위에 관리팀 인콜일지를 덮고,
+  // 영업 통화기록·관리팀 진행기록·전달메모·상담 녹취 정리까지 인콜일지에 함께 담는다
+  const cd: any = cu?.details || {}
+  const INCALL_KEYS = ['company', 'region', 'business_type', 'real_work', 'years_in_business', 'founded_date', 'employee_count', 'insured_count', 'patent', 'revenue_2023', 'revenue_2024', 'revenue_2025', 'revenue_2026', 'annual_revenue', 'loan_kibo', 'loan_shinbo', 'loan_jaedan', 'loan_jinjong', 'loan_sojin', 'loan_other', 'loan_total', 'loan_household', 'credit_kcb', 'credit_nice', 'credit_score', 'tax_status', 'tax_delinquency', 'has_delinquency', 'assets', 'asset_home_type', 'required_funds', 'solution', 'special_note', 'machine_docs']
+  const filled = (v: any) => v !== undefined && v !== null && String(v).trim() !== ''
+  const journal: Record<string, any> = Object.fromEntries(INCALL_KEYS.filter(k => filled(cd[k])).map(k => [k, cd[k]]))
+  for (const [k, v] of Object.entries<any>(d.incall_journal || {})) if (filled(v)) journal[k] = v
+  const lines = (list: any) => (Array.isArray(list) ? list : []).map((e: any) => String(e?.content || '').trim()).filter(Boolean).slice(-25)
+  const extra: Record<string, any> = {
+    영업_통화메모: [cd.call_memo, cd.result_memo, cd.handover_memo, cd.notes].filter(filled).join(' / '),
+    영업_통화기록: lines(cu?.call_timeline),
+    관리팀_진행기록: lines(oc.timeline),
+    관리팀_메모: [oc.memo, d.handling_memo, oc.contract_notes].filter(filled).join(' / '),
+    상담녹취_정리: cd.proposal?.summary || null,
+  }
+  for (const [k, v] of Object.entries(extra)) if (Array.isArray(v) ? v.length : v) journal[k] = v
+
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
   // 사업장이 여러 개인 업체: 본 사업장 + 추가 사업장 + 합산 (사업장 간 거래를 빼지 않은 단순 합계)
   let multi: Record<string, any> = {}
@@ -63,7 +80,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
     customer_details: scrub(cu?.details || {}),
-    incall_journal: scrub(d.incall_journal || {}),
+    incall_journal: scrub(journal),
     sales_call_timeline: scrub(cu?.call_timeline || []),
     credit_report: scrub(d.credit_report || null),
     customer_docs: docs,
