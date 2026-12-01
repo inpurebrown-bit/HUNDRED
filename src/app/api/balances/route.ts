@@ -7,6 +7,8 @@ import { baseName } from '@/lib/personName'
 
 // 잔금 관리 — 계약금액보다 덜 받은 계약을 놓치지 않게: 언제 요청할지, 언제까지 입금하기로 했는지, 이미 지난 것.
 // 대표는 전부, 관리팀은 자기가 맡은 건, 영업팀은 자기 계약만 본다. 입금 기록·완납·기한 조정은 대표·관리팀만.
+const ENDED = new Set(['환불', 'refunded', '종료'])
+const isTerminated = (cases?: any[]) => !!cases?.length && cases.every(c => c.is_refund || ENDED.has(String(c.stage || '')))
 function kstToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10) }
 function addDays(d: string, n: number) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
 function diffDays(a: string, b: string) { return Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000) }
@@ -49,10 +51,15 @@ export async function GET(_req: NextRequest) {
   // 관리팀 담당자 (ops_cases)
   const ids = targets.map(c => c.id)
   const opsByCustomer: Record<string, string> = {}
+  const casesByCustomer: Record<string, any[]> = {}
   if (ids.length) {
-    const { data: cases } = await supabaseAdmin.from('ops_cases').select('customer_id, ops_user_name, details').in('customer_id', ids)
+    const { data: cases } = await supabaseAdmin.from('ops_cases').select('customer_id, ops_user_name, details, stage, is_refund').in('customer_id', ids)
+    for (const oc of cases || []) (casesByCustomer[oc.customer_id] ||= []).push(oc)
     for (const oc of cases || []) opsByCustomer[oc.customer_id] = String(oc.ops_user_name || oc.details?.ops_user_name || '').trim()
   }
+
+  // 해지가 확정된 업체(관리팀 카드가 모두 환불·종료)는 잔금을 청구하지 않으므로 목록에서 자동으로 뺀다 (대표 지시 2026-12-01). 단계를 되돌리면 다시 나온다
+  targets = targets.filter(c => !isTerminated(casesByCustomer[c.id]))
 
   const today = kstToday()
   const removed = me.role === 'ceo'
