@@ -1543,6 +1543,13 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
           <div className="bg-[#1B2A45]/5 border border-[#1B2A45]/15 rounded-lg p-3">
             <p className="text-[11px] font-bold text-[#1B2A45] mb-2">기본 식별 정보</p>
             <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2">
+                <label className={lbl}>사업자등록증상 상호 (자료 파일 이름·문서에 쓰입니다)</label>
+                <input type="text" autoComplete="off"
+                  value={d.biz_name || ''}
+                  onChange={e => detailField('biz_name', e.target.value)}
+                  className={inp} placeholder="사업자등록증에 적힌 상호 그대로" />
+              </div>
               <div>
                 <label className={lbl}>사업자등록번호</label>
                 <input type="text" autoComplete="off"
@@ -2647,7 +2654,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       {activeDetailTab === '환불·정산' && (
         <RefundTab
           caseId={c.id}
-          company={local.customers?.details?.company || local.customers?.name || ''}
+          company={d.biz_name || local.customers?.details?.company || local.customers?.name || ''}
           custDetails={local.customers?.details || {}}
           opsDetails={local.details || {}}
           onSave={(patch) => {
@@ -2672,6 +2679,8 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
 
       {/* ── 주황이 지시 — 자료·스크립트 작성 요청 (1~12번 + 재무제표 분석·보고서·사업계획서) ── */}
       {activeDetailTab === '주황이 지시' && (
+        <>
+        {!d.biz_name && <p className="mb-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">사업자등록증상 상호가 비어 있어 자료 파일 이름에 업체명이 빠집니다. [기관ID/PW] 탭에서 적어 주세요.</p>}
         <AgentCommandPanel
           caseId={c.id}
           companyName={local.customers?.details?.company || local.customers?.name || ''}
@@ -2684,13 +2693,14 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
             savePatch({ details: merged })
           }}
         />
+        </>
       )}
 
       {/* ── 고객서류 (재무제표·신분증·부가세증명·완납증명·특허 등 보관) ── */}
       {activeDetailTab === '고객서류' && (
         <ConsultingReportTab
           caseId={c.id}
-          companyName={local.customers?.details?.company || local.customers?.name || ''}
+          companyName={d.biz_name || local.customers?.details?.company || local.customers?.name || ''}
           incall={{ ...(local.customers?.details || {}), ...(d.incall_journal || {}), representative: d.incall_journal?.representative || local.customers?.name || '' }}
           credit={d.credit_report || null}
           savedDocs={d.consulting_docs || null}
@@ -4143,7 +4153,7 @@ ${err.error || caseRes.status}
           <ContractWizard
             onClose={() => setDocCase(null)}
             prefill={{
-              company: cd.company || (docCase as any).customer_name || '', ceo: docCase.customers?.name || '',
+              company: d.biz_name || cd.company || (docCase as any).customer_name || '', ceo: docCase.customers?.name || '',
               address: cd.address || cd.region || '', bizNo: d.biz_reg_number || cd.business_reg_no || '',
               managerName: (docCase as any).ops_user_name || d.ops_user_name || userName,
               type: d.contract_type === '월정기권' ? 'nofee' : (d.commission_rate ? 'fee' : undefined), feePercent: d.commission_rate || '',
@@ -5821,7 +5831,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
           <ContractWizard
             onClose={() => setContractDocCase(null)}
             prefill={{
-              company: cd.company || (contractDocCase as any).customer_name || '', ceo: contractDocCase.customers?.name || '',
+              company: d.biz_name || cd.company || (contractDocCase as any).customer_name || '', ceo: contractDocCase.customers?.name || '',
               address: cd.address || cd.region || '', bizNo: d.biz_reg_number || cd.business_reg_no || '',
               managerName: (contractDocCase as any).ops_user_name || d.ops_user_name || userName,
               type: d.contract_type === '월정기권' ? 'nofee' : (d.commission_rate ? 'fee' : undefined), feePercent: d.commission_rate || '',

@@ -12,7 +12,7 @@ export const maxDuration = 60
 //   output   : 주황이가 만든 결과물 → 주황이 지시 탭 결과물 목록(doc_type = 작업 종류 키)
 export async function POST(req: NextRequest) {
   const g = agentGuard(req); if (g) return g
-  const { case_id, path, file_name, kind, doc_type, job_id } = await req.json().catch(() => ({}))
+  const { case_id, path, file_name, kind, doc_type, job_id, biz_name } = await req.json().catch(() => ({}))
   if (!case_id || !path || !file_name || !kind || !doc_type) return NextResponse.json({ error: 'case_id, path, file_name, kind, doc_type 필요' }, { status: 400 })
   if (!String(path).startsWith(`cases/${case_id}/`)) return NextResponse.json({ error: 'path 가 올바르지 않습니다' }, { status: 400 })
   const { data: oc } = await supabaseAdmin.from('ops_cases').select('id, details, customer_name').eq('id', case_id).single()
@@ -20,11 +20,18 @@ export async function POST(req: NextRequest) {
   const d: any = { ...(oc.details || {}) }
 
   if (kind === 'customer') {
+    // 사업자등록증을 올릴 때 읽은 상호를 함께 보내면 저장한다. 직원이 이미 적은 값은 덮지 않는다
+    const readName = doc_type === 'biz_reg' ? String(biz_name || '').trim().slice(0, 60) : ''
+    const fillName = !!readName && !d.biz_name
+    if (fillName) d.biz_name = readName
     if (!(CUSTOMER_DOC_TYPES as readonly string[]).includes(doc_type)) return NextResponse.json({ error: `doc_type 은 ${CUSTOMER_DOC_TYPES.join(', ')} 중 하나` }, { status: 400 })
     const docs = { ...(d.consulting_docs || {}) }
     const cur = docs[doc_type] || {}
     const files = Array.isArray(cur.files) ? cur.files : (cur.path ? [{ path: cur.path, fileName: cur.fileName || '' }] : [])
-    if (files.some((f: any) => f.fileName === file_name)) return NextResponse.json({ ok: true, skipped: '같은 이름의 파일이 이미 있습니다' })
+    if (files.some((f: any) => f.fileName === file_name)) {
+      if (fillName) await supabaseAdmin.from('ops_cases').update({ details: d }).eq('id', case_id)
+      return NextResponse.json({ ok: true, skipped: '같은 이름의 파일이 이미 있습니다' })
+    }
     // 큰 스캔본 PDF 는 문서 작성 AI 가 못 읽고 끊기므로 올라온 즉시 줄여서 같은 자리에 바꿔 둔다(원본은 orig/ 보관)
     try { await shrinkStored(String(path)) } catch { /* 줄이기 실패해도 등록은 계속 */ }
     docs[doc_type] = { ...cur, none: false, files: [...files, { path, fileName: file_name, by: '주황이' }] }
@@ -32,11 +39,13 @@ export async function POST(req: NextRequest) {
   } else if (kind === 'output') {
     if (!AGENT_KIND_KEYS.includes(doc_type)) return NextResponse.json({ error: '알 수 없는 작업 종류' }, { status: 400 })
     const list = Array.isArray(d.agent_docs) ? d.agent_docs : []
-    // 파일 이름은 "업체명_자료명_날짜(_차수).확장자" 로 통일 (diag_1795….pdf 같은 임시 이름이 고객·직원에게 보이지 않게)
+    // 파일 이름은 "상호_자료명_날짜(_차수).확장자". 상호는 사업자등록증상 상호만 쓰고, 없으면 뺀다.
+    // CRM 업체명에는 "/혜화+용산(과거 …)" 같은 내부 메모가 섞여 있어 고객에게 보내는 파일 이름에 쓰지 않는다 (대표 지시 2026-12-01)
     const lbl = AGENT_KIND_LIST.find(k => k.key === doc_type)?.label || doc_type
     const ymd = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '')
     const ext = (String(file_name).split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf'
-    const base = `${String(oc.customer_name || d.company || '업체').replace(/\s+/g, '')}_${lbl}_${ymd}`
+    const nm = String(d.biz_name || '').replace(/[\\/:*?"<>|\s]/g, '')
+    const base = `${nm ? nm + '_' : ''}${lbl}_${ymd}`
     const same = list.filter((x: any) => String(x.fileName || '').startsWith(base)).length
     const niceFile = `${base}${same ? '_' + (same + 1) : ''}.${ext}`
     list.push({ kind: doc_type, label: lbl, path, fileName: niceFile, job_id: job_id || null, at: new Date().toISOString() })
