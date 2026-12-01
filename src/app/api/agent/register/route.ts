@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard } from '@/lib/agentAuth'
 import { AGENT_KIND_KEYS, AGENT_KIND_LIST, CUSTOMER_DOC_TYPES } from '@/lib/agentKinds'
 import { shrinkStored } from '@/lib/pdfShrink'
+import { docFileName, repName } from '@/lib/docName'
 
 export const maxDuration = 60
 
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
   const { case_id, path, file_name, kind, doc_type, job_id, biz_name } = await req.json().catch(() => ({}))
   if (!case_id || !path || !file_name || !kind || !doc_type) return NextResponse.json({ error: 'case_id, path, file_name, kind, doc_type 필요' }, { status: 400 })
   if (!String(path).startsWith(`cases/${case_id}/`)) return NextResponse.json({ error: 'path 가 올바르지 않습니다' }, { status: 400 })
-  const { data: oc } = await supabaseAdmin.from('ops_cases').select('id, details, customer_name').eq('id', case_id).single()
+  const { data: oc } = await supabaseAdmin.from('ops_cases').select('id, details, customer_name, customer_id').eq('id', case_id).single()
   if (!oc) return NextResponse.json({ error: '업체(관리팀 카드) 없음' }, { status: 404 })
   const d: any = { ...(oc.details || {}) }
 
@@ -39,15 +40,12 @@ export async function POST(req: NextRequest) {
   } else if (kind === 'output') {
     if (!AGENT_KIND_KEYS.includes(doc_type)) return NextResponse.json({ error: '알 수 없는 작업 종류' }, { status: 400 })
     const list = Array.isArray(d.agent_docs) ? d.agent_docs : []
-    // 파일 이름은 "상호_자료명_날짜(_차수).확장자". 상호는 사업자등록증상 상호만 쓰고, 없으면 뺀다.
-    // CRM 업체명에는 "/혜화+용산(과거 …)" 같은 내부 메모가 섞여 있어 고객에게 보내는 파일 이름에 쓰지 않는다 (대표 지시 2026-12-01)
+    // 파일 이름은 "자료명_대표자대표님.확장자" — 날짜·업체명을 넣지 않는다 (대표 지시 2026-12-01).
+    // 대표자 이름은 서류(사업자등록증) → 인콜일지 → 고객 카드 순
     const lbl = AGENT_KIND_LIST.find(k => k.key === doc_type)?.label || doc_type
-    const ymd = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '')
     const ext = (String(file_name).split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf'
-    const nm = String(d.biz_name || '').replace(/[\\/:*?"<>|\s]/g, '')
-    const base = `${nm ? nm + '_' : ''}${lbl}_${ymd}`
-    const same = list.filter((x: any) => String(x.fileName || '').startsWith(base)).length
-    const niceFile = `${base}${same ? '_' + (same + 1) : ''}.${ext}`
+    const cu = oc.customer_id ? (await supabaseAdmin.from('customers').select('name').eq('id', oc.customer_id).single()).data : null
+    const niceFile = docFileName(lbl, repName(d.biz_info?.ceo, d.incall_journal?.representative, cu?.name), ext)
     list.push({ kind: doc_type, label: lbl, path, fileName: niceFile, job_id: job_id || null, at: new Date().toISOString() })
     d.agent_docs = list
   } else return NextResponse.json({ error: 'kind 는 customer 또는 output' }, { status: 400 })

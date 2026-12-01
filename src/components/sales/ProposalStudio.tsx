@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import { buildSlides, SLIDE_W, SLIDE_H } from './ProposalSlides'
 import type { ProposalData, SavedProposal } from '@/lib/proposal/types'
+import { docFileName } from '@/lib/docName'
 
 // 인콜카드의 "제안서" 창: 녹취를 넣으면 AI 가 정리하고, 인콜일지와 합쳐 대표님께 보여 줄 제안서를 만든다
 const fmt = (n: number) => (n ? n.toLocaleString('ko-KR') : '')
@@ -134,7 +135,7 @@ export default function ProposalStudio({ customerId, company, onClose }: { custo
   function print() {
     const w = window.open('', '_blank')
     if (!w) { setErr('팝업이 막혀 있습니다. 주소창 오른쪽에서 팝업을 허용해 주세요.'); return }
-    const title = `${saved?.data.company || company}_성장전략 제안서_헌드레드컨설팅`
+    const title = docFileName('성장전략 제안서', saved?.data.ceo).replace(/\.pdf$/, '')
     const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map(n => n.outerHTML).join('')
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/</g, '')}</title><base href="${location.origin}/">${styles}<style>@page{size:${SLIDE_W}px ${SLIDE_H}px;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important;height:auto!important;overflow:visible!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.hp-page{width:${SLIDE_W}px;height:${SLIDE_H}px;overflow:hidden;break-after:page}.hp-page:last-child{break-after:auto}html,body{height:${SLIDE_H * count}px!important;overflow:hidden!important}</style></head><body>${hidden.current?.innerHTML || ''}</body></html>`)
     w.document.close()

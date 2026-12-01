@@ -7,6 +7,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
 import { AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS } from '@/lib/agentKinds'
+import { docFileName } from '@/lib/docName'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   requested:   { label: '작성 요청됨', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -23,13 +24,12 @@ const ACTIVE = ['requested', 'drafting', 'draft_ready', 'approved', 'sending']
 interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean }; created_at: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
-const dateYmd = (iso?: string) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isNaN(t) ? '' : new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, '') }
 const label = (k: string) => AGENT_KIND_LIST.find(x => x.key === k)?.label || k
 const addDays = (ymd: string, n: number) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(5, 10).replace('-', '/') }
 
-const niceNameOf = (company: string, o: { label: string; fileName: string; at: string; kind?: string }) => `${(company || '업체').replace(/\s+/g, '')}_${o.label}_${dateYmd(o.at)}.${(o.fileName.split('.').pop() || 'pdf').toLowerCase()}`
-export default function AgentCommandPanel({ caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived }: {
-  caseId: string; companyName: string; contractDate?: string; outputs?: Output[]; receivedAt?: string | null; onReceived?: (at: string | null) => void
+const niceNameOf = (rep: string, o: { label: string; fileName: string }) => docFileName(o.label, rep, (o.fileName.split('.').pop() || 'pdf').toLowerCase())
+export default function AgentCommandPanel({ repName = '', caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived }: {
+  repName?: string; caseId: string; companyName: string; contractDate?: string; outputs?: Output[]; receivedAt?: string | null; onReceived?: (at: string | null) => void
 }) {
   const [jobs, setJobs] = useState<Job[]>([])
   const [busy, setBusy] = useState('')
@@ -120,7 +120,7 @@ ${body}`)) return
     } catch { setMsg('네트워크 오류') }
     setBusy('')
   }
-  const niceName = (o: Output) => niceNameOf(companyName, o)
+  const niceName = (o: Output) => niceNameOf(repName, o)
   const isManual = (k: string) => jobs.some(j => j.kind === k && j.status === 'sent' && j.draft?.manual)
   async function setManual(kind: string, on: boolean) {
     if (!window.confirm(on ? `${label(kind)} — 직접 보내셨나요?

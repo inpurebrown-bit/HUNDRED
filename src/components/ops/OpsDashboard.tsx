@@ -2711,6 +2711,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
         <>
         {!d.biz_name && <p className="mb-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">사업자등록증상 상호가 비어 있어 자료 파일 이름에 업체명이 빠집니다. [기관ID/PW] 탭에서 적어 주세요.</p>}
         <AgentCommandPanel
+          repName={d.biz_info?.ceo || d.incall_journal?.representative || local.customers?.name || ''}
           caseId={c.id}
           companyName={local.customers?.details?.company || local.customers?.name || ''}
           contractDate={String(local.customers?.details?.contract_date || '').slice(0, 10)}

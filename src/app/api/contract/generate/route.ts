@@ -6,6 +6,7 @@ import { generateContractPdf, generateContract, type ContractInput } from '@/lib
 import { mergeContractSettings } from '@/lib/contract/settings'
 import { birthFromResident } from '@/lib/contract/poa'
 import { withLog, nowKstIso } from '@/lib/activityLog'
+import { docFileName } from '@/lib/docName'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -96,11 +97,11 @@ export async function POST(req: NextRequest) {
   } catch { /* 기록 실패는 무시 */ }
 
   const date = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
-  // 파일명: 경영지도 및 자문계약서_업체명_대표자명대표님.pdf
+  // 파일명: 자료명_대표자대표님 (2026-12-01)
   const clean = (v?: string) => (v || '').replace(/[\\/:*?"<>|]/g, '').trim()
   const fname = blank
     ? `경영지도 및 자문계약서_${body.type === 'fee' ? '수수료' : body.type === 'v2' ? '선금잔금' : '월정기'}_공계약서.${format}`
-    : `경영지도 및 자문계약서_${clean(c.company)}${clean(c.ceo) ? `_${clean(c.ceo)}대표님` : ''}.${format}`
+    : docFileName('경영지도 및 자문계약서', c.ceo, format)
   return new NextResponse(new Uint8Array(buf), {
     headers: {
       'Content-Type': format === 'pdf' ? 'application/pdf' : 'application/octet-stream',
