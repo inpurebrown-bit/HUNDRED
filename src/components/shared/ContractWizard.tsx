@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
+import HandoverDocs from '@/components/shared/HandoverDocs'
 
 // 계약서(한글 파일) 만들기 — 인콜카드 우측 상단의 "계약서" 버튼에서 연다.
 // 카드에 있는 값은 미리 채워 두고, 나머지만 입력하면 헌드레드 서식의 .hwpx 가 내려받아진다.
@@ -28,7 +29,7 @@ const inp = 'w-full border-[1.5px] border-gray-200 rounded-xl px-3 py-2 text-[14
 const num = (v: string) => parseInt(String(v).replace(/[^0-9]/g, ''), 10) || 0
 const fmt = (n: number) => (n ? n.toLocaleString('ko-KR') : '')
 
-export default function ContractWizard({ prefill, onClose, onDone }: { prefill: ContractPrefill; onClose: () => void; onDone?: () => void }) {
+export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { prefill: ContractPrefill; onClose: () => void; onDone?: () => void; onDocs?: () => void }) {
   const { data: session } = useSession()
   const isCeo = (session?.user as any)?.role === 'ceo'
   // 계약은 1년 관리비(선금·잔금) 한 가지뿐 — 선금+잔금이 착수금. 세무기장(제휴)을 쓰면 선금 50만원은 납부된 것으로 갈음한다
@@ -81,6 +82,16 @@ export default function ContractWizard({ prefill, onClose, onDone }: { prefill: 
       setDraftNote(`지난번에 입력한 내용을 그대로 불러왔습니다 (${d.savedBy || ''} · ${d.savedAt ? new Date(d.savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}). 고친 뒤 다시 생성하세요.`)
     }).catch(() => {})
   }, [prefill.customerId, prefill.opsCaseId])
+
+  // 사업자등록증에서 읽은 값. 방금 올린 것(fresh)은 칸을 덮어 쓰고, 예전에 읽어 둔 것은 지난 계약서 입력이 없을 때만 채운다
+  function applyBiz(info: { company?: string; ceo?: string; bizNo?: string; address?: string }, fresh: boolean) {
+    if (!fresh && hasDraft.current) return
+    if (info.company) setCompany(info.company)
+    if (info.ceo) setCeo(info.ceo)
+    if (info.address) setAddress(info.address)
+    const n = String(info.bizNo || '').replace(/[^0-9]/g, '')
+    if (n.length === 10) setBizNo(n.slice(0, 3) + '-' + n.slice(3, 5) + '-' + n.slice(5))
+  }
 
   // 대표가 정한 기본 금액, 마지막에 쓴 담당자 연락처
   useEffect(() => {
@@ -225,7 +236,10 @@ export default function ContractWizard({ prefill, onClose, onDone }: { prefill: 
 
           {!blankMode && <>
           <div>
-            <p className={sec}>{step(2)} 업체 정보 <span className="font-normal text-gray-400">(인콜카드에서 가져온 값은 확인만 하세요)</span></p>
+            <p className={sec}>{step(2)} 업체 정보 <span className="font-normal text-gray-400">(사업자등록증을 넣으면 채워집니다 · 달라진 내용은 고치세요)</span></p>
+            {(prefill.customerId || prefill.opsCaseId) && (
+              <div className="mb-3"><HandoverDocs customerId={prefill.customerId} opsCaseId={prefill.opsCaseId} only={['biz_reg']} onRead={applyBiz} onUploaded={onDocs} /></div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <label className="col-span-2">{lab('업체명', !!company.trim())}<input className={okCls(!!company.trim())} value={company} onChange={e => setCompany(e.target.value)} /></label>
               <label>{lab('대표자명', !!ceo.trim())}<input className={okCls(!!ceo.trim())} value={ceo} onChange={e => setCeo(e.target.value)} /></label>

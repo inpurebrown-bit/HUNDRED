@@ -4152,6 +4152,7 @@ ${err.error || caseRes.status}
         return (
           <ContractWizard
             onClose={() => setDocCase(null)}
+            onDocs={onAdded}
             prefill={{
               company: d.biz_name || cd.company || (docCase as any).customer_name || '', ceo: docCase.customers?.name || '',
               address: cd.address || cd.region || '', bizNo: d.biz_reg_number || cd.business_reg_no || '',
@@ -5830,6 +5831,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
         return (
           <ContractWizard
             onClose={() => setContractDocCase(null)}
+            onDocs={() => loadCases()}
             prefill={{
               company: d.biz_name || cd.company || (contractDocCase as any).customer_name || '', ceo: contractDocCase.customers?.name || '',
               address: cd.address || cd.region || '', bizNo: d.biz_reg_number || cd.business_reg_no || '',

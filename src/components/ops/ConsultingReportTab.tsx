@@ -8,6 +8,7 @@ export type { ConsultingReport }
 type DocKind = 'file' | 'amount' | 'vehicle'
 const DOC_TYPES: { key: string; label: string; hint?: string; kind: DocKind; amountLabel?: string }[] = [
   { key: 'biz_reg',      label: '사업자등록증', kind: 'file' },
+  { key: 'contract',     label: '계약서', hint: '서명받은 계약서', kind: 'file' },
   { key: 'id_card',      label: '신분증', kind: 'file' },
   { key: 'biz_lease',    label: '사업장 임대차계약서', kind: 'amount', amountLabel: '자가 시세 / 보증금·월세' },
   { key: 'home_lease',   label: '자택 임대차계약서',   kind: 'amount', amountLabel: '자가 시세 / 보증금·월세' },

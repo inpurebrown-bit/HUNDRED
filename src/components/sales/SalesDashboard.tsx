@@ -21,6 +21,7 @@ import {
 import { SUPPLY_RATE_TABLE, calcRecommendedSupply, isActiveRow, contractWeight } from '@/lib/supplyRules'
 import { calcRefundDeductions, calcExtraCounts, extraRevenueSum } from '@/lib/payrollCalc'
 import BalanceTab from '@/components/shared/BalanceTab'
+import HandoverDocs from '@/components/shared/HandoverDocs'
 import { qty, qtyText, cnt, isRevMonth, goalField, goalWeight, keepGoals } from '@/lib/salesUnit'
 import { isNewModel } from '@/lib/payrollV2'
 import SalesScheduleTab from './SalesScheduleTab'
@@ -189,6 +190,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   // 관리팀 직원 목록 (전송 담당자 배정용)
   const [opsUserList, setOpsUserList] = useState<{ id: string; name: string }[]>([])
   // 자금팀 전송 모달 상태
+  const [handoverMissing, setHandoverMissing] = useState<string[]>(['사업자등록증', '계약서'])   // 넘길 때 필수 첨부
   const [opsTransferModal, setOpsTransferModal] = useState<{ customer: Customer | null; opsUserId: string; opsUserName: string; contractType: string }>({
     customer: null, opsUserId: '', opsUserName: '', contractType: '일반',
   })
@@ -559,6 +561,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   // transferToOps — 관리팀 직원 목록이 있으면 담당자 선택 모달 표시
   const transferToOps = useCallback(async (customer: Customer) => {
     const savedType = '일반'
+    setHandoverMissing(['사업자등록증', '계약서'])   // 첨부 목록을 확인하기 전에는 전송을 막는다
     if (opsUserList.length > 0) {
       setOpsTransferModal({ customer, opsUserId: '', opsUserName: '', contractType: savedType })
     } else {
@@ -839,7 +842,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
       {opsTransferModal.customer && (
         <div className="fixed inset-0 bg-black/60 z-[300] flex items-center justify-center p-4"
           onMouseDown={e => { (e.currentTarget as any)._d = e.target === e.currentTarget }} onClick={e => { if (e.target === e.currentTarget && (e.currentTarget as any)._d) setOpsTransferModal({ customer: null, opsUserId: '', opsUserName: '', contractType: '일반' }) }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xs overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xs overflow-y-auto max-h-[92vh]">
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
               <div>
                 <h2 className="font-bold text-[#1B2A45] text-sm">관리팀 담당자 배정</h2>
@@ -849,6 +852,8 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                 className="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
             </div>
             <div className="px-5 py-4 space-y-3">
+              <p className="text-xs text-gray-500 font-medium">사업자등록증과 계약서를 넣어 주세요 <span className="text-red-500">(필수)</span></p>
+              <HandoverDocs key={opsTransferModal.customer.id} customerId={opsTransferModal.customer.id} onMissing={setHandoverMissing} />
               <p className="text-xs text-gray-500 font-medium">담당 관리팀 직원을 선택하세요</p>
               <div className="flex flex-wrap gap-2">
                 {opsUserList.filter(u => u.name !== 'ops-tester').map(u => (
@@ -880,9 +885,9 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                   await doTransferToOps(customer, opsUserId, opsUserName, contractType)
                   showToast('자금팀 전송 완료')
                 }}
-                disabled={!opsTransferModal.opsUserId}
+                disabled={!opsTransferModal.opsUserId || handoverMissing.length > 0}
                 className="flex-1 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white py-2.5 rounded-xl text-sm font-semibold transition-colors">
-                {opsTransferModal.opsUserId ? `${opsTransferModal.opsUserName}에게 전송` : '담당자 선택 필요'}
+                {handoverMissing.length ? `${handoverMissing.join('·')} 필요` : opsTransferModal.opsUserId ? `${opsTransferModal.opsUserName}에게 전송` : '담당자 선택 필요'}
               </button>
             </div>
             {/* 테스터 — 우측 하단 작게 */}

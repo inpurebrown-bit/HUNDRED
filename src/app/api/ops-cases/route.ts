@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { nowKstIso } from '@/lib/activityLog'
+import { mergeDocs, missingHandover } from '@/lib/handoverDocs'
 
 /**
  * 실제 ops_cases 컬럼:
@@ -219,6 +220,18 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const { customer_name, phone, stage, progress_stage, memo, revenue, owner_id, ops_user_name, timeline, customer_id, details } = body
 
+  // 영업팀이 넘길 때는 사업자등록증·계약서가 있어야 한다 (대표 지시 2026-12-01). 붙은 서류는 누가 넘기든 고객서류에 넣는다
+  let handover: Record<string, any> = {}
+  if (customer_id) {
+    const { data: cust } = await supabaseAdmin.from('customers').select('details').eq('id', customer_id).single()
+    const cd: any = cust?.details || {}
+    if (user.role === 'sales') {
+      const lack = missingHandover(cd.handover_docs)
+      if (lack.length) return NextResponse.json({ error: `${lack.join('·')}를 첨부해야 넘길 수 있습니다. [자금팀 전송] 창에서 파일을 넣어 주세요.` }, { status: 400 })
+    }
+    if (cd.handover_docs) handover = mergeDocs(details, cd.handover_docs, cd.biz_info)
+  } else if (user.role === 'sales') return NextResponse.json({ error: '고객 카드 정보가 없어 넘길 수 없습니다. 새로고침 후 다시 시도해 주세요.' }, { status: 400 })
+
   // 미배정 시 관리팀장(이름에 '팀장' 포함 ops 유저, 없으면 첫 번째 ops 유저)에게 자동 배정
   let resolvedOwnerId: string | null = owner_id ?? null
   let resolvedOpsName: string | null = ops_user_name ?? null
@@ -250,6 +263,7 @@ export async function POST(req: NextRequest) {
   // ops_user_name, customer_id를 details 안에도 저장 (별도 컬럼 없어도 동작)
   const mergedDetails = {
     ...(details || {}),
+    ...handover,
     ...(resolvedOpsName ? { ops_user_name: resolvedOpsName } : {}),
     ...(customer_id     ? { customer_id }                    : {}),
     activity_log: [{ at: nowKstIso(), by: user.name || '—', role: user.role, action: '관리팀 접수', detail: resolvedOpsName ? `담당 ${resolvedOpsName}` : undefined }],
