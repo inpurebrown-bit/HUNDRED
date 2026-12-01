@@ -894,6 +894,7 @@ function CustomerCard({
   }
   const [contractModalOpen, setContractModalOpen] = useState(false)
   const [proposalOpen, setProposalOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)   // 상단 "이동" 메뉴
   const [contractDocOpen, setContractDocOpen] = useState(false)   // 계약서(한글) 만들기
   const [quickTransferOpen, setQuickTransferOpen] = useState(false)
   const [qtCheckedGroup, setQtCheckedGroup] = useState(false)
@@ -1767,113 +1768,97 @@ function CustomerCard({
           {/* 우측 슬라이딩 패널 */}
           <div ref={expandedRef} className="fixed top-0 right-0 bottom-0 w-full md:w-[34vw] md:min-w-[620px] md:max-w-[960px] bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl" style={{ WebkitOverflowScrolling: 'touch' }}>
 
-          {/* 상단 액션 바 */}
-          <div className="sticky md:static top-0 shrink-0 flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-gray-100 bg-white z-10">
-            <span className="text-xs font-bold text-[#1B2A45] mr-2">
-              {c.details?.company || c.company || c.name}
-            </span>
-            <PrepayChip details={c.details} />
-            {/* 자금팀 전송 후: 액션 버튼 모두 숨김 */}
-            {!isTransferred && (
-              <>
-                {/* 이동 버튼 — 공가/직가DB → 감성톡 → 자체거절 → 계약완료 순 */}
-                {tabType !== 'lead' && (
-                  <button type="button" onClick={async () => { tabType === 'db010' ? onStatusChange(c.id, 'lead') : await setToSupplyDb('lead'); onExpand(null) }}
-                    className="px-3 py-1 rounded-full text-[11px] font-semibold border border-[#e4e7ee] bg-white text-[#0b2140] hover:border-[#b8995a] hover:bg-[#fbf8f0] hover:-translate-y-px transition-all">
-                    공가DB로 이전
-                  </button>
-                )}
-                {tabType !== 'db010' && (
-                  <button type="button" onClick={async () => { await setToDirectDb(); onExpand(null) }}
-                    className="px-3 py-1 rounded-full text-[11px] font-semibold border border-[#e4e7ee] bg-white text-[#0b2140] hover:border-[#b8995a] hover:bg-[#fbf8f0] hover:-translate-y-px transition-all">
-                    직가DB로 이전
-                  </button>
-                )}
-                {tabType !== 'emotional' && (
-                  <button type="button" onClick={() => { setEmotionalMood(''); setEmotionalOpen(true) }}
-                    className="px-3 py-1 rounded-full text-[11px] font-semibold border border-[#e4e7ee] bg-white text-[#0b2140] hover:border-[#b8995a] hover:bg-[#fbf8f0] hover:-translate-y-px transition-all">
-                    감성톡관리업체로 이전
-                  </button>
-                )}
-                {tabType !== 'trash' && (
-                  <button type="button" onClick={() => { setTrashReason(''); setTrashOpen(true) }}
-                    className="px-3 py-1 rounded-full text-[11px] font-semibold border border-[#e4e7ee] bg-white text-[#0b2140] hover:border-[#b8995a] hover:bg-[#fbf8f0] hover:-translate-y-px transition-all">
-                    자체거절로 이전
-                  </button>
-                )}
-                {tabType !== 'contracted' && (
-                  <button type="button" onClick={() => setContractModalOpen(true)}
-                    className="px-3 py-1 rounded-full text-[11px] font-bold text-[#0b2140] bg-gradient-to-r from-[#b8995a] to-[#e6d4a3] shadow-[0_6px_14px_-6px_rgba(168,135,63,.8)] hover:-translate-y-px transition-all">
-                    계약완료로 이전
-                  </button>
-                )}
-              </>
-            )}
-            {/* 자금팀 전송됨 알림 */}
-            {isTransferred && opsStatus?.stage && (
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${getOpsStageStyle(opsStatus.stage).bg}`}>
-                {getOpsStageStyle(opsStatus.stage).label}
+          {/* 상단 액션 바: 1줄 = 업체명, 2줄 = 상태 옮기기(왼쪽) · 문서(오른쪽) */}
+          <div className="sticky md:static top-0 shrink-0 px-4 pt-3 pb-2.5 border-b border-gray-100 bg-white z-20">
+            <div className="flex items-center gap-2">
+              <span className="text-[15px] font-black text-[#0b2140] truncate">
+                {c.details?.company || c.company || c.name}
               </span>
-            )}
-            {/* 대표 전용: 직가 전환 (전송 여부 상관없이 항상 표시) */}
-            {userName === 'ceo' && onMarkDirect && !(c.details as any)?.is_direct && (
-              <button type="button"
-                onClick={async () => {
-                  if (confirm(`"${(c.details as any)?.company || c.company || c.name}" 업체를\n직가로 전환하시겠습니까?\n\n공급결제 → 직접결제로 즉시 재계산됩니다.\n결제율 탭에서 해당 직원 공급수를 -1 해주세요.`)) {
-                    await onMarkDirect(c.id)
-                    onExpand(null)
-                  }
-                }}
-                className="px-2.5 py-1 rounded text-[11px] font-semibold bg-violet-600 hover:bg-violet-700 text-white">
-                직가 전환
-              </button>
-            )}
-            {/* 인쇄 버튼 */}
-            <button
-              type="button"
-              onClick={e => {
-                e.stopPropagation()
-                const d = (c.details || {}) as Record<string, any>
-                printIncall({
-                  companyName: d.company || (c as any).company || c.name || '',
-                  salesName:   d.sales_user_name || (c as any).sales_user_name || '',
-                  sections:    buildCustomerSections(d, { name: c.name, phone: c.phone, company: (c as any).company }),
-                  callResult:    d.call_result    || '',
-                  closingResult: d.closing_result || '',
-                  subcallDate:   d.subcall_date   || '',
-                  timeline: c.call_timeline || [],
-                })
-              }}
-              className="ml-auto px-2.5 py-1 rounded text-[11px] font-semibold bg-[#1B2A45] hover:bg-[#1B2A45]/80 text-white flex items-center gap-1"
-            >
-              인쇄
-            </button>
-            {/* 미팅일지 출력 버튼 */}
-            <button
-              type="button"
-              onClick={e => { e.stopPropagation(); setMeetingJournalOpen(true) }}
-              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[#C5A258] hover:bg-[#b8923f] text-white flex items-center gap-1"
-            >
-              미팅일지
-            </button>
-            {/* 대표님께 보여 줄 제안서 (인콜일지 + 상담 녹취) */}
-            <button
-              type="button"
-              onClick={e => { e.stopPropagation(); setProposalOpen(true) }}
-              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-gradient-to-r from-[#0b2140] to-[#4a5a9a] hover:opacity-90 text-white flex items-center gap-1"
-            >
-              제안서
-            </button>
-            {/* 계약서(한글 파일) 만들기 */}
-            <button
-              type="button"
-              onClick={e => { e.stopPropagation(); setContractDocOpen(true) }}
-              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[#0b2140] hover:bg-[#143063] text-white flex items-center gap-1"
-            >
-              계약서
-            </button>
-            <button type="button" onClick={() => onExpand(null)}
-              className="text-gray-400 hover:text-gray-600 text-sm font-bold px-1">✕</button>
+              <PrepayChip details={c.details} />
+              {/* 자금팀 전송됨 알림 */}
+              {isTransferred && opsStatus?.stage && (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${getOpsStageStyle(opsStatus.stage).bg}`}>
+                  {getOpsStageStyle(opsStatus.stage).label}
+                </span>
+              )}
+              <button type="button" onClick={() => onExpand(null)} aria-label="닫기"
+                className="ml-auto shrink-0 w-8 h-8 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 text-base font-bold">✕</button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {/* 자금팀 전송 후에는 옮기기 버튼을 숨긴다 */}
+                {!isTransferred && tabType !== 'contracted' && (
+                  <button type="button" onClick={() => setContractModalOpen(true)}
+                    className="h-8 px-3.5 rounded-lg text-xs font-bold text-[#0b2140] bg-gradient-to-r from-[#b8995a] to-[#e6d4a3] shadow-[0_6px_14px_-8px_rgba(168,135,63,.9)] hover:-translate-y-px transition-all">
+                    계약완료
+                  </button>
+                )}
+                {(!isTransferred || (userName === 'ceo' && onMarkDirect && !(c.details as any)?.is_direct)) && (
+                  <div className="relative">
+                    <button type="button" onClick={e => { e.stopPropagation(); setMoveOpen(v => !v) }}
+                      className="h-8 px-3 rounded-lg text-xs font-semibold border border-gray-200 bg-white text-[#0b2140] hover:border-[#b8995a]">
+                      이동 ▾
+                    </button>
+                    {moveOpen && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setMoveOpen(false)} />
+                        <div className="absolute left-0 top-9 z-20 w-44 bg-white border border-gray-200 rounded-xl shadow-xl py-1" onClick={() => setMoveOpen(false)}>
+                          {!isTransferred && tabType !== 'lead' && (
+                            <button type="button" onClick={async () => { tabType === 'db010' ? onStatusChange(c.id, 'lead') : await setToSupplyDb('lead'); onExpand(null) }} className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-[#0b2140] hover:bg-[#fbf8f0]">공가DB로</button>
+                          )}
+                          {!isTransferred && tabType !== 'db010' && (
+                            <button type="button" onClick={async () => { await setToDirectDb(); onExpand(null) }} className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-[#0b2140] hover:bg-[#fbf8f0]">직가DB로</button>
+                          )}
+                          {!isTransferred && tabType !== 'emotional' && (
+                            <button type="button" onClick={() => { setEmotionalMood(''); setEmotionalOpen(true) }} className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-[#0b2140] hover:bg-[#fbf8f0]">감성톡 관리업체로</button>
+                          )}
+                          {!isTransferred && tabType !== 'trash' && (
+                            <button type="button" onClick={() => { setTrashReason(''); setTrashOpen(true) }} className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-gray-500 hover:bg-gray-50">자체거절로</button>
+                          )}
+                          {/* 대표 전용: 직가 전환 (전송 여부 상관없이) */}
+                          {userName === 'ceo' && onMarkDirect && !(c.details as any)?.is_direct && (
+                            <button type="button"
+                              onClick={async () => {
+                                if (confirm(`"${(c.details as any)?.company || c.company || c.name}" 업체를\n직가로 전환하시겠습니까?\n\n공급결제 → 직접결제로 즉시 재계산됩니다.\n결제율 탭에서 해당 직원 공급수를 -1 해주세요.`)) {
+                                  await onMarkDirect(c.id)
+                                  onExpand(null)
+                                }
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-violet-700 border-t border-gray-100 hover:bg-violet-50">직가 전환 (대표)</button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 문서 묶음 */}
+              <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 gap-0.5">
+                <button type="button" onClick={e => { e.stopPropagation(); setProposalOpen(true) }}
+                  className="h-7 px-3 rounded-md text-xs font-bold bg-[#0b2140] hover:bg-[#143063] text-white">제안서</button>
+                <button type="button" onClick={e => { e.stopPropagation(); setContractDocOpen(true) }}
+                  className="h-7 px-3 rounded-md text-xs font-semibold text-[#0b2140] hover:bg-white">계약서</button>
+                <button type="button" onClick={e => { e.stopPropagation(); setMeetingJournalOpen(true) }}
+                  className="h-7 px-3 rounded-md text-xs font-semibold text-[#0b2140] hover:bg-white">미팅일지</button>
+                <button type="button"
+                  onClick={e => {
+                    e.stopPropagation()
+                    const d = (c.details || {}) as Record<string, any>
+                    printIncall({
+                      companyName: d.company || (c as any).company || c.name || '',
+                      salesName:   d.sales_user_name || (c as any).sales_user_name || '',
+                      sections:    buildCustomerSections(d, { name: c.name, phone: c.phone, company: (c as any).company }),
+                      callResult:    d.call_result    || '',
+                      closingResult: d.closing_result || '',
+                      subcallDate:   d.subcall_date   || '',
+                      timeline: c.call_timeline || [],
+                    })
+                  }}
+                  className="h-7 px-3 rounded-md text-xs font-semibold text-[#0b2140] hover:bg-white">인쇄</button>
+              </div>
+            </div>
           </div>
 
           <div className="shrink-0 px-4 pt-3 pb-2 bg-white/70 border-b border-[#e4e7ee]">

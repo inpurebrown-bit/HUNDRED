@@ -326,6 +326,13 @@ export function certOf(c: { details?: any }): string[] {
 // ── Detail Tab Types: 진행현황 우선, 타임라인 진행현황 하단에 통합 ──────────
 const DETAIL_TABS = ['진행현황', '인콜일지', '기관ID/PW', '입금/계약', '환불·정산', '여신구분', '고객서류', '주황이 지시'] as const
 type DetailTab = typeof DETAIL_TABS[number]
+// 탭이 두 줄로 흩어지지 않게 큰 분류 4개 + 그 안의 작은 탭으로 보여 준다
+const TAB_GROUPS: { name: string; tabs: DetailTab[] }[] = [
+  { name: '진행', tabs: ['진행현황'] },
+  { name: '업체 정보', tabs: ['인콜일지', '여신구분', '기관ID/PW'] },
+  { name: '계약 · 정산', tabs: ['입금/계약', '환불·정산'] },
+  { name: '서류 · 주황이', tabs: ['고객서류', '주황이 지시'] },
+]
 
 // ──────────────────────────────────────────────────────────────────────
 // TimelineSection
@@ -1148,17 +1155,32 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       )}
 
 
-      {/* 탭 네비게이션 */}
-      <div className="flex flex-wrap border-b border-gray-100">
-        {DETAIL_TABS.map(tab => (
-          <button key={tab} type="button" onClick={e => { e.stopPropagation(); setActiveDetailTab(tab) }}
-            className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
-              activeDetailTab === tab ? 'border-violet-500 text-violet-600' : 'border-transparent text-gray-400 hover:text-gray-600'
-            }`}>
-            {tab}
-          </button>
-        ))}
-      </div>
+      {/* 탭 네비게이션: 큰 분류 4개, 분류 안에 화면이 여럿이면 아래 줄에 */}
+      {(() => {
+        const group = TAB_GROUPS.find(g => g.tabs.includes(activeDetailTab)) || TAB_GROUPS[0]
+        return (
+          <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-1 bg-gray-100 rounded-xl p-1">
+              {TAB_GROUPS.map(g => (
+                <button key={g.name} type="button" onClick={e => { e.stopPropagation(); if (g !== group) setActiveDetailTab(g.tabs[0]) }}
+                  className={`py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${g === group ? 'bg-[#0b2140] text-white shadow' : 'text-gray-500 hover:text-[#0b2140] hover:bg-white'}`}>
+                  {g.name}
+                </button>
+              ))}
+            </div>
+            {group.tabs.length > 1 && (
+              <div className="flex gap-1 border-b border-gray-100">
+                {group.tabs.map(tab => (
+                  <button key={tab} type="button" onClick={e => { e.stopPropagation(); setActiveDetailTab(tab) }}
+                    className={`px-3.5 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors ${activeDetailTab === tab ? 'border-[#b8995a] text-[#0b2140]' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })()}
 
       {/* ── 진행현황 ── */}
       {activeDetailTab === '진행현황' && (
@@ -1699,7 +1721,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
         <div className="space-y-0">
         <BusinessTabs
           caseId={c.id} details={d} customerDetails={local.customers?.details || {}}
-          fallbackName={local.customers?.name || ''}
+          fallbackName={local.customers?.company || (local as any).customer_name || ''}
           onChange={(patch) => detailFields(patch)}
         >
           {(() => {
