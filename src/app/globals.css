@@ -524,3 +524,9 @@ button.w-full[class*="bg-emerald-"], button.w-full[class*="bg-amber-"], button.w
 .page-bg [class*="text-[#1B2A45]/5"]:not(button) { color: rgba(27,42,69,.72) !important }
 /* 숫자는 자리가 흔들리지 않게 */
 .page-bg .font-black, .page-bg .font-bold { font-variant-numeric: tabular-nums }
+
+/* 팝업·옆창이 열려 뒤 화면을 잠글 때(body overflow:hidden) html 도 함께 잠근다.
+   html 에 overflow-x:hidden 이 있어 body 잠금만으로는 뒤 화면이 계속 스크롤됐다 (2026-12-01) */
+html:has(body[style*="overflow: hidden"]) { overflow: hidden !important; }
+/* 팝업 안에서 끝까지 내려도 뒤 화면으로 스크롤이 넘어가지 않게 */
+.fixed.overflow-y-auto, .fixed .overflow-y-auto { overscroll-behavior: contain; }

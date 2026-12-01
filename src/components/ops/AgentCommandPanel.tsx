@@ -155,7 +155,7 @@ ${body}`)) return
     const live = !!j && ACTIVE.includes(j.status)
     const bt = 'text-[10.5px] font-bold rounded-md px-2 py-1 border disabled:opacity-35 disabled:cursor-not-allowed'
     return (
-      <div className="rounded-lg border border-orange-100 bg-white px-2.5 py-2">
+      <div className={'rounded-lg border px-2.5 py-2 ' + (isManual(k) ? 'border-gray-200 bg-gray-100 [&_p]:text-gray-400 [&_button]:grayscale' : 'border-orange-100 bg-white')}>
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
           <ManualCheck k={k} />
@@ -233,10 +233,11 @@ ${body}`)) return
             const j = latest(a.key)
             const when = contractDate ? `${addDays(contractDate, a.day - 1)} 오후 2~3시` : `계약 ${a.day - 1}일 뒤`
             return (
-              <div key={a.key} className="rounded-lg bg-white border border-emerald-100 px-2.5 py-1.5">
+              <div key={a.key} className={'rounded-lg border px-2.5 py-1.5 ' + (isManual(a.key) ? 'bg-gray-100 border-gray-200' : 'bg-white border-emerald-100')}>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 rounded px-1.5 py-0.5 shrink-0">{a.day}일차</span>
-                  <span className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-0 truncate">{label(a.key)}</span>
+                  <span className={'text-[10px] font-black rounded px-1.5 py-0.5 shrink-0 ' + (isManual(a.key) ? 'text-gray-500 bg-gray-200' : 'text-emerald-700 bg-emerald-100')}>{a.day}일차</span>
+                  <span className={'text-[11.5px] font-bold flex-1 min-w-0 truncate ' + (isManual(a.key) ? 'text-gray-400' : 'text-[#1B2A45]')}>{label(a.key)}</span>
+                  {isManual(a.key) && <span className="text-[10px] font-bold text-gray-500 bg-gray-200 rounded px-1.5 py-[1px] shrink-0">보냄 완료 · 잠김</span>}
                   {isManual(a.key) ? null : j ? <Chip k={a.key} /> : <span className="text-[10px] text-gray-400 shrink-0">{when} 예약</span>}
                   <ManualCheck k={a.key} />
                   {!isManual(a.key) && (!j || ['failed', 'canceled'].includes(j.status)) && (
@@ -244,11 +245,15 @@ ${body}`)) return
                       className="text-[10px] font-semibold text-emerald-700 border border-emerald-200 rounded px-1.5 py-0.5 shrink-0 hover:bg-emerald-50">지금 보내기</button>
                   )}
                 </div>
-                <p className="mt-1 text-[10px] text-gray-500 whitespace-pre-line leading-snug border-l-2 border-emerald-200 pl-2">{AUTO_COMMENTS[a.key]}</p>
+                {/* 멘트는 접어 두고 필요할 때 펼쳐 본다 */}
+                <details className={'mt-1 group ' + (isManual(a.key) ? 'hidden' : '')}>
+                  <summary className="cursor-pointer list-none text-[10px] font-semibold text-emerald-700 select-none">함께 보내는 멘트 <span className="group-open:hidden">보기 ▾</span><span className="hidden group-open:inline">접기 ▴</span></summary>
+                  <p className="mt-1 text-[10px] text-gray-500 whitespace-pre-line leading-snug border-l-2 border-emerald-200 pl-2">{AUTO_COMMENTS[a.key]}</p>
+                </details>
               </div>
             )
           })}
-          <p className="text-[10px] text-gray-400 px-1">위 코멘트가 자료와 함께 카톡방에 올라갑니다. 이미 직접 보내신 자료는 "직접 보냄"에 체크하면 주황이가 보내지 않습니다.</p>
+          <p className="text-[10px] text-gray-400 px-1">접혀 있는 멘트가 자료와 함께 카톡방에 올라갑니다. 이미 직접 보내신 자료는 "직접 보냄"에 체크하면 주황이가 보내지 않습니다.</p>
         </div>
       </section>
 

@@ -110,7 +110,7 @@ export default function RefundTab({ caseId, company, custDetails, opsDetails, on
   }
   function delDelivery(id: string) { const list = deliveries.filter(d => d.id !== id); setDeliveries(list); onSave({ deliveries: list }) }
 
-  const sentJobs = jobs.filter(j => j.status === 'sent').sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+  const sentJobs = jobs.filter(j => j.status === 'sent' && !j.draft?.backfill).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
   const box = 'rounded-xl border border-gray-100 bg-white px-3 py-3'
   const Row = ({ l, v, strong, minus }: { l: string; v: string; strong?: boolean; minus?: boolean }) => (
     <div className={`flex items-center justify-between py-1.5 ${strong ? 'border-t border-gray-200 mt-1 pt-2.5' : ''}`}>
