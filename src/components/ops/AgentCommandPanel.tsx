@@ -36,6 +36,7 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [editing, setEditing] = useState<Output | null>(null)
+  const [sel, setSel] = useState<string[]>([])
   const [ask, setAsk] = useState<{ title: string; body: string; kinds: string[]; approveId?: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -86,6 +87,17 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
       const r = await fetch('/api/agent-jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete_docs', case_id: caseId, ...what }) })
       const j = await r.json()
       if (!r.ok) setMsg(j.error || '삭제 실패'); else { onDocsChange?.(j.docs || []); await load() }
+    } catch { setMsg('네트워크 오류') }
+    setBusy('')
+  }
+  async function removePaths(paths: string[], what: string) {
+    if (!paths.length) return
+    if (!window.confirm(what + ' — ' + paths.length + '개를 삭제할까요?\n(고객 카톡방에 이미 보낸 것은 지워지지 않습니다)')) return
+    setBusy('delmany'); setMsg('')
+    try {
+      const r = await fetch('/api/agent-jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete_docs', case_id: caseId, paths }) })
+      const j = await r.json()
+      if (!r.ok) setMsg(j.error || '삭제 실패'); else { onDocsChange?.(j.docs || []); setSel([]); await load() }
     } catch { setMsg('네트워크 오류') }
     setBusy('')
   }
@@ -176,7 +188,7 @@ ${body}`)) return
     const j = latest(k), st = j?.status, step = stepOf(st)
     const no = AGENT_KIND_LIST.find(x => x.key === k)?.no
     const isScript = SCRIPT_KINDS.includes(k)   // 스크립트: 만들기만(전송은 관리팀이 PPT 로 직접)
-    const live = !!j && ACTIVE.includes(j.status)
+    const live = !!j && (isScript ? ['requested', 'drafting'].includes(j.status) : ACTIVE.includes(j.status))
     const hasDocs = outputs.some(o => o.kind === k)
     const stopped = st === 'canceled'   // 중지한 직후: 삭제할지 다시 만들지 고르게 한다
     const bt = 'text-[10.5px] font-bold rounded-md px-2 py-1 border disabled:opacity-35 disabled:cursor-not-allowed'
@@ -188,10 +200,12 @@ ${body}`)) return
           <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
           {!isScript && <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>}
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
-          <button type="button" disabled={!!busy || live || (!hasDocs && !['canceled', 'failed', 'draft_ready'].includes(st || ''))} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
+          <button type="button" disabled={!!busy || live || (!hasDocs && !st)} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 flex-wrap">
-          {STEPS.slice(0, isScript ? 2 : 4).map((n, i) => (
+          {isScript ? (
+            <span className={'text-[10.5px] font-bold px-2 py-[2px] rounded-full border ' + (live ? 'bg-sky-50 text-sky-700 border-sky-300 animate-pulse' : st === 'draft_ready' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : st === 'failed' ? 'bg-rose-50 text-rose-600 border-rose-200' : st === 'canceled' ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-gray-50 text-gray-400 border-gray-100')}>{live ? '만드는 중 (중지 가능)' : st === 'draft_ready' ? '만들어짐 — 아래 목록에서 열기·내용 수정' : st === 'failed' ? '실패' : st === 'canceled' ? '중지됨' : '아직 만들지 않음'}</span>
+          ) : STEPS.slice(0, 4).map((n, i) => (
             <span key={n} className={'text-[9.5px] font-bold px-1.5 py-[1px] rounded-full border ' + (i === step ? (step === 3 ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-orange-500 text-white border-orange-500') : i < step ? 'bg-orange-50 text-orange-500 border-orange-200' : 'bg-gray-50 text-gray-300 border-gray-100')}>{n}</span>
           ))}
           {st === 'failed' && <span className="text-[9.5px] font-bold text-rose-600 ml-1">실패 — 다시 만들기</span>}
@@ -299,16 +313,36 @@ ${body}`)) return
       </section>
 
       <div>
-        <p className="text-[11px] font-bold text-gray-600 mb-1.5">만들어진 자료 {outputs.length > 0 && <span className="font-normal text-gray-400">({outputs.length}개)</span>}</p>
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+          <p className="text-[11px] font-bold text-gray-600 flex-1">만들어진 자료 {outputs.length > 0 && <span className="font-normal text-gray-400">({outputs.length}개 · 최신순)</span>}</p>
+          {outputs.length > 0 && <>
+            <button type="button" className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5" onClick={() => setSel(sel.length === outputs.length ? [] : outputs.map(o => o.path))}>{sel.length === outputs.length ? '선택 해제' : '전체 선택'}</button>
+            <button type="button" disabled={!!busy || !sel.length} className="text-[10px] font-bold text-white bg-rose-500 rounded px-2 py-0.5 disabled:opacity-35" onClick={() => removePaths(sel, '선택한 자료')}>선택 삭제{sel.length ? ' (' + sel.length + ')' : ''}</button>
+            <button type="button" disabled={!!busy} className="text-[10px] font-bold text-rose-600 border border-rose-300 rounded px-2 py-0.5 disabled:opacity-35" onClick={() => { const keepNew = new Set(Object.values(outputs.reduce((m: Record<string, Output>, o) => { if (!m[o.kind] || String(o.at) > String(m[o.kind].at)) m[o.kind] = o; return m }, {})).map(o => o.path)); removePaths(outputs.filter(o => !keepNew.has(o.path)).map(o => o.path), '종류별 최신본만 남기고 나머지') }}>최신본만 남기고 삭제</button>
+          </>}
+        </div>
         {outputs.length === 0 ? <p className="text-[11px] text-gray-400">아직 주황이가 만든 자료가 없습니다.</p> : (
           <ul className="space-y-1">
-            {[...outputs].reverse().map((o, i) => (
-              <li key={o.path + i} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-1.5">
-                <span className="text-[11px] text-[#1B2A45] truncate"><b>{o.label}</b> <span className="text-gray-400">· {o.fileName} · {kstMDHM(o.at)}</span></span>
-                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && /\.pdf$/i.test(o.fileName) && <button type="button" disabled={!!busy} onClick={() => setEditing(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">내용 수정</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
-                  <button type="button" disabled={!!busy || running(o.kind)} onClick={() => removeDocs({ path: o.path }, o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5 disabled:opacity-35">삭제</button></span>
-              </li>
-            ))}
+            {[...outputs].sort((x, y) => String(y.at).localeCompare(String(x.at))).map((o, i, arr) => {
+              const newest = arr.findIndex(z => z.kind === o.kind) === i
+              const pdf = /\.pdf$/i.test(o.fileName)
+              return (
+                <li key={o.path + i} className={'rounded-lg border bg-white px-2.5 py-1.5 ' + (sel.includes(o.path) ? 'border-rose-300 bg-rose-50/40' : 'border-gray-100')}>
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" className="w-3.5 h-3.5 accent-rose-500 shrink-0" checked={sel.includes(o.path)} onChange={e => setSel(e.target.checked ? [...sel, o.path] : sel.filter(p => p !== o.path))} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11.5px] text-[#1B2A45] truncate"><b>{o.label}</b>{newest && <span className="ml-1 text-[9px] font-bold text-white bg-emerald-500 rounded px-1 py-[1px] align-middle">최신</span>}<span className="ml-1 text-[9px] font-bold text-gray-500 bg-gray-100 rounded px-1 py-[1px] align-middle">{pdf ? 'PDF' : /\.pptx$/i.test(o.fileName) ? 'PPT' : '파일'}</span>{(o as any).edited && <span className="ml-1 text-[9px] font-bold text-orange-600 bg-orange-50 rounded px-1 py-[1px] align-middle">내용 수정본</span>}</p>
+                      <p className="text-[10px] text-gray-400">만든 시각 {kstMDHM(o.at)}</p>
+                    </div>
+                    <span className="flex gap-1 shrink-0">
+                      {SCRIPT_KINDS.includes(o.kind) && pdf && <button type="button" disabled={!!busy} onClick={() => setEditing(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-1 disabled:opacity-50">내용 수정</button>}
+                      <button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-1">열기</button>
+                      <button type="button" disabled={!!busy} onClick={() => removePaths([o.path], o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-1 disabled:opacity-35">삭제</button>
+                    </span>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
