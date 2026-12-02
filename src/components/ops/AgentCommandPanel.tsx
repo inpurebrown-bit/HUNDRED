@@ -132,6 +132,16 @@ ${body}`)) return
     setBusy('')
   }
   const niceName = (o: Output) => niceNameOf(repName, o)
+  async function downloadPpt(o: Output) {
+    setBusy('ppt' + o.path); setMsg('')
+    try {
+      const name = docFileName(o.label, repName, 'pptx')
+      const r = await fetch(`/api/agent-jobs/pptx?path=${encodeURIComponent(o.path)}&case_id=${encodeURIComponent(caseId)}&name=${encodeURIComponent(name)}`)
+      if (!r.ok) { const j = await r.json().catch(() => ({})); setMsg(j.error || 'PPT 만들기 실패') }
+      else { const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 2000) }
+    } catch { setMsg('네트워크 오류') }
+    setBusy('')
+  }
   const isManual = (k: string) => jobs.some(j => j.kind === k && j.status === 'sent' && j.draft?.manual)
   async function setManual(kind: string, on: boolean) {
     if (!window.confirm(on ? `${label(kind)} — 직접 보내셨나요?
@@ -163,6 +173,7 @@ ${body}`)) return
   const Row = ({ k }: { k: string }) => {
     const j = latest(k), st = j?.status, step = stepOf(st)
     const no = AGENT_KIND_LIST.find(x => x.key === k)?.no
+    const isScript = SCRIPT_KINDS.includes(k)   // 스크립트: 만들기만(전송은 관리팀이 PPT 로 직접)
     const live = !!j && ACTIVE.includes(j.status)
     const hasDocs = outputs.some(o => o.kind === k)
     const stopped = st === 'canceled'   // 중지한 직후: 삭제할지 다시 만들지 고르게 한다
@@ -171,14 +182,14 @@ ${body}`)) return
       <div className={'rounded-lg border px-2.5 py-2 ' + (isManual(k) ? 'border-gray-200 bg-gray-100 [&_p]:text-gray-400 [&_button]:grayscale' : 'border-orange-100 bg-white')}>
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
-          <ManualCheck k={k} />
+          {!isScript && <ManualCheck k={k} />}
           <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
-          <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>
+          {!isScript && <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>}
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
           <button type="button" disabled={!!busy || live || (!hasDocs && !['canceled', 'failed', 'draft_ready'].includes(st || ''))} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 flex-wrap">
-          {STEPS.map((n, i) => (
+          {STEPS.slice(0, isScript ? 2 : 4).map((n, i) => (
             <span key={n} className={'text-[9.5px] font-bold px-1.5 py-[1px] rounded-full border ' + (i === step ? (step === 3 ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-orange-500 text-white border-orange-500') : i < step ? 'bg-orange-50 text-orange-500 border-orange-200' : 'bg-gray-50 text-gray-300 border-gray-100')}>{n}</span>
           ))}
           {st === 'failed' && <span className="text-[9.5px] font-bold text-rose-600 ml-1">실패 — 다시 만들기</span>}
@@ -292,7 +303,7 @@ ${body}`)) return
             {[...outputs].reverse().map((o, i) => (
               <li key={o.path + i} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-1.5">
                 <span className="text-[11px] text-[#1B2A45] truncate"><b>{o.label}</b> <span className="text-gray-400">· {o.fileName} · {kstMDHM(o.at)}</span></span>
-                <span className="flex gap-1 shrink-0"><button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
+                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && <button type="button" disabled={!!busy} onClick={() => downloadPpt(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">{busy === 'ppt' + o.path ? '만드는 중…' : 'PPT 받기'}</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
                   <button type="button" disabled={!!busy || running(o.kind)} onClick={() => removeDocs({ path: o.path }, o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5 disabled:opacity-35">삭제</button></span>
               </li>
             ))}
