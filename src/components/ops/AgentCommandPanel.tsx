@@ -8,6 +8,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
 import { AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS } from '@/lib/agentKinds'
 import { docFileName } from '@/lib/docName'
+import ScriptEditModal from './ScriptEditModal'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   requested:   { label: '작성 요청됨', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -34,6 +35,7 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
   const [jobs, setJobs] = useState<Job[]>([])
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
+  const [editing, setEditing] = useState<Output | null>(null)
   const [ask, setAsk] = useState<{ title: string; body: string; kinds: string[]; approveId?: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -303,7 +305,7 @@ ${body}`)) return
             {[...outputs].reverse().map((o, i) => (
               <li key={o.path + i} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-1.5">
                 <span className="text-[11px] text-[#1B2A45] truncate"><b>{o.label}</b> <span className="text-gray-400">· {o.fileName} · {kstMDHM(o.at)}</span></span>
-                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && /.pdf$/i.test(o.fileName) && <button type="button" disabled={!!busy} onClick={() => downloadPpt(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">{busy === 'ppt' + o.path ? '만드는 중…' : 'PPT 받기'}</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
+                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && /\.pdf$/i.test(o.fileName) && <button type="button" disabled={!!busy} onClick={() => setEditing(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">내용 수정</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
                   <button type="button" disabled={!!busy || running(o.kind)} onClick={() => removeDocs({ path: o.path }, o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5 disabled:opacity-35">삭제</button></span>
               </li>
             ))}
@@ -312,6 +314,7 @@ ${body}`)) return
       </div>
 
       {msg && <p className="text-[11px] text-rose-600 leading-snug">{msg}</p>}
+      {editing && <ScriptEditModal caseId={caseId} path={editing.path} kind={editing.kind} label={editing.label} fileName={editing.fileName} onClose={() => setEditing(null)} onDone={docs => onDocsChange?.(docs)} />}
 
       {/* 확인창 — 잘못 누르는 것을 막는다 */}
       {ask && (
