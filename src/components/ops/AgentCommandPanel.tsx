@@ -28,8 +28,8 @@ const label = (k: string) => AGENT_KIND_LIST.find(x => x.key === k)?.label || k
 const addDays = (ymd: string, n: number) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(5, 10).replace('-', '/') }
 
 const niceNameOf = (rep: string, o: { label: string; fileName: string }) => docFileName(o.label, rep, (o.fileName.split('.').pop() || 'pdf').toLowerCase())
-export default function AgentCommandPanel({ repName = '', caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived }: {
-  repName?: string; caseId: string; companyName: string; contractDate?: string; outputs?: Output[]; receivedAt?: string | null; onReceived?: (at: string | null) => void
+export default function AgentCommandPanel({ repName = '', caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived, onDocsChange }: {
+  repName?: string; caseId: string; companyName: string; contractDate?: string; outputs?: Output[]; receivedAt?: string | null; onReceived?: (at: string | null) => void; onDocsChange?: (docs: Output[]) => void
 }) {
   const [jobs, setJobs] = useState<Job[]>([])
   const [busy, setBusy] = useState('')
@@ -73,6 +73,17 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
       const r = await fetch('/api/agent-jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action: 'cancel' }) })
       const j = await r.json()
       if (!r.ok) setMsg(j.error || '처리 실패'); else await load()
+    } catch { setMsg('네트워크 오류') }
+    setBusy('')
+  }
+  // 만들어진 자료 지우기 — kind 를 주면 그 자료 전부, path 를 주면 파일 하나
+  async function removeDocs(what: { kind?: string; path?: string }, name: string) {
+    if (!window.confirm(name + ' — 만들어진 자료를 삭제할까요?\n(고객 카톡방에 이미 보낸 것은 지워지지 않습니다)')) return
+    setBusy('del' + (what.kind || what.path)); setMsg('')
+    try {
+      const r = await fetch('/api/agent-jobs', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete_docs', case_id: caseId, ...what }) })
+      const j = await r.json()
+      if (!r.ok) setMsg(j.error || '삭제 실패'); else { onDocsChange?.(j.docs || []); await load() }
     } catch { setMsg('네트워크 오류') }
     setBusy('')
   }
@@ -153,22 +164,25 @@ ${body}`)) return
     const j = latest(k), st = j?.status, step = stepOf(st)
     const no = AGENT_KIND_LIST.find(x => x.key === k)?.no
     const live = !!j && ACTIVE.includes(j.status)
+    const hasDocs = outputs.some(o => o.kind === k)
+    const stopped = st === 'canceled'   // 중지한 직후: 삭제할지 다시 만들지 고르게 한다
     const bt = 'text-[10.5px] font-bold rounded-md px-2 py-1 border disabled:opacity-35 disabled:cursor-not-allowed'
     return (
       <div className={'rounded-lg border px-2.5 py-2 ' + (isManual(k) ? 'border-gray-200 bg-gray-100 [&_p]:text-gray-400 [&_button]:grayscale' : 'border-orange-100 bg-white')}>
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
           <ManualCheck k={k} />
-          <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50'}>{st === 'sent' ? '다시 만들기' : '만들기'}</button>
+          <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
           <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
+          <button type="button" disabled={!!busy || live || (!hasDocs && !['canceled', 'failed', 'draft_ready'].includes(st || ''))} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 flex-wrap">
           {STEPS.map((n, i) => (
             <span key={n} className={'text-[9.5px] font-bold px-1.5 py-[1px] rounded-full border ' + (i === step ? (step === 3 ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-orange-500 text-white border-orange-500') : i < step ? 'bg-orange-50 text-orange-500 border-orange-200' : 'bg-gray-50 text-gray-300 border-gray-100')}>{n}</span>
           ))}
           {st === 'failed' && <span className="text-[9.5px] font-bold text-rose-600 ml-1">실패 — 다시 만들기</span>}
-          {st === 'canceled' && <span className="text-[9.5px] text-gray-400 ml-1">중지됨</span>}
+          {st === 'canceled' && <span className="text-[9.5px] font-bold text-rose-600 ml-1">중지됨 — 삭제할지, 다시 만들지 고르세요</span>}
           {j && <span className="text-[9.5px] text-gray-400 ml-auto">{kstMDHM(j.updated_at || j.created_at)}</span>}
         </div>
         {!!j?.draft?.missing?.length && st !== 'sent' && <p className="mt-1 text-[10px] text-amber-700">⚠ 확인 필요: {j.draft.missing.join(', ')}</p>}
@@ -278,7 +292,8 @@ ${body}`)) return
             {[...outputs].reverse().map((o, i) => (
               <li key={o.path + i} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-1.5">
                 <span className="text-[11px] text-[#1B2A45] truncate"><b>{o.label}</b> <span className="text-gray-400">· {o.fileName} · {kstMDHM(o.at)}</span></span>
-                <button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5 shrink-0">열기</button>
+                <span className="flex gap-1 shrink-0"><button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
+                  <button type="button" disabled={!!busy || running(o.kind)} onClick={() => removeDocs({ path: o.path }, o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5 disabled:opacity-35">삭제</button></span>
               </li>
             ))}
           </ul>

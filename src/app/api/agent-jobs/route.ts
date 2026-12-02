@@ -77,7 +77,9 @@ export async function POST(req: NextRequest) {
 // PATCH { id, action: 'cancel' | 'approve' } : 취소 / 검토 후 승인(자동 발송이 아닌 옛 요청용)
 export async function PATCH(req: NextRequest) {
   const g = await guard(); if (g.err) return g.err
-  const { id, action, case_id, kind, company, on } = await req.json()
+  const req_body = await req.json()
+  const { id, action, case_id, kind, company, on } = req_body
+  const body_path = (b: any) => b?.path
   // 직접 보냄 체크·해제: 담당자가 직접 보낸 자료는 '보냄' 기록을 남겨 자동 발송·재발송을 막는다
   if (action === 'manual') {
     if (!case_id || !AGENT_KINDS.includes(kind)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
@@ -95,6 +97,31 @@ export async function PATCH(req: NextRequest) {
     }
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
+  }
+  // 만들어진 자료 삭제 { action:'delete_docs', case_id, kind?, path? } — 파일·목록을 지우고, 끝난(중지·실패·확인 대기) 요청 기록도 치운다. 진행 중이면 먼저 중지해야 한다.
+  if (action === 'delete_docs') {
+    if (!case_id || (!kind && !body_path(req_body))) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
+    const path: string | undefined = req_body.path
+    const { data: row, error: e1 } = await supabaseAdmin.from('ops_cases').select('details').eq('id', case_id).single()
+    if (e1 || !row) return NextResponse.json({ error: e1?.message || '업체를 찾을 수 없습니다' }, { status: 404 })
+    const det: any = row.details || {}
+    const docs: any[] = Array.isArray(det.agent_docs) ? det.agent_docs : []
+    const gone = docs.filter(o => path ? o.path === path : o.kind === kind)
+    const keep = docs.filter(o => !gone.includes(o))
+    const k = kind || gone[0]?.kind
+    if (k) {
+      const live = await supabaseAdmin.from('agent_jobs').select('id').eq('case_id', case_id).eq('kind', k).in('status', ACTIVE)
+      if ((live.data || []).length) return NextResponse.json({ error: '진행 중인 작업이 있습니다. 먼저 중지해 주세요' }, { status: 409 })
+    }
+    if (gone.length) {
+      const rm = await supabaseAdmin.storage.from('consulting-docs').remove(gone.map(o => o.path).filter(Boolean))
+      if (rm.error) return NextResponse.json({ error: rm.error.message }, { status: 500 })
+      const up = await supabaseAdmin.from('ops_cases').update({ details: { ...det, agent_docs: keep } }).eq('id', case_id)
+      if (up.error) return NextResponse.json({ error: up.error.message }, { status: 500 })
+    }
+    // 보냄 완료 기록(sent)은 남긴다 — 자동 발송·재발송 판단에 쓰인다
+    if (k) await supabaseAdmin.from('agent_jobs').delete().eq('case_id', case_id).eq('kind', k).in('status', ['canceled', 'failed', 'draft_ready'])
+    return NextResponse.json({ ok: true, docs: keep, removed: gone.length })
   }
   if (!id || !['cancel', 'approve'].includes(action)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
   const { data: job } = await supabaseAdmin.from('agent_jobs').select('status').eq('id', id).single()

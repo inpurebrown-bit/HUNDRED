@@ -2717,6 +2717,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
           contractDate={String(local.customers?.details?.contract_date || '').slice(0, 10)}
           outputs={Array.isArray(d.agent_docs) ? d.agent_docs : []}
           receivedAt={d.docs_received_at || null}
+          onDocsChange={(docs) => setLocal(prev => ({ ...prev, details: { ...(prev.details || {}), agent_docs: docs } }))}
           onReceived={(at) => {
             const merged = { ...(local.details || {}), docs_received_at: at }
             setLocal(prev => ({ ...prev, details: { ...(prev.details || {}), docs_received_at: at } }))
