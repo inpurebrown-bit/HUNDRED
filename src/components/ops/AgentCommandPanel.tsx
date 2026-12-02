@@ -303,7 +303,7 @@ ${body}`)) return
             {[...outputs].reverse().map((o, i) => (
               <li key={o.path + i} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-white px-2.5 py-1.5">
                 <span className="text-[11px] text-[#1B2A45] truncate"><b>{o.label}</b> <span className="text-gray-400">· {o.fileName} · {kstMDHM(o.at)}</span></span>
-                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && <button type="button" disabled={!!busy} onClick={() => downloadPpt(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">{busy === 'ppt' + o.path ? '만드는 중…' : 'PPT 받기'}</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
+                <span className="flex gap-1 shrink-0">{SCRIPT_KINDS.includes(o.kind) && /.pdf$/i.test(o.fileName) && <button type="button" disabled={!!busy} onClick={() => downloadPpt(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-0.5 disabled:opacity-50">{busy === 'ppt' + o.path ? '만드는 중…' : 'PPT 받기'}</button>}<button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-0.5">열기</button>
                   <button type="button" disabled={!!busy || running(o.kind)} onClick={() => removeDocs({ path: o.path }, o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-0.5 disabled:opacity-35">삭제</button></span>
               </li>
             ))}

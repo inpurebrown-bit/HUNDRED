@@ -110,7 +110,7 @@ export async function buildScriptPptx(rawDoc: any): Promise<Buffer> {
     s.addImage({ data: artPng, x: mm(121), y: mm(30), w: mm(176), h: mm(132) })
     if (cover.kicker) txt(s, plain(cover.kicker), 16, 22, 130, 7, { fontSize: 11, bold: true, color: C.p })
     const title = String(cover.title || '').replace(/<br>/g, '\n').replace(/\n+/g, '\n')
-    txt(s, runs(title, { fontFace: FONT, fontSize: 32, color: C.dk, bold: true }, C.p2), 16, 34, 140, 62, { opt: { lineSpacingMultiple: 1.05 } })
+    txt(s, runs(title, { fontFace: FONT, fontSize: 28, color: C.dk, bold: true }, C.p2), 16, 34, 150, 62, { opt: { lineSpacingMultiple: 1.05 } })
     if (cover.lead) { box(s, 16, 106, 1, 22, C.acc); txt(s, plain(cover.lead), 20, 106, 96, 24, { fontSize: 10.5, color: '33415F' }) }
     if (who) txt(s, who, 16, 140, 140, 8, { fontSize: 15, bold: true, color: C.dk })
     box(s, 16, 152, 44, 26, C.dk, undefined, 6); s.addImage({ data: logoPng, x: mm(22), y: mm(156), w: mm(32), h: mm(32 * 0.5) }) }
@@ -268,28 +268,43 @@ export async function buildScriptPptx(rawDoc: any): Promise<Buffer> {
     const bh = h - 13
     if (body.length) txt(s, body.join('\n'), x + 4, y + 12, w - 8, bh, { fontSize: fitPt(body, w - 8, bh, 9, 6.2, 1.2), color: key ? 'E9EEFC' : '2C3752', opt: { paraSpaceAfter: 3 } })
   }
-  // 슬라이드에 칸 배치: 2열, 최대 2행, 행 높이는 균등
-  const place = (s: any, list: Cell[]) => {
-    const rows: Cell[][] = []
-    for (let i = 0; i < list.length;) { const p = list[i], q = list[i + 1]; if (!p.wide && !p.tall && q && !q.wide && !q.tall) { rows.push([p, q]); i += 2 } else { rows.push([p]); i++ } }
-    const R = rows.reduce((a, r) => a + (r[0].tall ? 2 : 1), 0)
-    const rh = Math.min(80, (163 - (R - 1) * 4.5) / R)
-    const total = R * rh + (R - 1) * 4.5, y0 = 33 + (163.4 - total) / 2   // 위아래 여백을 같게 두어 가운데로 모은다
-    let y = y0
-    rows.forEach(r => { const hh = r[0].tall ? rh * 2 + 4.5 : rh; if (r.length === 2) { drawCell(s, r[0], 12, y, 134.25, hh); drawCell(s, r[1], 150.75, y, 134.25, hh) } else drawCell(s, r[0], 12, y, r[0].wide || r[0].tall ? 273 : 134.25, hh); y += hh + 4.5 })
+  // 칸 높이를 글 길이로 어림한다 → 짧은 칸은 낮게, 긴 칸은 높게. 한 장에 들어갈 만큼만 담고 남는 높이는 위·사이·아래에 똑같이 나눈다
+  const lineN = (t: string, wmm: number, pt: number) => Math.max(1, Math.ceil(plain(t).length * pt * 0.3528 * 1.1 / wmm))
+  const estH = (c: Cell): number => {
+    const w = (c.wide || c.tall ? 273 : 134.25) - 8
+    if (c.t === 'q') return 5.4 + 12.6 + (c.memo ? 11 : 2) + (c.one ? 16.5 : 2) + (c.paras.length ? c.paras.reduce((a: number, p: string) => a + lineN(p, w, 8.8) * 4.4, 0) + 6 : 2) + 3
+    if (c.t === 'proc') return 70
+    if (c.t === 'table') return Math.min(160, 14 + (c.cap ? 8 : 0) + A(c.rows).length * 8)
+    return 13 + (c.tag ? 5 : 0) + A(c.paras).reduce((a: number, p: string) => a + lineN(p, w, 9) * 4.6 + 1, 0) + A(c.bullets).reduce((a: number, p: string) => a + lineN('• ' + p, w, 9) * 4.6, 0) + 3
+  }
+  const toRows = (list: Cell[]) => {
+    const rows: { cells: Cell[]; h: number }[] = []
+    for (let i = 0; i < list.length;) { const p = list[i], q = list[i + 1]; if (!p.wide && !p.tall && q && !q.wide && !q.tall) { rows.push({ cells: [p, q], h: Math.max(estH(p), estH(q)) }); i += 2 } else { rows.push({ cells: [p], h: estH(p) }); i++ } }
+    return rows.map(r => ({ cells: r.cells, h: Math.max(28, Math.min(r.cells[0].t === 'table' ? 160 : 80, r.h)) }))
+  }
+  const drawRows = (s: any, rows: { cells: Cell[]; h: number }[]) => {
+    const GAP = 4.5, AREA = 163.4
+    const sum = rows.reduce((a, r) => a + r.h, 0)
+    let extra = Math.max(0, AREA - sum - (rows.length + 1) * 3.5)
+    // 높이가 남으면 칸을 조금씩 키운다(최대 80mm), 그래도 남으면 간격으로 나눈다
+    const hs = rows.map(r => r.h)
+    for (let k = 0; k < 4 && extra > 0.5; k++) { const room = hs.map((h, i) => Math.max(0, (rows[i].cells[0].t === 'card' && rows[i].cells[0].wide ? Math.min(h + 12, 80) : 80) - h)); const tot = room.reduce((a, v) => a + v, 0); if (tot <= 0) break; const give = Math.min(extra, tot); hs.forEach((h, i) => { hs[i] = h + give * room[i] / tot }); extra -= give }
+    const gap = Math.max(3, (AREA - hs.reduce((a, v) => a + v, 0)) / (rows.length + 1))
+    let y = 33 + gap
+    rows.forEach((r, i) => { const hh = hs[i]; if (r.cells.length === 2) { drawCell(s, r.cells[0], 12, y, 134.25, hh); drawCell(s, r.cells[1], 150.75, y, 134.25, hh) } else drawCell(s, r.cells[0], 12, y, r.cells[0].wide || r.cells[0].tall ? 273 : 134.25, hh); y += hh + gap })
+    void GAP
   }
   let mi = 4
   secs.forEach((sec: any, i: number) => {
     const title = bare(sec.title)
     st.hit = PB_ATTACK.test(title) && !PB_TALK.test(title)
     const raw: Cell[] = A(sec.blocks).reduce((a: Cell[], b: any) => a.concat(pieces(b)), [])
-    // 소제목은 다음 칸에 붙인다(첫 줄 장면 이름으로)
     const cells: Cell[] = []; let pend = ''
     raw.forEach(c => { if (c.chip) { pend = c.chip; return } if (pend && c.t === 'q' && !c.chapter) c.chapter = pend; pend = ''; cells.push(c) })
-    // 슬라이드 나누기: 2행(= 칸 4개) 기준
-    let cur: Cell[] = [], used = 0
-    const flush = () => { if (cur.length) { const s = frame(String(i + 1), title, plain(sec.sub || ''), mi++); place(s, cur) } cur = []; used = 0 }
-    cells.forEach(c => { const need = c.tall ? 4 : c.wide ? 2 : 1; if (used + need > 4) flush(); cur.push(c); used += need })
+    const rows = toRows(cells)
+    let cur: { cells: Cell[]; h: number }[] = [], used = 0
+    const flush = () => { if (cur.length) { const s = frame(String(i + 1), title, plain(sec.sub || ''), mi++); drawRows(s, cur) } cur = []; used = 0 }
+    rows.forEach(r => { if (cur.length && (used + r.h + (cur.length + 1) * 4 > 163.4 || cur.length >= 3)) flush(); cur.push(r); used += r.h })
     flush()
   })
 
