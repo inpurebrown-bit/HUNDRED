@@ -14,6 +14,7 @@ import SplitView from '@/components/shared/SplitView'
 import { contractWeight } from '@/lib/supplyRules'
 import { qtyText, cnt, kstYm } from '@/lib/salesUnit'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
+import { filledSections } from '@/lib/incallSchema'
 import ConsultingReportTab from './ConsultingReportTab'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
@@ -1783,7 +1784,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 fields: sec.fields.flatMap(row =>
                   row.map(([label, , val]: any) => ({ label: label as string, value: val as string }))
                 ),
-              }))
+              })).concat(filledSections({ ...cd, ...ij }) as any)
               printIncall({
                 companyName: gv('company', (local as any).customers?.company || (local as any).customers?.name || ''),
                 salesName:   gv('sales_user_name', cd.sales_user_name || local.ops_user_name || ''),
@@ -1856,6 +1857,21 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                             </div>
                             )
                           })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {/* ── 넓게 보기에서 영업팀이 적은 추가 확인 항목 (읽기 전용) ── */}
+                {filledSections({ ...cd, ...ij }).map(sec => (
+                  <div key={sec.title}>
+                    <div className="px-3 py-1.5" style={{ background: sec.color }}><span className="text-[10px] font-bold text-white tracking-wide">{sec.title} · 추가 확인</span></div>
+                    <div className="grid grid-cols-2 divide-y divide-gray-50">
+                      {sec.fields.map(f => (
+                        <div key={f.label} className="flex items-start px-3 py-2">
+                          <span className="text-[10px] text-gray-400 font-medium w-[78px] shrink-0 pt-0.5">{f.label}</span>
+                          <span className="flex-1 text-xs font-semibold text-[#1B2A45] whitespace-pre-wrap break-words">{f.value}</span>
                         </div>
                       ))}
                     </div>

@@ -530,3 +530,7 @@ button.w-full[class*="bg-emerald-"], button.w-full[class*="bg-amber-"], button.w
 html:has(body[style*="overflow: hidden"]) { overflow: hidden !important; }
 /* 팝업 안에서 끝까지 내려도 뒤 화면으로 스크롤이 넘어가지 않게 */
 .fixed.overflow-y-auto, .fixed .overflow-y-auto { overscroll-behavior: contain; }
+
+/* 인콜일지 넓게 보기 손잡이 — 옆으로 통통 */
+@keyframes hc-nudge { 0%,100% { transform: translateX(0) } 50% { transform: translateX(-5px) } }
+.hc-nudge { display: inline-block; animation: hc-nudge .9s ease-in-out infinite; }

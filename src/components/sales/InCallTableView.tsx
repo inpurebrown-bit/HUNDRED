@@ -9,6 +9,8 @@ import { baseSalesName } from '@/lib/payrollCalc'
 import { createPortal } from 'react-dom'
 import NumberInput, { parseNumber, formatNumber } from '@/components/ui/NumberInput'
 import MeetingJournal from '@/components/sales/MeetingJournal'
+import { IncallWideLeft, IncallWideSide } from '@/components/sales/IncallWide'
+import { allSchemaKeys } from '@/lib/incallSchema'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import { PrepayChip } from '@/components/shared/PrepayBadge'
 
@@ -907,6 +909,9 @@ function CustomerCard({
   const [tlError, setTlError] = useState('')
   const [tradeOpen, setTradeOpen] = useState(false)
   const [logEditMode, setLogEditMode] = useState(false)
+  const [wide, setWide] = useState(false)   // 인콜일지 넓게 보기
+  useEffect(() => { try { if (localStorage.getItem('incall-wide') === '1') setWide(true) } catch { /* 저장소를 못 써도 계속 */ } }, [])
+  function toggleWide() { setWide(w => { const n = !w; try { localStorage.setItem('incall-wide', n ? '1' : '0') } catch { /* ignore */ } return n }) }
   const [logDraft, setLogDraft] = useState<Record<string, string>>({})
   const [logSaving, setLogSaving] = useState(false)
   const [logAutoMsg, setLogAutoMsg] = useState('')
@@ -926,7 +931,7 @@ function CustomerCard({
   const tradeRef   = useRef<HTMLDivElement>(null)
   const expandedRef = useRef<HTMLDivElement>(null)
 
-  function openLogEdit() {
+  function buildInitial(): Record<string, string> {
     const d = c.details || {} as any
     const initial: Record<string, string> = {
       name:               c.name || '',
@@ -967,7 +972,15 @@ function CustomerCard({
       asset_other:        d.asset_other || '',
       required_funds:     d.required_funds || '',
       solution:           d.solution || '',
+      corp_type:          d.corp_type || '',
     }
+    // 넓게 보기에서 새로 생긴 항목들도 같이 불러온다
+    for (const k of allSchemaKeys()) if (!(k in initial)) initial[k] = d[k] == null ? '' : String(d[k])
+    return initial
+  }
+
+  function openLogEdit() {
+    const initial = buildInitial()
     logSavedRef.current = JSON.stringify(initial)
     let start = initial
     setLogAutoMsg('')
@@ -994,27 +1007,9 @@ function CustomerCard({
     if (logBusyRef.current) return false
     logBusyRef.current = true
     try {
-      const { name, phone, company, region, reception_date, business_type, real_work,
-        years_in_business, employee_count, patent, revenue_2026, revenue_2025, revenue_2024, revenue_2023,
-        loan_kibo, loan_shinbo, loan_jaedan, loan_jinjong, loan_sojin, loan_other, loan_total,
-        credit_kcb, credit_nice, tax_status, assets,
-        asset_home_type, asset_home_value, asset_biz_type, asset_biz_value, asset_other,
-        required_funds, solution,
-        founded_date, insured_count, machine_factory, machine_docs, loan_household, special_note } = draft
-      await onUpdateRef.current(c.id, {
-        name,
-        phone,
-        details: {
-          company, region, reception_date, business_type, real_work,
-          years_in_business, employee_count, patent,
-          revenue_2026, revenue_2025, revenue_2024, revenue_2023,
-          loan_kibo, loan_shinbo, loan_jaedan, loan_jinjong, loan_sojin, loan_other, loan_total,
-          credit_kcb, credit_nice, tax_status, assets,
-          asset_home_type, asset_home_value, asset_biz_type, asset_biz_value, asset_other,
-          required_funds, solution,
-          founded_date, insured_count, machine_factory, machine_docs, loan_household, special_note,
-        },
-      })
+      // 화면에서 고친 모든 칸을 그대로 저장 (이름·연락처는 고객 본문, 나머지는 details)
+      const { name, phone, ...rest } = draft
+      await onUpdateRef.current(c.id, { name, phone, details: { ...rest } })
       logSavedRef.current = json
       try { localStorage.removeItem(logDraftKey) } catch { /* ignore */ }
       const t = new Date()
@@ -1095,6 +1090,8 @@ function CustomerCard({
     return () => { document.body.style.overflow = prev }
   }, [expanded])
   const isTransferred = !!(c.details as any)?.ops_transferred
+  // 넓게 보기에서는 수정 버튼 없이 바로 입력할 수 있게 한다 (자금팀 전송 후는 읽기 전용)
+  useEffect(() => { if (wide && expanded && !isTransferred && !logEditMode) openLogEdit() }, [wide, expanded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 직가/공가 판정을 한 곳으로 통일: DB 탭 상태 → 직가 플래그 → 선택값 (표시·통계 불일치 방지)
   const leadType: '' | '직가' | '공가' =
@@ -1102,6 +1099,7 @@ function CustomerCard({
     : (c as any).status === 'lead' ? '공가'
     : ((c.details as any)?.is_direct || (c.details as any)?.db010_month) ? '직가'
     : (((c.details as any)?.lead_type as '직가' | '공가' | undefined) || '')
+  const wideBase = wide && isTransferred ? buildInitial() : ({} as Record<string, string>)
   const ownerName = c.sales_user_name || c.details?.sales_user_name || userName
   const inspectionStatus = c.details?.inspection_status
 
@@ -1766,7 +1764,12 @@ function CustomerCard({
           {/* 배경 오버레이 */}
           <div className="fixed inset-0 bg-black/40 z-[199]" onClick={() => onExpand(null)} />
           {/* 우측 슬라이딩 패널 */}
-          <div ref={expandedRef} className="fixed top-0 right-0 bottom-0 w-full md:w-[34vw] md:min-w-[620px] md:max-w-[960px] bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div ref={expandedRef} className={`fixed top-0 right-0 bottom-0 w-full ${wide ? 'lg:w-[97vw]' : 'md:w-[34vw] md:min-w-[620px] md:max-w-[960px]'} transition-[width] duration-300 bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl`} style={{ WebkitOverflowScrolling: 'touch' }}>
+          {/* 넓게 보기 손잡이 — 왼쪽 가운데에서 옆으로 통통 튄다 */}
+          <button type="button" onClick={toggleWide} title={wide ? '좁게 접기' : '인콜일지 넓게 펼치기'}
+            className="hidden lg:flex absolute left-0 top-1/2 -translate-y-1/2 z-30 w-7 h-16 items-center justify-center rounded-r-xl bg-[#0b2140] text-[#e6d4a3] text-xl font-black shadow-lg hover:bg-[#143063]">
+            <span className={wide ? '' : 'hc-nudge'}>{wide ? '>' : '<'}</span>
+          </button>
 
           {/* 상단 액션 바: 1줄 = 업체명, 2줄 = 상태 옮기기(왼쪽) · 문서(오른쪽) */}
           <div className="sticky md:static top-0 shrink-0 px-4 pt-3 pb-2.5 border-b border-gray-100 bg-white z-20">
@@ -1883,14 +1886,14 @@ function CustomerCard({
           </div>
 
           {/* 좌/우 2단 패널 */}
-          <div className={`grid grid-cols-1 md:grid-cols-2 md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
+          <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
 
             {/* ── 좌측: 인콜일지 ── */}
             <div className="p-4 flex flex-col md:h-full md:min-h-0">
               {/* 헤더 + 수정 버튼 (자금팀 전송 전만) */}
               <div className="flex items-center justify-between mb-2 shrink-0">
                 <p className="text-[10px] font-bold text-[#1B2A45] uppercase tracking-wide">인콜일지</p>
-                {!isTransferred && (
+                {!isTransferred && !wide && (
                   <button type="button" onClick={logEditMode ? () => { try { localStorage.removeItem(logDraftKey) } catch { /* ignore */ } setLogEditMode(false) } : openLogEdit}
                     className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold transition-colors ${
                       logEditMode
@@ -1908,7 +1911,21 @@ function CustomerCard({
               {/* 휴대폰에서는 패널 전체가 한 번에 스크롤(안쪽 스크롤 겹침 방지), 큰 화면에서만 이 영역이 따로 스크롤 */}
               <div className="md:flex-1 md:overflow-y-auto md:min-h-0">
 
-              {logEditMode ? (
+              {wide ? (
+                <IncallWideLeft
+                  readOnly={isTransferred}
+                  get={k => (isTransferred ? wideBase : logDraft)[k] ?? ''}
+                  set={(k, v) => setLogDraft(prev => ({ ...prev, [k]: v }))}
+                  extra={
+                    <div className="mb-3">
+                      <div className="flex items-center gap-2 mb-1.5"><span className="w-1 h-3.5 rounded bg-violet-500" /><span className="text-[11px] font-black text-gray-700">혁신요건</span><span className="flex-1 h-px bg-gray-200" /></div>
+                      <div className="bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-2">
+                        <InnovationSelect value={c.details?.innovation || ''} onChange={v => onUpdate(c.id, { details: { innovation: v } })} />
+                      </div>
+                    </div>
+                  }
+                />
+              ) : logEditMode ? (
                 /* ── 편집 모드: 인풋 폼 ── */
                 <div className="grid grid-cols-1 gap-1">
                   {([
@@ -2080,6 +2097,18 @@ function CustomerCard({
                 </div>
               )}
             </div>
+
+            {/* ── 가운데(넓게 보기): 해당 업종 체크 ── */}
+            {wide && (
+              <div className="p-4 md:h-full md:overflow-y-auto md:min-h-0 bg-white/50">
+                <p className="text-[10px] font-bold text-[#1B2A45] uppercase tracking-wide mb-2">업종별 체크</p>
+                <IncallWideSide
+                  readOnly={isTransferred}
+                  get={k => (isTransferred ? wideBase : logDraft)[k] ?? ''}
+                  set={(k, v) => setLogDraft(prev => ({ ...prev, [k]: v }))}
+                />
+              </div>
+            )}
 
             {/* ── 우측: 인콜결과 또는 자금팀 현황 ── */}
             <div className="p-4 space-y-4 md:h-full md:overflow-y-auto md:min-h-0">

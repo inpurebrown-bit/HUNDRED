@@ -1,4 +1,5 @@
 // 인콜일지 공통 인쇄 유틸 — 영업팀/관리팀/대표 모두 동일 레이아웃
+import { filledSections } from '@/lib/incallSchema'
 
 export interface PrintSection {
   title: string
@@ -332,5 +333,7 @@ export function buildCustomerSections(d: Record<string, any>, base: { name?: str
         { label: '기타자산', value: v('asset_other') || v('assets') },
       ],
     },
+    // 넓게 보기에서 새로 받는 항목(법인·제조·정보통신·특허 등) — 값이 있는 것만
+    ...filledSections(d),
   ]
 }

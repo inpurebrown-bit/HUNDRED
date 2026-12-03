@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { filledSections } from '@/lib/incallSchema'
 
 interface Props {
   customer: any
@@ -152,6 +153,19 @@ export default function CustomerReferencePanel({ customer, onClose, userName }: 
                 </div>
               ))}
             </div>
+            {filledSections(d).map(sec => (
+              <div key={sec.title}>
+                <p className="text-[10px] font-bold uppercase tracking-widest mb-1.5" style={{ color: sec.color }}>{sec.title} · 추가 확인</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {sec.fields.map(f => (
+                    <div key={f.label} className="bg-[#F8F6F1] rounded-lg px-3 py-2">
+                      <p className="text-[10px] text-[#1B2A45]/40 mb-0.5">{f.label}</p>
+                      <p className="text-xs font-semibold text-[#1B2A45] break-words">{f.value}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
             {INCALL_FIELDS.length === 0 && !customer.name && (
               <p className="text-sm text-gray-400 text-center py-8">인콜일지 데이터 없음</p>
             )}
