@@ -1896,7 +1896,7 @@ function CustomerCard({
           </div>}
 
           {/* 좌/우 2단 패널 */}
-          <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
+          <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,0.75fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
 
             {/* ── 좌측: 인콜일지 ── */}
             <div className="p-4 flex flex-col md:h-full md:min-h-0">

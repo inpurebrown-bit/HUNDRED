@@ -22,7 +22,7 @@ export interface ISide {
   groups: IGroup[]
 }
 
-const YN = ['有', '無']
+const YN = ['있음', '없음']
 
 // ── 왼쪽: 탭 없이 한 화면 (12칸 격자, 기본 4칸 = 한 줄에 3개) ──────────────
 export const LEFT_GROUPS: IGroup[] = [
@@ -156,7 +156,7 @@ export const SIDE_SECTIONS: ISide[] = [
   {
     id: 'ip', title: '특허 · 연구소 · 인증', hint: '있으면 작성',
     color: '#0f4c5c', bg: '#e6f2f4', border: '#5b9aa8',
-    auto: d => !!String(d.patent || '').trim() || d.patent_has === '有' || d.lab_has === '有',
+    auto: d => !!String(d.patent || '').trim() || d.patent_has === '있음' || d.lab_has === '있음',
     groups: [
       { title: '특허 (상표권·실용신안·디자인권)', cols: 12, fw: 6, fields: [
         { key: 'patent', label: '내용', w: 12 },

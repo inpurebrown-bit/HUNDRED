@@ -378,13 +378,13 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={td(GB)} colSpan={2} rowSpan={2}><Blank w={70} /></td>
             <td style={th(G, GB)} rowSpan={2}>기계/도구<br />(스마트기기)</td>
             <td style={td(GB)} colSpan={2} rowSpan={2}><Blank w={70} /></td>
-            <td style={td(GB)} rowSpan={2}><L>고객관리S/W</L><br /><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(GB)} rowSpan={2}><L>고객관리S/W</L><br /><Opt label="있음" /><Opt label="없음" /></td>
             <td style={td(GB)} colSpan={3} rowSpan={2}></td>
           </tr>
           <tr>
             <td style={th(G, GB)}>혼인여부</td>
             <td style={td(GB)}>
-              <Opt label="有" /><Opt label="無" />
+              <Opt label="있음" /><Opt label="없음" />
               <br /><L>자녀: </L><Blank w={24} />
             </td>
           </tr>
@@ -420,7 +420,7 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={td(GB)}><Blank w={44} /></td>
             <td style={th(G, GB)} colSpan={2}>특허권자</td>
             <td style={th(G, GB)}>등급</td>
-            <td style={td(GB)} colSpan={3}><L>가치평가&nbsp;</L><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(GB)} colSpan={3}><L>가치평가&nbsp;</L><Opt label="있음" /><Opt label="없음" /></td>
           </tr>
 
           {/* ━━ 제조 (주황) ━━ */}
@@ -472,7 +472,7 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={td(BB)} colSpan={5}><Blank w={190} /></td>
             <td style={th(B, BB)}>인력</td>
             <td style={td(BB)} colSpan={2}><Blank w={75} /></td>
-            <td style={td(BB)} colSpan={2}><L>실물확인&nbsp;</L><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(BB)} colSpan={2}><L>실물확인&nbsp;</L><Opt label="있음" /><Opt label="없음" /></td>
           </tr>
 
           {/* ━━ 법인 (보라) ━━ */}
@@ -480,9 +480,9 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
           <tr>
             <td rowSpan={5} style={th(P, PB, { fontSize: '0.9em' })}>법인</td>
             <td style={th(P, PB)}>실제경영자</td>
-            <td style={td(PB)}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 유/무</td>
-            <td style={td(PB)} colSpan={2}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} rowSpan={5}>재무<br />제표</td>
             <td style={th(P, PB)} colSpan={2}>영업이익</td>
             <td style={td(PB)} colSpan={4}><Opt label="흑자" /><Opt label="적자" /></td>
@@ -499,23 +499,23 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={th(P, PB)}>단독/공동/각시</td>
             <td style={td(PB)}><Opt label="단독" /><Opt label="공동" /><Opt label="각시" /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 주주여부</td>
-            <td style={td(PB)} colSpan={2}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>3년간 자본증자</td>
             <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
           </tr>
           <tr>
             <td style={th(P, PB)}>최근1년<br />대표자변경</td>
-            <td style={td(PB)}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 서로 매입출</td>
-            <td style={td(PB)} colSpan={2}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>가수금 / 가지급금</td>
             <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
           </tr>
           <tr>
             <td style={th(P, PB)}>임원 사고</td>
-            <td style={td(PB)}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 세금체납</td>
-            <td style={td(PB)} colSpan={2}><Opt label="有" /><Opt label="無" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
             <td style={th(P, PB)} colSpan={2}>단기/장기 차입금</td>
             <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
           </tr>
