@@ -292,7 +292,7 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={td(GB)}><L>25년</L><br /><Val v={d.revenue_2025} /></td>
             <td style={td(GB)}><L>24년</L><br /><Val v={d.revenue_2024} /></td>
             <td style={td(GB)}><L>23년</L><br /><Val v={d.revenue_2023} /></td>
-            <td style={td(GB)}><L>22년</L><br /><Blank w={40} /></td>
+            <td style={td(GB)}><L>22년</L><br /><Val v={d.revenue_2022} /></td>
             <td style={td(GB, { padding: p })} colSpan={3}></td>
           </tr>
           <tr>
@@ -326,7 +326,7 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
           </tr>
           <tr>
             <td style={th(G, GB)}>사업내용</td>
-            <td style={td(GB, { minHeight: 20 })} colSpan={11}><Val v={d.real_work || d.business_description} /></td>
+            <td style={td(GB, { minHeight: 20 })} colSpan={11}><Val v={[d.real_work || d.business_description, d.other_biz === '있음' && d.other_biz_note ? '[별도 사업장] ' + d.other_biz_note : ''].filter(Boolean).join('   ')} /></td>
           </tr>
 
           {/* ━━ 기대출 ━━ */}
@@ -354,8 +354,8 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={th(G, GB)}>담보 대출</td>
             <td style={td(GB)} colSpan={4}><Val v={d.loan_mortgage} /></td>
             <td style={td(GB)}><L>세무서(연락처)</L><br /><Blank w={48} /></td>
-            <td style={td(GB)}><L>회생여부</L><br /><Blank w={36} /></td>
-            <td style={td(GB)}><L>별도사업자</L><br /><Blank w={36} /></td>
+            <td style={td(GB)}><L>회생여부</L><br /><Opt label="있음" checked={d.rehab === '있음'} /><Opt label="없음" checked={d.rehab === '없음'} /></td>
+            <td style={td(GB)}><L>별도사업자</L><br /><Opt label="있음" checked={d.other_biz === '있음'} /><Opt label="없음" checked={d.other_biz === '없음'} /></td>
             <td style={td(GB)} colSpan={4}></td>
           </tr>
 
@@ -367,8 +367,8 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={th(G, GB)}>수출</td>
             <td style={td(GB)} colSpan={2}><L>직원채용예정</L><br /><Blank w={65} /></td>
             <td style={td(GB)} colSpan={2}><L>수출실적증명</L><br /><Blank w={65} /></td>
-            <td style={td(GB)}><L>회생여부</L><br /><Blank w={40} /></td>
-            <td style={td(GB)}><L>별도사업자</L><br /><Blank w={40} /></td>
+            <td style={td(GB)}><L>회생여부</L><br /><Opt label="있음" checked={d.rehab === '있음'} /><Opt label="없음" checked={d.rehab === '없음'} /></td>
+            <td style={td(GB)}><L>별도사업자</L><br /><Opt label="있음" checked={d.other_biz === '있음'} /><Opt label="없음" checked={d.other_biz === '없음'} /></td>
             <td style={td(GB)} colSpan={3}></td>
           </tr>
           <tr>
@@ -415,12 +415,12 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
             <td style={th(G, GB)}>내용</td>
             <td style={td(GB)}><Val v={d.patent} /></td>
             <td style={th(G, GB)}>등록원</td>
-            <td style={td(GB)}><Blank w={44} /></td>
+            <td style={td(GB)}><Val v={d.patent_reg} /></td>
             <td style={th(G, GB)}>매출 영향</td>
-            <td style={td(GB)}><Blank w={44} /></td>
+            <td style={td(GB)}><Val v={d.patent_effect} /></td>
             <td style={th(G, GB)} colSpan={2}>특허권자</td>
             <td style={th(G, GB)}>등급</td>
-            <td style={td(GB)} colSpan={3}><L>가치평가&nbsp;</L><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(GB)} colSpan={3}><L>가치평가&nbsp;</L><Opt label="있음" checked={d.patent_value === '있음'} /><Opt label="없음" checked={d.patent_value === '없음'} /></td>
           </tr>
 
           {/* ━━ 제조 (주황) ━━ */}
@@ -428,28 +428,28 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
           <tr>
             <td rowSpan={3} style={th(O, OB, { fontSize: '0.9em' })}>제조</td>
             <td style={th(O, OB)}>제작 방식</td>
-            <td style={td(OB)}><Opt label="시장" /><Opt label="주문" /></td>
+            <td style={td(OB)}><Opt label="시장" checked={d.mfg_mode === '시장'} /><Opt label="주문" checked={d.mfg_mode === '주문'} /></td>
             <td style={th(O, OB)} rowSpan={2}>기계</td>
             <td style={th(O, OB)}>설비</td>
             <td style={th(O, OB)}>종류</td>
             <td style={th(O, OB)}>가격</td>
-            <td style={td(OB)} colSpan={5}>거래 내역 <Blank w={100} /></td>
+            <td style={td(OB)} colSpan={5}>거래 내역 <Val v={d.mfg_trade} /></td>
             <td style={td(OB)}></td>
           </tr>
           <tr>
             <td style={th(O, OB)}>직접/OEM/ODM</td>
-            <td style={td(OB)}><Opt label="직접" /><Opt label="OEM" /><Opt label="ODM" /></td>
-            <td style={td(OB)}><Blank w={36} /></td>
-            <td style={td(OB)}><Blank w={36} /></td>
-            <td style={td(OB)}><Blank w={36} /></td>
-            <td style={td(OB)} colSpan={4}><L>공장: </L><Opt label="자가" /><Opt label="임차" />&nbsp;<L>시세: </L><Blank w={52} /></td>
+            <td style={td(OB)}><Opt label="직접" checked={d.mfg_oem === '직접'} /><Opt label="OEM" checked={d.mfg_oem === 'OEM'} /><Opt label="ODM" checked={d.mfg_oem === 'ODM'} /></td>
+            <td style={td(OB)}><Val v={d.mfg_equip} /></td>
+            <td style={td(OB)}></td>
+            <td style={td(OB)}><Val v={d.mfg_price} /></td>
+            <td style={td(OB)} colSpan={4}><L>공장: </L><Opt label="자가" checked={d.mfg_factory === '자가'} /><Opt label="임차" checked={d.mfg_factory === '임차'} />&nbsp;<L>시세: </L><Val v={d.mfg_factory_val} /></td>
             <td style={td(OB)} colSpan={2}></td>
           </tr>
           <tr>
             <td style={th(O, OB)}>판매처</td>
-            <td style={td(OB)} colSpan={3}><Opt label="B2B" /><Opt label="B2C" />&nbsp;<Blank w={80} /></td>
+            <td style={td(OB)} colSpan={3}><Opt label="B2B" checked={d.mfg_sales === 'B2B'} /><Opt label="B2C" checked={d.mfg_sales === 'B2C'} />&nbsp;<Val v={d.mfg_sales_note} /></td>
             <td style={th(O, OB)} colSpan={2}>제품매출 비중</td>
-            <td style={td(OB)} colSpan={6}><L>OEM </L><Blank w={24} />%&nbsp;<L>ODM </L><Blank w={24} />%&nbsp;<L>기타 </L><Blank w={24} />%</td>
+            <td style={td(OB)} colSpan={6}><L>OEM </L><Val v={d.mfg_ratio_oem} />%&nbsp;<L>ODM </L><Val v={d.mfg_ratio_odm} />%&nbsp;<L>기타 </L><Val v={d.mfg_ratio_etc} />%</td>
           </tr>
 
           {/* ━━ 정보통신 (파랑) ━━ */}
@@ -457,22 +457,22 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
           <tr>
             <td rowSpan={2} style={th(B, BB, { fontSize: '0.9em' })}>정보<br />통신</td>
             <td style={th(B, BB)}>개발 단계</td>
-            <td style={td(BB)}><Opt label="전" /><Opt label="중" /><Opt label="후" /></td>
+            <td style={td(BB)}><Opt label="전" checked={d.ict_stage === '전'} /><Opt label="중" checked={d.ict_stage === '중'} /><Opt label="후" checked={d.ict_stage === '후'} /></td>
             <td style={th(B, BB)}>사업화 계획</td>
-            <td style={td(BB)}><Blank w={44} /></td>
+            <td style={td(BB)}><Val v={d.ict_plan} /></td>
             <td style={th(B, BB)}>제작팀</td>
-            <td style={td(BB)}><Opt label="자체" /><Opt label="외주" /></td>
+            <td style={td(BB)}><Opt label="자체" checked={d.ict_team === '자체'} /><Opt label="외주" checked={d.ict_team === '외주'} /></td>
             <td style={th(B, BB)}>인력/경력</td>
-            <td style={td(BB)}><Blank w={36} /></td>
+            <td style={td(BB)}><Val v={d.ict_staff} /></td>
             <td style={th(B, BB)}>발생매출</td>
-            <td style={td(BB)} colSpan={3}><Opt label="자점" /><Opt label="대여" /></td>
+            <td style={td(BB)} colSpan={3}><Opt label="자점" checked={d.ict_revenue === '자점'} /><Opt label="대여" checked={d.ict_revenue === '대여'} /></td>
           </tr>
           <tr>
             <td style={th(B, BB)}>제목 및 진도율</td>
-            <td style={td(BB)} colSpan={5}><Blank w={190} /></td>
+            <td style={td(BB)} colSpan={5}><Val v={d.ict_title} /></td>
             <td style={th(B, BB)}>인력</td>
             <td style={td(BB)} colSpan={2}><Blank w={75} /></td>
-            <td style={td(BB)} colSpan={2}><L>실물확인&nbsp;</L><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(BB)} colSpan={2}><L>실물확인&nbsp;</L><Opt label="있음" checked={d.ict_real === '있음'} /><Opt label="없음" checked={d.ict_real === '없음'} /></td>
           </tr>
 
           {/* ━━ 법인 (보라) ━━ */}
@@ -480,44 +480,44 @@ function JournalBody({ d, company, name, phone, dateStr, corpType, isPrint }: Bo
           <tr>
             <td rowSpan={5} style={th(P, PB, { fontSize: '0.9em' })}>법인</td>
             <td style={th(P, PB)}>실제경영자</td>
-            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)}><Opt label="있음" checked={d.corp_real_mgr === '있음'} /><Opt label="없음" checked={d.corp_real_mgr === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 유/무</td>
-            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" checked={d.rel_has === '있음'} /><Opt label="없음" checked={d.rel_has === '없음'} /></td>
             <td style={th(P, PB)} rowSpan={5}>재무<br />제표</td>
             <td style={th(P, PB)} colSpan={2}>영업이익</td>
-            <td style={td(PB)} colSpan={4}><Opt label="흑자" /><Opt label="적자" /></td>
+            <td style={td(PB)} colSpan={4}><Opt label="흑자" checked={d.fs_profit === '흑자'} /><Opt label="적자" checked={d.fs_profit === '적자'} /></td>
           </tr>
           <tr>
             <td style={th(P, PB)}>최대주주</td>
-            <td style={td(PB)}><Blank w={55} /></td>
+            <td style={td(PB)}><Val v={d.corp_major} /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 대표자</td>
-            <td style={td(PB)} colSpan={2}><Blank w={55} /></td>
+            <td style={td(PB)} colSpan={2}><Val v={d.rel_rep} /></td>
             <td style={th(P, PB)} colSpan={2}>자본금 (5천이상)</td>
-            <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
+            <td style={td(PB)} colSpan={4}><Val v={d.fs_capital} /></td>
           </tr>
           <tr>
-            <td style={th(P, PB)}>단독/공동/각시</td>
-            <td style={td(PB)}><Opt label="단독" /><Opt label="공동" /><Opt label="각시" /></td>
+            <td style={th(P, PB)}>단독/공동/각자</td>
+            <td style={td(PB)}><Opt label="단독" checked={d.corp_rep_type === '단독'} /><Opt label="공동" checked={d.corp_rep_type === '공동'} /><Opt label="각자" checked={d.corp_rep_type === '각자'} /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 주주여부</td>
-            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" checked={d.rel_holder === '있음'} /><Opt label="없음" checked={d.rel_holder === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>3년간 자본증자</td>
-            <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
+            <td style={td(PB)} colSpan={4}><Val v={d.fs_increase} /></td>
           </tr>
           <tr>
             <td style={th(P, PB)}>최근1년<br />대표자변경</td>
-            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)}><Opt label="있음" checked={d.corp_rep_change === '있음'} /><Opt label="없음" checked={d.corp_rep_change === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 서로 매입출</td>
-            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" checked={d.rel_trade === '있음'} /><Opt label="없음" checked={d.rel_trade === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>가수금 / 가지급금</td>
-            <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
+            <td style={td(PB)} colSpan={4}><Val v={d.fs_suspense} /></td>
           </tr>
           <tr>
             <td style={th(P, PB)}>임원 사고</td>
-            <td style={td(PB)}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)}><Opt label="있음" checked={d.corp_exec_issue === '있음'} /><Opt label="없음" checked={d.corp_exec_issue === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>관계회사 세금체납</td>
-            <td style={td(PB)} colSpan={2}><Opt label="있음" /><Opt label="없음" /></td>
+            <td style={td(PB)} colSpan={2}><Opt label="있음" checked={d.rel_tax === '있음'} /><Opt label="없음" checked={d.rel_tax === '없음'} /></td>
             <td style={th(P, PB)} colSpan={2}>단기/장기 차입금</td>
-            <td style={td(PB)} colSpan={4}><Blank w={50} /></td>
+            <td style={td(PB)} colSpan={4}><Val v={d.fs_debt} /></td>
           </tr>
 
         </tbody>

@@ -15,6 +15,7 @@ import { contractWeight } from '@/lib/supplyRules'
 import { qtyText, cnt, kstYm } from '@/lib/salesUnit'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import { filledSections } from '@/lib/incallSchema'
+import { IncallWideLeft, IncallWideSide } from '@/components/sales/IncallWide'
 import ConsultingReportTab from './ConsultingReportTab'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
@@ -1817,173 +1818,37 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                   </div>
                 </div>
 
-                {/* ── 섹션별 필드 그리드 ── */}
-                {sections.map(sec => (
-                  <div key={sec.title} className="mb-0">
-                    <div className={`${sec.bg} px-3 py-1.5`}>
-                      <span className={`text-[10px] font-bold ${sec.textColor} tracking-wide`}>{sec.title}</span>
-                    </div>
-                    <div className="divide-y divide-gray-50">
-                      {sec.fields.map((row, ri) => (
-                        <div key={ri} className={`grid gap-0 divide-x divide-gray-50 ${row.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                          {row.map(([label, k, val]: any) => {
-                            const isLongText = k === 'real_work' || k === 'solution'
-                            return (
-                            <div key={k} className={`flex ${isLongText ? 'items-start' : 'items-center'} px-3 py-2 hover:bg-gray-50 transition-colors`}>
-                              <span className="text-[10px] text-gray-400 font-medium w-[58px] shrink-0 pt-0.5">{label}</span>
-                              {incallEditing ? (
-                                isLongText ? (
-                                  <textarea
-                                    value={val}
-                                    onChange={e => incallField(k, e.target.value)}
-                                    placeholder="—"
-                                    rows={3}
-                                    className="flex-1 text-xs font-semibold text-[#1B2A45] bg-white border border-violet-300 rounded px-1.5 py-1 focus:outline-none focus:border-violet-500 resize-y"
-                                  />
-                                ) : (
-                                  <input
-                                    type="text"
-                                    value={k === 'phone' ? autoHyphenPhone(val) : val}
-                                    onChange={e => incallField(k, k === 'phone' ? autoHyphenPhone(e.target.value) : e.target.value)}
-                                    placeholder={k === 'phone' ? '010-0000-0000' : '—'}
-                                    className="flex-1 text-xs font-semibold text-[#1B2A45] bg-transparent border-b border-violet-300 focus:outline-none focus:border-violet-500 px-0.5 py-0"
-                                  />
-                                )
-                              ) : (
-                                <span className={`flex-1 text-xs font-semibold ${val ? 'text-[#1B2A45]' : 'text-gray-300'} whitespace-pre-wrap break-words`}>
-                                  {k === 'phone' ? (val ? formatPhone(val) : '—') : (val || '—')}
-                                </span>
-                              )}
-                            </div>
-                            )
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                {/* ── 넓게 보기에서 영업팀이 적은 추가 확인 항목 (읽기 전용) ── */}
-                {filledSections({ ...cd, ...ij }).map(sec => (
-                  <div key={sec.title}>
-                    <div className="px-3 py-1.5" style={{ background: sec.color }}><span className="text-[10px] font-bold text-white tracking-wide">{sec.title} · 추가 확인</span></div>
-                    <div className="grid grid-cols-2 divide-y divide-gray-50">
-                      {sec.fields.map(f => (
-                        <div key={f.label} className="flex items-start px-3 py-2">
-                          <span className="text-[10px] text-gray-400 font-medium w-[78px] shrink-0 pt-0.5">{f.label}</span>
-                          <span className="flex-1 text-xs font-semibold text-[#1B2A45] whitespace-pre-wrap break-words">{f.value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                {/* ── 자산여부 파악 ── */}
+                {/* ── 영업팀 인콜일지와 같은 양식 (수정 버튼을 눌러야 고칠 수 있음) ── */}
                 {(() => {
-                  const homeType  = gv('asset_home_type',  cd.asset_home_type  || '')
-                  const homeVal   = gv('asset_home_value', cd.asset_home_value || '')
-                  const bizType   = gv('asset_biz_type',   cd.asset_biz_type   || '')
-                  const bizVal    = gv('asset_biz_value',  cd.asset_biz_value  || '')
-                  const other     = gv('asset_other',      cd.asset_other      || cd.assets || '')
-                  const TYPES = [{ k: '', l: '미확인' }, { k: 'owned', l: '자가' }, { k: 'rented', l: '임차' }] as const
+                  const fb: Record<string, any> = { loan_kibo: cd.loan_kibo || cd.loan_policy, loan_other: cd.loan_other || cd.loan_credit, credit_kcb: cd.credit_kcb || cd.credit_score, tax_status: cd.tax_status || cd.tax_delinquency, years_in_business: cd.years_in_business || cd.biz_size }
+                  const wget = (k: string): string => {
+                    if (k === 'name') return String(gv('representative', local.customers?.name || ''))
+                    if (k === 'phone') return String(gv('phone', formatPhone(local.customers?.phone || '')))
+                    if (k === 'company') return String(gv('company', cd.company || local.customers?.company || local.customers?.name || ''))
+                    return String(gv(k, fb[k] !== undefined ? fb[k] : cd[k]) ?? '')
+                  }
+                  const wset = (k: string, v: string) => incallField(k === 'name' ? 'representative' : k, v)
                   return (
-                    <div className="mb-0">
-                      <div className="bg-teal-700 px-3 py-1.5">
-                        <span className="text-[10px] font-bold text-white tracking-wide">자산여부 파악</span>
-                      </div>
-                      <div className="px-3 py-2 space-y-2">
-                        {/* 자택 */}
-                        <div>
-                          <span className="text-[10px] text-gray-400 font-medium block mb-1">자택</span>
-                          {incallEditing ? (
-                            <div className="space-y-1">
-                              <div className="flex gap-1">
-                                {TYPES.map(({ k, l }) => (
-                                  <button key={k} type="button" onClick={() => incallField('asset_home_type', k)}
-                                    className={`flex-1 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
-                                      homeType === k
-                                        ? k === 'owned' ? 'bg-sky-500 text-white border-sky-500'
-                                          : k === 'rented' ? 'bg-orange-400 text-white border-orange-400'
-                                          : 'bg-gray-300 text-gray-600 border-gray-300'
-                                        : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'
-                                    }`}>{l}</button>
-                                ))}
-                              </div>
-                              {homeType !== '' && (
-                                <input type="text" value={homeVal} onChange={e => incallField('asset_home_value', e.target.value)}
-                                  placeholder={homeType === 'owned' ? '시세 (예: 3억)' : '보증금 (예: 5천만)'}
-                                  className="w-full text-xs font-semibold text-[#1B2A45] bg-transparent border-b border-violet-300 focus:outline-none focus:border-violet-500 px-0.5 py-0" />
-                              )}
-                            </div>
-                          ) : (
-                            <span className={`text-xs font-semibold ${homeType ? 'text-[#1B2A45]' : 'text-gray-300'}`}>
-                              {homeType === 'owned' ? `자가 · 시세 ${homeVal || '—'}` : homeType === 'rented' ? `임차 · 보증금 ${homeVal || '—'}` : '—'}
-                            </span>
-                          )}
-                        </div>
-                        {/* 사업장 */}
-                        <div>
-                          <span className="text-[10px] text-gray-400 font-medium block mb-1">사업장</span>
-                          {incallEditing ? (
-                            <div className="space-y-1">
-                              <div className="flex gap-1">
-                                {TYPES.map(({ k, l }) => (
-                                  <button key={k} type="button" onClick={() => incallField('asset_biz_type', k)}
-                                    className={`flex-1 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
-                                      bizType === k
-                                        ? k === 'owned' ? 'bg-sky-500 text-white border-sky-500'
-                                          : k === 'rented' ? 'bg-orange-400 text-white border-orange-400'
-                                          : 'bg-gray-300 text-gray-600 border-gray-300'
-                                        : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'
-                                    }`}>{l}</button>
-                                ))}
-                              </div>
-                              {bizType !== '' && (
-                                <input type="text" value={bizVal} onChange={e => incallField('asset_biz_value', e.target.value)}
-                                  placeholder={bizType === 'owned' ? '시세 (예: 2억)' : '보증금 (예: 3천만)'}
-                                  className="w-full text-xs font-semibold text-[#1B2A45] bg-transparent border-b border-violet-300 focus:outline-none focus:border-violet-500 px-0.5 py-0" />
-                              )}
-                            </div>
-                          ) : (
-                            <span className={`text-xs font-semibold ${bizType ? 'text-[#1B2A45]' : 'text-gray-300'}`}>
-                              {bizType === 'owned' ? `자가 · 시세 ${bizVal || '—'}` : bizType === 'rented' ? `임차 · 보증금 ${bizVal || '—'}` : '—'}
-                            </span>
-                          )}
-                        </div>
-                        {/* 기타 */}
-                        <div>
-                          <span className="text-[10px] text-gray-400 font-medium block mb-1">기타 자산</span>
-                          {incallEditing ? (
-                            <input type="text" value={other} onChange={e => incallField('asset_other', e.target.value)}
-                              placeholder="차량, 주식, 기타"
-                              className="w-full text-xs font-semibold text-[#1B2A45] bg-transparent border-b border-violet-300 focus:outline-none focus:border-violet-500 px-0.5 py-0" />
-                          ) : (
-                            <span className={`text-xs font-semibold ${other ? 'text-[#1B2A45]' : 'text-gray-300'}`}>{other || '—'}</span>
-                          )}
-                        </div>
-                      </div>
+                    <div className="p-3 space-y-4 bg-[#FAFAF8]">
+                      <IncallWideLeft compact readOnly={!incallEditing} get={wget} set={wset}
+                        extra={
+                          <div className="mb-5">
+                            <div className="mb-2.5 px-1"><span className="text-[14px] font-bold text-[#0b2140]" style={{ fontFamily: '"Noto Serif KR","Batang",serif' }}>혁신요건</span></div>
+                            {incallEditing ? (
+                              <InnovationSelect value={innovationVal} onChange={v => incallField('innovation', v)} />
+                            ) : (
+                              innovationVal
+                                ? <div className="flex flex-wrap gap-1.5">{innovationVal.split(',').map((x: string) => x.trim()).filter((x: string) => Boolean(x)).map((x: string) => (
+                                    <span key={x} className="bg-[#0b2140] text-[#e6d4a3] px-3 py-1 rounded-full text-[12px] font-semibold">{x}</span>
+                                  ))}</div>
+                                : <span className="text-xs font-semibold text-gray-300">—</span>
+                            )}
+                          </div>
+                        } />
+                      <IncallWideSide compact readOnly={!incallEditing} get={wget} set={wset} />
                     </div>
                   )
                 })()}
-
-                {/* ── 혁신성장촉진자금 ── */}
-                <div className="mb-0">
-                  <div className="bg-emerald-700 px-3 py-1.5">
-                    <span className="text-[10px] font-bold text-white tracking-wide">혁신성장촉진자금</span>
-                  </div>
-                  <div className="px-3 py-2 hover:bg-gray-50 transition-colors">
-                    <span className="text-[10px] text-gray-400 font-medium block mb-1">혁신요건</span>
-                    {incallEditing ? (
-                      <InnovationSelect value={innovationVal} onChange={v => incallField('innovation', v)} />
-                    ) : (
-                      innovationVal
-                        ? <div className="flex flex-wrap gap-1">{innovationVal.split(',').map((s: string) => s.trim()).filter((s: string) => Boolean(s)).map((s: string) => (
-                            <span key={s} className="bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded text-[10px] font-semibold">{s}</span>
-                          ))}</div>
-                        : <span className="text-xs font-semibold text-gray-300">—</span>
-                    )}
-                  </div>
-                </div>
 
                 {/* ── 일시적경영애로자금 ── */}
                 {(() => {

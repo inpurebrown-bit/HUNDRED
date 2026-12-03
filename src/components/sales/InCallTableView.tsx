@@ -1766,11 +1766,11 @@ function CustomerCard({
           {/* 넓게 보기 손잡이 — 패널 바깥 왼쪽에 붙여 내용을 가리지 않는다 */}
           <button type="button" onClick={toggleWide} title={wide ? '좁게 접기' : '인콜일지 넓게 펼치기'}
             className="hidden lg:flex fixed top-1/2 -translate-y-1/2 z-[201] w-7 h-16 items-center justify-center rounded-l-xl bg-[#0b2140] text-[#e6d4a3] text-xl font-black shadow-lg hover:bg-[#143063] active:scale-95"
-            style={{ right: wide ? '97vw' : 'clamp(620px, 34vw, 960px)' }}>
+            style={{ right: wide ? '97vw' : 'clamp(620px, 34vw, 960px)', transition: 'right 280ms cubic-bezier(.22,.8,.3,1)' }}>
             <span className={wide ? '' : 'hc-nudge'}>{wide ? '>' : '<'}</span>
           </button>
           {/* 우측 슬라이딩 패널 */}
-          <div ref={expandedRef} className={`fixed top-0 right-0 bottom-0 w-full ${wide ? 'lg:w-[97vw]' : 'md:w-[34vw] md:min-w-[620px] md:max-w-[960px]'} bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl`} style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div ref={expandedRef} className={`fixed top-0 right-0 bottom-0 w-full md:w-[var(--pw)] bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl`} style={{ WebkitOverflowScrolling: 'touch', ['--pw' as any]: wide ? '97vw' : 'clamp(620px, 34vw, 960px)', transition: 'width 280ms cubic-bezier(.22,.8,.3,1)' }}>
 
           {/* 상단 액션 바: 1줄 = 업체명, 2줄 = 상태 옮기기(왼쪽) · 문서(오른쪽) */}
           <div className="sticky md:static top-0 shrink-0 px-4 pt-3 pb-2.5 border-b border-gray-100 bg-white z-20">
