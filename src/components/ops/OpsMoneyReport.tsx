@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { kstHM } from '@/lib/kstTime'
 
 type Case = any
-type Expect = { on?: boolean; amount?: number; when?: 'week' | 'month' | 'later'; at?: string }
+type Expect = { on?: boolean; amount?: number; when?: 'week' | 'month' | 'later'; at?: string; memo?: string }
 type BigNote = { at: string; by: string; text: string }
 
 const nameOf = (c: Case) => c.customers?.details?.company || c.customers?.company || c.customers?.name || '—'
@@ -85,7 +85,7 @@ export default function OpsMoneyReport({ userName, activeCases, onSaveDetails }:
         approval_count: beforeOk.length, approval_names: beforeOk.map(nameOf),
         payment_count: pay.length, payment_names: pay.map(nameOf),
       },
-      expectations: exs.map(x => ({ caseId: x.c.id, company: nameOf(x.c), institution: x.c.institution || '', amount: x.e.amount || 0, when: x.e.when || 'month' })),
+      expectations: exs.map(x => ({ caseId: x.c.id, company: nameOf(x.c), institution: x.c.institution || '', amount: x.e.amount || 0, when: x.e.when || 'month', memo: (x.e.memo || '').trim() })),
       expected_week: weekTotal, expected_month: monthTotal, balance_week: bal.week, balance_month: bal.month,
       big_cases: activeCases.filter(c => c.details?.big?.on).map(c => ({ company: nameOf(c), size: c.details.big.size || 0, last_note: (c.details.big.notes || []).slice(-1)[0]?.text || '' })),
       special_notes: '', form_version: 'money-v1',
@@ -161,6 +161,9 @@ export default function OpsMoneyReport({ userName, activeCases, onSaveDetails }:
                       className="w-32 text-right tabular-nums border border-gray-200 rounded-lg px-2 py-1.5 text-sm disabled:bg-gray-50" />
                     <span className="text-xs text-gray-400">원</span>
                   </div>
+                  <input disabled={!e.on} value={e.memo || ''} maxLength={200} placeholder="메모 (예: 실사 12/5, 보정 중)"
+                    onChange={ev => setEx(c, { memo: ev.target.value }, false)} onBlur={() => onSaveDetails(c.id, { expect: ex(c) })}
+                    className="flex-1 min-w-[160px] border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm disabled:bg-gray-50" />
                   <div className="flex gap-1">
                     {([['week', '이번주'], ['month', '이번달'], ['later', '그 이후']] as const).map(([k, l]) => (
                       <button key={k} type="button" disabled={!e.on} onClick={() => setEx(c, { when: k })}
@@ -200,13 +203,13 @@ export default function OpsMoneyReport({ userName, activeCases, onSaveDetails }:
             <p className="text-sm font-black text-[#1B2A45] mb-1">큰건 추가 <span className="font-normal text-xs text-gray-400">· 매출 규모가 큰 업체를 골라 진행 상황을 따로 적습니다</span></p>
             <div className="flex gap-2">
               <div className="flex-1 relative">
-                <input value={bigQ} onChange={e => { setBigQ(e.target.value); setBigAdd(''); setBigQ('') }} placeholder="업체명 검색 (일부만 쳐도 됩니다)" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                <input value={bigQ} onChange={e => { setBigQ(e.target.value); setBigAdd('') }} placeholder="업체명 검색 (일부만 쳐도 됩니다)" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                 {bigQ.trim() && !bigAdd && (
                   <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
-                    {activeCases.filter(c => !c.details?.big?.on && nameOf(c).replace(/s/g, '').toLowerCase().includes(bigQ.trim().replace(/s/g, '').toLowerCase())).slice(0, 12).map(c => (
+                    {activeCases.filter(c => !c.details?.big?.on && nameOf(c).replace(/\s/g, '').toLowerCase().includes(bigQ.trim().replace(/\s/g, '').toLowerCase())).slice(0, 12).map(c => (
                       <button key={c.id} type="button" onClick={() => { setBigAdd(c.id); setBigQ(nameOf(c)) }} className="block w-full text-left px-3 py-2 text-sm hover:bg-violet-50">{nameOf(c)}</button>
                     ))}
-                    {!activeCases.some(c => !c.details?.big?.on && nameOf(c).replace(/s/g, '').toLowerCase().includes(bigQ.trim().replace(/s/g, '').toLowerCase())) && <p className="px-3 py-2 text-xs text-gray-400">맞는 업체가 없습니다</p>}
+                    {!activeCases.some(c => !c.details?.big?.on && nameOf(c).replace(/\s/g, '').toLowerCase().includes(bigQ.trim().replace(/\s/g, '').toLowerCase())) && <p className="px-3 py-2 text-xs text-gray-400">맞는 업체가 없습니다</p>}
                   </div>
                 )}
               </div>

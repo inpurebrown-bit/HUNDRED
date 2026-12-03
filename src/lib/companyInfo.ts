@@ -18,7 +18,7 @@ export const COMPANY = {
   privacyContact: '',        // 개인정보 보호책임자 연락처(이메일/전화). 비우면 대표 연락처 사용
 } as const
 
-export const LEGAL_VERSION = '2026-09-29'
+export const LEGAL_VERSION = '2026-12-03'
 // 상담 종료 후 개인정보 보유 기간(개월) — 약관 문구에 사용
 export const RETENTION_MONTHS = 12
 

@@ -119,7 +119,7 @@ export default function OpsMinutesTab() {
                       {(d.expectations || []).length === 0 ? <p className="text-[11px] text-gray-300 pl-1">없음</p> : (
                         <div className="space-y-1">{(d.expectations || []).map((e: any, i: number) => (
                           <div key={i} className="flex items-center justify-between bg-slate-50/70 rounded-lg px-2.5 py-1.5">
-                            <span className="text-[12px] font-bold text-gray-800">{e.company} <span className="font-normal text-gray-400">{e.institution}</span></span>
+                            <span className="text-[12px] font-bold text-gray-800">{e.company} <span className="font-normal text-gray-400">{e.institution}</span>{e.memo && <span className="ml-1.5 font-normal text-gray-500">· {e.memo}</span>}</span>
                             <span className="text-[12px] font-black text-amber-700">{man(e.amount)} <span className="text-[10px] font-bold text-gray-500">· {WHEN[e.when] || e.when}</span></span>
                           </div>
                         ))}</div>
