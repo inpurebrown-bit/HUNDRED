@@ -1763,13 +1763,14 @@ function CustomerCard({
         <>
           {/* 배경 오버레이 */}
           <div className="fixed inset-0 bg-black/40 z-[199]" onClick={() => onExpand(null)} />
-          {/* 우측 슬라이딩 패널 */}
-          <div ref={expandedRef} className={`fixed top-0 right-0 bottom-0 w-full ${wide ? 'lg:w-[97vw]' : 'md:w-[34vw] md:min-w-[620px] md:max-w-[960px]'} transition-[width] duration-300 bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl`} style={{ WebkitOverflowScrolling: 'touch' }}>
-          {/* 넓게 보기 손잡이 — 왼쪽 가운데에서 옆으로 통통 튄다 */}
+          {/* 넓게 보기 손잡이 — 패널 바깥 왼쪽에 붙여 내용을 가리지 않는다 */}
           <button type="button" onClick={toggleWide} title={wide ? '좁게 접기' : '인콜일지 넓게 펼치기'}
-            className="hidden lg:flex absolute left-0 top-1/2 -translate-y-1/2 z-30 w-7 h-16 items-center justify-center rounded-r-xl bg-[#0b2140] text-[#e6d4a3] text-xl font-black shadow-lg hover:bg-[#143063]">
+            className="hidden lg:flex fixed top-1/2 -translate-y-1/2 z-[201] w-7 h-16 items-center justify-center rounded-l-xl bg-[#0b2140] text-[#e6d4a3] text-xl font-black shadow-lg hover:bg-[#143063] active:scale-95"
+            style={{ right: wide ? '97vw' : 'clamp(620px, 34vw, 960px)' }}>
             <span className={wide ? '' : 'hc-nudge'}>{wide ? '>' : '<'}</span>
           </button>
+          {/* 우측 슬라이딩 패널 */}
+          <div ref={expandedRef} className={`fixed top-0 right-0 bottom-0 w-full ${wide ? 'lg:w-[97vw]' : 'md:w-[34vw] md:min-w-[620px] md:max-w-[960px]'} bg-[#FAFAF8] z-[200] flex flex-col overflow-y-auto overscroll-contain md:overflow-hidden shadow-2xl`} style={{ WebkitOverflowScrolling: 'touch' }}>
 
           {/* 상단 액션 바: 1줄 = 업체명, 2줄 = 상태 옮기기(왼쪽) · 문서(오른쪽) */}
           <div className="sticky md:static top-0 shrink-0 px-4 pt-3 pb-2.5 border-b border-gray-100 bg-white z-20">
@@ -1783,6 +1784,15 @@ function CustomerCard({
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${getOpsStageStyle(opsStatus.stage).bg}`}>
                   {getOpsStageStyle(opsStatus.stage).label}
                 </span>
+              )}
+              {wide && (
+                <div className="flex items-center gap-1.5 ml-3">
+                  {(['직가', '공가'] as const).map(opt => (
+                    <button key={opt} type="button" onClick={() => selectLeadType(opt)}
+                      className={`px-3.5 py-1 rounded-full text-[11px] font-bold border ${leadType === opt ? (opt === '직가' ? 'bg-sky-500 text-white border-sky-500' : 'bg-amber-400 text-white border-amber-400') : 'bg-white text-gray-500 border-gray-300 hover:border-gray-500'}`}>{opt}</button>
+                  ))}
+                  {!leadType && <span className="text-[10px] font-bold text-red-500">← 직가/공가 먼저 선택</span>}
+                </div>
               )}
               <button type="button" onClick={() => onExpand(null)} aria-label="닫기"
                 className="ml-auto shrink-0 w-8 h-8 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 text-base font-bold">✕</button>
@@ -1864,7 +1874,7 @@ function CustomerCard({
             </div>
           </div>
 
-          <div className="shrink-0 px-4 pt-3 pb-2 bg-white/70 border-b border-[#e4e7ee]">
+          {!wide && <div className="shrink-0 px-4 pt-3 pb-2 bg-white/70 border-b border-[#e4e7ee]">
           {/* 직가/공가 — 패널 최상단 (먼저 선택해야 아래 기입 가능) */}
           <div className={`flex items-center gap-2 border rounded-xl px-4 py-2.5 shadow-sm transition-colors ${leadType ? 'bg-gradient-to-r from-[#0e2446] to-[#0a1b36] border-transparent' : 'bg-red-50 border-red-300'}`}>
             <div className="w-36 shrink-0">
@@ -1883,7 +1893,7 @@ function CustomerCard({
               ))}
             </div>
           </div>
-          </div>
+          </div>}
 
           {/* 좌/우 2단 패널 */}
           <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
