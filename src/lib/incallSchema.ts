@@ -127,8 +127,7 @@ export const SIDE_SECTIONS: ISide[] = [
         { key: 'machine_factory', label: '기계·공장 메모', w: 12 },
         { key: 'mfg_trade', label: '거래 내역', w: 12 },
       ] },
-      { title: '특허 · 매출 비중', cols: 12, fw: 6, fields: [
-        { key: 'patent_has', label: '특허 보유', type: 'choice', options: YN, core: true },
+      { title: '제품매출 비중', cols: 12, fw: 6, fields: [
         { key: 'mfg_ratio_oem', label: '제품매출 비중 OEM %', w: 4 },
         { key: 'mfg_ratio_odm', label: 'ODM %', w: 4 },
         { key: 'mfg_ratio_etc', label: '기타 %', w: 4 },
@@ -154,9 +153,9 @@ export const SIDE_SECTIONS: ISide[] = [
     ],
   },
   {
-    id: 'ip', title: '특허 · 연구소 · 인증', hint: '있으면 작성',
+    id: 'ip', title: '특허 · 연구소 · 인증', hint: '모든 업체에 확인',
     color: '#0f4c5c', bg: '#e6f2f4', border: '#5b9aa8',
-    auto: d => !!String(d.patent || '').trim() || d.patent_has === '있음' || d.lab_has === '있음',
+    auto: () => true,   // 특허·연구소·인증은 업종 상관없이 모두 물어본다
     groups: [
       { title: '특허 (상표권·실용신안·디자인권)', cols: 12, fw: 6, fields: [
         { key: 'patent', label: '내용', w: 12 },
@@ -165,7 +164,7 @@ export const SIDE_SECTIONS: ISide[] = [
         { key: 'patent_owner', label: '특허권자' },
         { key: 'patent_grade', label: '등급' },
         { key: 'patent_value', label: '가치평가', type: 'choice', options: YN },
-        { key: 'patent_has', label: '특허 보유', type: 'choice', options: YN },
+        { key: 'patent_has', label: '특허 보유', type: 'choice', options: YN, core: true },
       ] },
       { title: '연구소 · 인증', cols: 12, fw: 6, fields: [
         { key: 'lab_has', label: '기업부설연구소', type: 'choice', options: YN },

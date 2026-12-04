@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom'
 import NumberInput, { parseNumber, formatNumber } from '@/components/ui/NumberInput'
 import MeetingJournal from '@/components/sales/MeetingJournal'
 import { IncallWideLeft, IncallWideSide } from '@/components/sales/IncallWide'
-import { allSchemaKeys } from '@/lib/incallSchema'
+
+import { allSchemaKeys, filledSections } from '@/lib/incallSchema'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import { PrepayChip } from '@/components/shared/PrepayBadge'
 
@@ -1974,7 +1975,7 @@ function CustomerCard({
                   ] as { label: string; key: string; isKey?: boolean }[]).map(({ label, key, isKey }) => {
                     const isLongText = key === 'real_work' || key === 'solution' || key === 'special_note'
                     return (
-                    <div key={key} className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 ${
+                    <div key={key} className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 ${(key === 'special_note' || key === 'solution') ? 'order-2' : ''} ${
                       isKey ? 'bg-blue-50 border border-blue-200' : 'bg-white border border-gray-100'
                     }`}>
                       <span className={`w-20 shrink-0 text-[10px] font-bold pt-1 ${isKey ? 'text-blue-800' : 'text-blue-600'}`}>{label}</span>
@@ -2054,6 +2055,18 @@ function CustomerCard({
                       />
                     </div>
                   </div>
+
+                  {/* 넓게 보기에서 적은 추가 항목(업종별 질문 등) — 좁게 봐도 여기서 확인 */}
+                  {(() => { const secs = filledSections(logDraft); return secs.length ? (
+                    <div className="order-3 rounded-lg border border-[#c9d0de] bg-[#f3f6fb] px-2.5 py-2 space-y-1.5">
+                      <p className="text-[10px] font-bold text-[#0b2140]">넓게 보기에서 적은 추가 항목</p>
+                      {secs.map(sec => (
+                        <div key={sec.title}>
+                          <p className="text-[10px] font-bold" style={{ color: sec.color }}>{sec.title}</p>
+                          <p className="text-[11px] text-gray-700 leading-snug">{sec.fields.map(f => `${f.label} ${f.value}`).join(' · ')}</p>
+                        </div>
+                      ))}
+                    </div>) : null })()}
                 </div>
               ) : (
                 /* ── 읽기 모드 ── */
@@ -2062,7 +2075,7 @@ function CustomerCard({
                     const isEmpty = !value || !String(value).trim()
                     const isKey = KEY_LABELS.has(label)
                     return (
-                      <div key={label} className={`flex items-start gap-2 rounded-lg px-2.5 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
+                      <div key={label} className={`flex items-start gap-2 rounded-lg px-2.5 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${(label === '특이사항' || label === '솔루션') ? 'order-2' : ''} ${
                         isKey ? 'bg-blue-50 border border-blue-200' : 'bg-white border border-gray-100'
                       }`}>
                         <span className={`w-20 shrink-0 text-[10px] font-bold pt-0.5 ${isKey ? 'text-blue-800' : 'text-blue-600'}`}>{label}</span>
@@ -2083,6 +2096,18 @@ function CustomerCard({
                       />
                     </div>
                   </div>
+
+                  {/* 넓게 보기에서 적은 추가 항목(업종별 질문 등) — 좁게 봐도 여기서 확인 */}
+                  {(() => { const secs = filledSections({ ...(c.details || {}) }); return secs.length ? (
+                    <div className="order-3 rounded-lg border border-[#c9d0de] bg-[#f3f6fb] px-2.5 py-2 space-y-1.5">
+                      <p className="text-[10px] font-bold text-[#0b2140]">넓게 보기에서 적은 추가 항목</p>
+                      {secs.map(sec => (
+                        <div key={sec.title}>
+                          <p className="text-[10px] font-bold" style={{ color: sec.color }}>{sec.title}</p>
+                          <p className="text-[11px] text-gray-700 leading-snug">{sec.fields.map(f => `${f.label} ${f.value}`).join(' · ')}</p>
+                        </div>
+                      ))}
+                    </div>) : null })()}
                 </div>
               )}
 
