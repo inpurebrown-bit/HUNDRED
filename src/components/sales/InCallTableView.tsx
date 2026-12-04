@@ -1897,10 +1897,10 @@ function CustomerCard({
           </div>}
 
           {/* 좌/우 2단 패널 */}
-          <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,0.75fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
+          <div className={`grid grid-cols-1 ${wide ? 'lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)_minmax(0,0.75fr)] md:grid-cols-2' : 'md:grid-cols-2'} md:grid-rows-1 md:flex-1 md:min-h-0 [&>*]:min-w-0 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-200 transition-opacity duration-300 ${!leadType && !isTransferred ? 'opacity-40 pointer-events-none select-none' : ''}`}>
 
             {/* ── 좌측: 인콜일지 ── */}
-            <div className="p-4 flex flex-col md:h-full md:min-h-0">
+            <div className={`p-4 flex flex-col md:h-full md:min-h-0 ${wide ? "lg:border-l-2 lg:!border-[#0b2140]" : ""}`}>
               {/* 헤더 + 수정 버튼 (자금팀 전송 전만) */}
               <div className="flex items-center justify-between mb-2 shrink-0">
                 <p className="text-[10px] font-bold text-[#1B2A45] uppercase tracking-wide">인콜일지</p>
@@ -2135,7 +2135,7 @@ function CustomerCard({
 
             {/* ── 가운데(넓게 보기): 해당 업종 체크 ── */}
             {wide && (
-              <div className="p-4 md:h-full md:overflow-y-auto md:min-h-0 bg-white/50">
+              <div className="p-4 md:h-full md:overflow-y-auto md:min-h-0 bg-white/50 lg:order-first">
                 <p className="text-[10px] font-bold text-[#1B2A45] uppercase tracking-wide mb-2">업종별 체크</p>
                 <IncallWideSide
                   readOnly={isTransferred}
