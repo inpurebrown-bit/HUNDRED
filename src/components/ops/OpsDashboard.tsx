@@ -15,7 +15,7 @@ import { contractWeight } from '@/lib/supplyRules'
 import { qtyText, cnt, kstYm } from '@/lib/salesUnit'
 import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import { filledSections } from '@/lib/incallSchema'
-import { IncallWideLeft, IncallWideSide } from '@/components/sales/IncallWide'
+import { IncallWideLeft, IncallWideSide, IncallDense } from '@/components/sales/IncallWide'
 import ConsultingReportTab from './ConsultingReportTab'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
@@ -1828,8 +1828,15 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                     return String(gv(k, fb[k] !== undefined ? fb[k] : cd[k]) ?? '')
                   }
                   const wset = (k: string, v: string) => incallField(k === 'name' ? 'representative' : k, v)
+                  // 보기 상태는 한눈에 보는 표, 수정할 때만 입력 양식
+                  if (!incallEditing) return (
+                    <IncallDense get={wget} extraRows={[
+                      { key: 'innovation', label: '혁신요건', v: String(innovationVal || '') },
+                      { key: 'iltmp_type', label: '일시적 경영애로', v: String(gv('iltmp_type', cd.iltmp_type || '') || '') },
+                    ]} />
+                  )
                   return (
-                    <div className="p-3 space-y-4 bg-[#FAFAF8]">
+                    <div className="p-2 space-y-2 bg-[#FAFAF8]">
                       <IncallWideLeft compact readOnly={!incallEditing} get={wget} set={wset}
                         extra={
                           <div className="mb-5">
@@ -1851,7 +1858,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 })()}
 
                 {/* ── 일시적경영애로자금 ── */}
-                {(() => {
+                {incallEditing && (() => {
                   const ILTMP_TYPES = ['일반자금', '청년고용자금', '재기자금', '긴급경영안정자금']
                   const iltmpVal: string = gv('iltmp_type', cd.iltmp_type || '')
                   return (

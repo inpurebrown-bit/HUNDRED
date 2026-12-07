@@ -36,22 +36,23 @@ function Field({ f, get, set, readOnly, tone, fw, compact }: Common & { f: IFiel
   const w = wide3 ? 12 : compact ? (w0 >= 8 ? 12 : 6) : w0
   const long = f.type === 'long'
   // 캡슐 한 칸: 왼쪽 = 질문(금빛 글씨), 오른쪽 = 답(진한 남색 글씨)
-  const box = `flex ${long ? 'flex-col rounded-3xl' : 'items-stretch min-h-[44px] rounded-full'} bg-white border overflow-hidden transition-shadow focus-within:shadow-[0_0_0_3px_rgba(184,153,90,.22)] ${f.core ? 'border-[#b8995a]' : 'border-[#ddd5bd]'}`
+  const shape = long ? (compact ? 'flex-col rounded-lg' : 'flex-col rounded-3xl') : (compact ? 'items-stretch min-h-[30px] rounded-lg' : 'items-stretch min-h-[44px] rounded-full')
+  const box = `flex ${shape} bg-white border overflow-hidden transition-shadow focus-within:shadow-[0_0_0_3px_rgba(184,153,90,.22)] ${f.core ? 'border-[#b8995a]' : 'border-[#ddd5bd]'}`
   const lab = (
-    <div className={`${long ? 'px-5 pt-2.5 pb-1.5' : 'w-[104px] shrink-0 pl-5 pr-2 self-stretch'} flex items-center gap-1.5 text-[11px] leading-tight tracking-tight font-semibold`} style={{ background: NAVY, color: f.core ? GOLD_L : '#c9d3e6' }}>
+    <div className={`${long ? 'px-5 pt-2.5 pb-1.5' : `${compact ? 'w-[70px] pl-2 pr-1' : 'w-[104px] pl-5 pr-2'} shrink-0 self-stretch`} flex items-center gap-1.5 text-[11px] leading-tight tracking-tight font-semibold`} style={{ background: NAVY, color: f.core ? GOLD_L : '#c9d3e6' }}>
       {f.core && <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: GOLD }} />}{f.label}
     </div>
   )
-  const inp = 'flex-1 min-w-0 text-[13px] font-semibold text-[#0b2140] bg-transparent border-0 outline-none focus:outline-none focus:ring-0 pl-4 pr-4 py-2 placeholder:text-[#cfc8b2] placeholder:font-normal disabled:text-[#3b4660]'
+  const inp = (compact ? '!px-2 !py-1 !text-[11.5px] ' : '') + 'flex-1 min-w-0 text-[13px] font-semibold text-[#0b2140] bg-transparent border-0 outline-none focus:outline-none focus:ring-0 pl-4 pr-4 py-2 placeholder:text-[#cfc8b2] placeholder:font-normal disabled:text-[#3b4660]'
   let body: React.ReactNode
   if (f.type === 'choice') {
     body = (
-      <div className="flex flex-nowrap items-center gap-1.5 pl-4 pr-3 py-1 flex-1">
+      <div className={`flex flex-wrap items-center flex-1 ${compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 pl-4 pr-3 py-1'}`}>
         {(f.options || []).map(o => {
           const on = v === o
           return (
             <button key={o} type="button" disabled={readOnly} onClick={() => set(f.key, on ? '' : o)}
-              className={`px-3.5 py-1 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors ${on ? '' : 'bg-[#f4f1e6] text-[#9a947c] hover:text-[#0b2140]'} disabled:cursor-default`}
+              className={`${compact ? 'px-2 py-0.5 text-[11px]' : 'px-3.5 py-1 text-[12px]'} rounded-full font-semibold whitespace-nowrap transition-colors ${on ? '' : 'bg-[#f4f1e6] text-[#9a947c] hover:text-[#0b2140]'} disabled:cursor-default`}
               style={on ? { background: chooseColor(o, tone, f.key), color: GOLD_L } : undefined}>{o === '있음' ? '있' : o === '없음' ? '없' : o}</button>
           )
         })}
@@ -78,11 +79,11 @@ function Field({ f, get, set, readOnly, tone, fw, compact }: Common & { f: IFiel
     const tk = `asset_${f.assetKey}_type`, vk = `asset_${f.assetKey}_value`
     const t = get(tk)
     body = (
-      <div className="flex flex-1 items-center gap-1.5 pl-4 pr-3 py-1.5 min-w-0">
+      <div className={`flex flex-1 items-center min-w-0 ${compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 pl-4 pr-3 py-1.5'}`}>
         <div className="flex gap-1.5">
           {[{ k: 'owned', l: '자가' }, { k: 'rented', l: '임차' }].map(({ k, l }) => (
             <button key={k} type="button" disabled={readOnly} onClick={() => set(tk, t === k ? '' : k)}
-              className={`px-3.5 py-1 rounded-full text-[12px] font-semibold transition-colors ${t === k ? '' : 'bg-[#f4f1e6] text-[#9a947c] hover:text-[#0b2140]'} disabled:cursor-default`}
+              className={`${compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-[12px]'} whitespace-nowrap rounded-full font-semibold transition-colors ${t === k ? '' : 'bg-[#f4f1e6] text-[#9a947c] hover:text-[#0b2140]'} disabled:cursor-default`}
               style={t === k ? (k === 'owned' ? { background: NAVY, color: GOLD_L } : { background: GOLD, color: NAVY }) : undefined}>{l}</button>
           ))}
         </div>
@@ -106,12 +107,12 @@ function Field({ f, get, set, readOnly, tone, fw, compact }: Common & { f: IFiel
 
 function Group({ g, tone, compact, ...c }: Common & { g: IGroup; tone: string; compact?: boolean }) {
   return (
-    <div className="mb-8">
-      <div className="flex items-center gap-3 mb-3.5 px-1">
+    <div className={compact ? 'mb-3' : 'mb-8'}>
+      <div className={`flex items-center gap-3 px-1 ${compact ? 'mb-1.5' : 'mb-3.5'}`}>
         <span className="text-[14px] font-bold text-[#0b2140]" style={{ fontFamily: '"Noto Serif KR","Batang",serif', letterSpacing: '0.04em' }}>{g.title}</span>
         <span className="flex-1 h-px" style={{ background: 'linear-gradient(90deg,#b8995a,rgba(184,153,90,0))' }} />
       </div>
-      <div className="grid gap-x-4 gap-y-3.5" style={{ gridTemplateColumns: `repeat(${compact ? 12 : (g.cols ?? 12)}, minmax(0, 1fr))` }}>
+      <div className={`grid ${compact ? 'gap-1.5' : 'gap-x-4 gap-y-3.5'}`} style={{ gridTemplateColumns: `repeat(${compact ? 12 : (g.cols ?? 12)}, minmax(0, 1fr))` }}>
         {g.fields.map(f => <Field key={f.key} f={f} tone={tone} fw={g.fw ?? 4} compact={compact} {...c} />)}
       </div>
     </div>
@@ -174,6 +175,61 @@ export function IncallWideSide({ get, set, readOnly, compact }: Common & { compa
                 {s.groups.map(g => <Group key={g.title} g={g} tone={s.border} get={get} set={set} readOnly={readOnly} compact={compact} />)}
               </div>
             )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ── 관리팀 보기 전용: 한눈에 보는 촘촘한 표 (글은 잘리지 않고 줄바꿈) ──────────
+const showVal = (f: IField, get: Get) => {
+  if (f.type !== 'asset') return f.key === 'phone' ? phoneFmt(get(f.key)) : get(f.key)
+  const t = get(`asset_${f.assetKey}_type`), v = get(`asset_${f.assetKey}_value`)
+  const l = t === 'owned' ? '자가' : t === 'rented' ? '임차' : ''
+  return [l, v].filter(Boolean).join(' ')
+}
+/** 글 길이에 따라 칸 너비(6칸 중) */
+const spanOf = (v: string) => (v.includes('\n') || v.length > 30 ? 6 : v.length > 12 ? 4 : 2)
+
+function DenseRows({ rows }: { rows: { key: string; label: string; v: string; core?: boolean }[] }) {
+  return (
+    <div className="flex flex-wrap gap-px bg-[#e4ddc8] border border-[#e4ddc8] rounded-md overflow-hidden">
+      {rows.map(r => (
+        <div key={r.key} className="flex min-w-0 bg-white" style={{ flex: `1 1 calc(${(spanOf(r.v) / 6) * 100}% - 1px)` }}>
+          <span className="w-[62px] shrink-0 flex items-center px-1.5 py-[3px] text-[10px] leading-tight font-semibold bg-[#eef0f5] text-[#4a5775]">{r.label}</span>
+          <span className={`flex-1 min-w-0 px-1.5 py-[3px] text-[11px] leading-snug font-semibold whitespace-pre-wrap break-words ${r.v ? 'text-[#0b2140]' : r.core ? 'text-[#b45309]' : 'text-[#c9c4b2]'}`}>{r.v || (r.core ? '미입력' : '—')}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const DenseTitle = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-[11px] font-black text-[#0b2140] mt-2 mb-0.5 pl-1.5 border-l-[3px] border-[#b8995a] leading-tight">{children}</p>
+)
+
+export function IncallDense({ get, extraRows = [] }: { get: Get; extraRows?: { key: string; label: string; v: string }[] }) {
+  const rowsOf = (g: IGroup) => g.fields.filter(f => !f.when || get(f.when.key) === f.when.eq).map(f => ({ key: f.key, label: f.label, v: String(showVal(f, get) || '').trim(), core: f.core }))
+  const live = { corp_type: get('corp_type'), business_type: get('business_type'), patent: get('patent'), patent_has: get('patent_has'), lab_has: get('lab_has') }
+  const last = LEFT_GROUPS.length - 1
+  return (
+    <div className="px-2 pb-2">
+      {LEFT_GROUPS.map((g, i) => (
+        <div key={g.title}>
+          {i === last && extraRows.length > 0 && <div className="mt-2"><DenseRows rows={extraRows} /></div>}
+          <DenseTitle>{g.title}</DenseTitle>
+          <DenseRows rows={rowsOf(g)} />
+        </div>
+      ))}
+      {/* 업종별 구역은 적은 것만 */}
+      {SIDE_SECTIONS.map(s => {
+        const rows = s.groups.flatMap(rowsOf).filter(r => r.v)
+        if (!rows.length && !s.auto(live)) return null
+        return (
+          <div key={s.id}>
+            <DenseTitle>{s.title}{!rows.length && <span className="ml-1.5 font-medium text-[#a39c85]">적은 내용 없음</span>}</DenseTitle>
+            {rows.length > 0 && <DenseRows rows={rows} />}
           </div>
         )
       })}
