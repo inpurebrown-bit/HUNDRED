@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
   let autoStatus = 'pending'
   let autoComment: string | null = 'AI 분석을 하지 못했습니다 — 대표가 녹취를 직접 듣고 판단합니다'
   if (isReviewable(recording_analysis)) {
-    const review = judgeProspect(recording_analysis, callDate, `${company || ''} ${industry || ''}`)
+    const review = judgeProspect(recording_analysis, callDate, `${company || ''} ${industry || ''}`, user.id)
     if (AUTO_JUDGE) {
       autoStatus = review.result === 'approved' ? 'approved' : 'rejected'
       autoComment = reviewComment(review)

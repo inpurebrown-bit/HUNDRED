@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { signOut } from 'next-auth/react'
 import { bizDays } from '@/lib/digStats'
 import MyProfileTab from '@/components/MyProfileTab'
+import { isRelaxedDig } from '@/lib/digReview'
 
 interface Props {
   userId: string
@@ -31,6 +32,30 @@ const CHECKLIST_ITEMS = [
   { key: 'free_disclosed',      label: '⑥ 비용 없음 안내',   desc: '✅ "따로 비용 드는 건 전혀 없습니다" — 여기까지 마친 뒤에 설명 시작', legal: true },
 
 ]
+
+// 완화 기준(010 통화) 직원이 누르는 체크 — 회사명·출처·목적 (2026-12-07)
+const RELAXED_ITEMS = [
+  { key: 'identity_disclosed', label: '① 회사명 고지',      desc: '✅ "헌드레드컨설팅이라는 경영자문회사입니다"', legal: true },
+  { key: 'source_disclosed',   label: '② 연락처 출처 고지', desc: '✅ "네이버에 공개된 사업장 정보를 보고"', legal: true },
+  { key: 'purpose_disclosed',  label: '③ 통화 목적 고지',   desc: '✅ "정책자금·인증 안내드리려고 연락드렸습니다"', legal: true },
+]
+const RELAXED_STEP1 = {
+  label: 'STEP 1 — 도입부 (회사명·출처·목적)', color: 'blue' as const,
+  content: [
+    { bold: true,  text: '"대표님 안녕하세요, 헌드레드컨설팅이라는 경영자문회사 OOO입니다."' },
+    { bold: true,  text: '"네이버에 공개된 사업장 정보를 보고 연락드렸습니다."' },
+    { bold: true,  text: '"사업자분들이 받을 수 있는 정책자금·인증 혜택 쪽을 안내드리려고 하는데, 1분만 괜찮으실까요?"' },
+    { bold: false, text: '(괜찮다고 하면) "혹시 지금 정책자금 알아보신 적 있으시거나 사용하고 계신 게 있으세요?"' },
+    { bold: false, text: '(거절하면) "네, 알겠습니다. 좋은 하루 보내세요." → 바로 끊습니다.' },
+  ],
+}
+const relaxedSections = (list: typeof SCRIPT_SECTIONS): typeof SCRIPT_SECTIONS => list.map((sec: any) =>
+  sec.label.startsWith('STEP 1') ? RELAXED_STEP1 : !sec.content ? sec : {
+    ...sec,
+    content: sec.content
+      .filter((l: any) => !l.text.includes('"광고"를 다른 말로'))
+      .map((l: any) => l.text.startsWith('· 첫 안내(') ? { ...l, text: '· 첫 안내(회사명·출처·통화 목적)가 빠짐' } : l),
+  })
 
 interface Prospect {
   id: string
@@ -180,6 +205,8 @@ const nowLocalMin = () => { const d = new Date(); return `${localDate(d)}T${pad2
 const callTimeInPast = (v: string) => { const t = new Date(v).getTime(); return !isNaN(t) && t < Date.now() }
 
 export default function DigDashboard({ userId, userName, username }: Props) {
+  const relaxed = isRelaxedDig(userId)
+  const checkItems = relaxed ? RELAXED_ITEMS : CHECKLIST_ITEMS
   const [activeTab, setActiveTab]   = useHistoryState<Tab>('t', 'dig', ['dig','profile'])
   const [menuOpen, setMenuOpen]     = useState(false)
   const [prospects, setProspects]   = useState<Prospect[]>([])
@@ -357,8 +384,8 @@ export default function DigDashboard({ userId, userName, username }: Props) {
   const MONTHLY_GOAL  = monthBizDays * DAILY_GOAL
   const bonusCount    = Math.max(0, monthApproved - MONTHLY_GOAL)
   const bonusAmount   = bonusCount * BONUS_PER_EXTRA
-  const checkDoneCount   = CHECKLIST_ITEMS.filter(i => checklist[i.key]).length
-  const checklistAllDone = checkDoneCount === CHECKLIST_ITEMS.length
+  const checkDoneCount   = checkItems.filter(i => checklist[i.key]).length
+  const checklistAllDone = checkDoneCount === checkItems.length
 
   function handleTabClick(key: Tab) {
     if (key === 'profile' && !profileUnlocked) {
@@ -934,7 +961,9 @@ export default function DigDashboard({ userId, userName, username }: Props) {
           <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3">
             <p className="text-amber-800 text-xs font-black mb-1">📢 통화 전 필수 공지사항</p>
             <p className="text-amber-700 text-[11px] leading-relaxed">
-              설명보다 먼저 <strong>광고 안내 · 회사명 · 소재지 · 연락처 출처 · 수신거부 방법 · 비용 없음</strong> 6가지를 말하세요.
+              {relaxed
+                ? <>설명보다 먼저 <strong>회사명 · 연락처 출처 · 통화 목적</strong>을 말하세요.</>
+                : <>설명보다 먼저 <strong>광고 안내 · 회사명 · 소재지 · 연락처 출처 · 수신거부 방법 · 비용 없음</strong> 6가지를 말하세요.</>}
               거절하면 바로 인사하고 마칩니다. 문자·카카오톡 자료 전송 금지.
             </p>
           </div>
@@ -1198,13 +1227,13 @@ export default function DigDashboard({ userId, userName, username }: Props) {
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-xs font-black text-[#1B2A45]">체크리스트</p>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${checklistAllDone ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-500'}`}>
-                      {checkDoneCount}/{CHECKLIST_ITEMS.length}{checklistAllDone ? ' ✓' : ''}
+                      {checkDoneCount}/{checkItems.length}{checklistAllDone ? ' ✓' : ''}
                     </span>
                   </div>
                   {/* 법적 고지 3항목 (상단 강조) */}
                   <div className="border border-amber-300 rounded-lg px-2 py-1.5 mb-1 bg-amber-50">
                     <p className="text-[10px] text-amber-700 font-black mb-1">⚖️ 법적 필수 — 통화 시작 즉시 고지</p>
-                    {CHECKLIST_ITEMS.filter(i => i.legal).map(item => (
+                    {checkItems.filter(i => i.legal).map(item => (
                       <label key={item.key} className={`flex items-start gap-2 p-1.5 rounded-lg border cursor-pointer transition-colors mb-1 last:mb-0 ${
                         checklist[item.key] ? 'bg-amber-100 border-amber-400' : 'bg-white border-amber-200'
                       }`}>
@@ -1223,7 +1252,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
 
                 {!checklistAllDone && (
                   <p className="text-xs text-amber-600 font-semibold text-center">
-                    ⚠ 체크리스트 {checkDoneCount}/{CHECKLIST_ITEMS.length} — 모두 완료해야 전송 가능합니다
+                    ⚠ 체크리스트 {checkDoneCount}/{checkItems.length} — 모두 완료해야 전송 가능합니다
                   </p>
                 )}
                 {/* 좌: 제출하기(대표 심사 요청) / 우: 나중에 통화로 저장 — 색을 달리하고 좌우로 떨어뜨려 오클릭 방지 */}
@@ -1234,7 +1263,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
                         ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
                         : 'bg-[#1B2A45] text-white hover:bg-[#1B2A45]/90'
                     }`}>
-                    {!phoneVerified ? '🔒 번호 중복검색 먼저' : !checklistAllDone ? `🔒 체크리스트 ${checkDoneCount}/${CHECKLIST_ITEMS.length} 미완료` : delinqBlocked ? '🚫 말소 불가 — 제출 불가' : !delinqOk ? '🔒 연체·체납 확인 필요' : '✅ 제출하기 →'}
+                    {!phoneVerified ? '🔒 번호 중복검색 먼저' : !checklistAllDone ? `🔒 체크리스트 ${checkDoneCount}/${checkItems.length} 미완료` : delinqBlocked ? '🚫 말소 불가 — 제출 불가' : !delinqOk ? '🔒 연체·체납 확인 필요' : '✅ 제출하기 →'}
                   </button>
                   <div className="w-px bg-gray-200 my-1" />
                   <button type="button" onClick={() => { setDraftNote(activeDraft?.kind === 'callback' ? activeDraft.note : ''); setDraftModal('callback') }}
@@ -1299,7 +1328,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
                   <h3 className="text-sm font-black text-[#1B2A45]">📄 TM 스크립트</h3>
                 </div>
                 <div className="p-3 space-y-2">
-                  {SCRIPT_SECTIONS.map((sec, idx) => {
+                  {(relaxed ? relaxedSections(SCRIPT_SECTIONS) : SCRIPT_SECTIONS).map((sec, idx) => {
                     const c = SCRIPT_COLOR[sec.color]
                     return (
                       <div key={idx} className={`border rounded-xl overflow-hidden ${c.border}`}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { CHECK_LABELS } from '@/lib/digReview'
+import { CHECK_LABELS, isRelaxedDig, RELAXED_SKIP } from '@/lib/digReview'
 import { useState, useEffect, useCallback } from 'react'
 import { bizDays } from '@/lib/digStats'
 
@@ -154,41 +154,16 @@ export default function DigManageTab() {
   const monthBiz     = bizDays(thisMonth).total
   const MONTHLY_GOAL = monthBiz * DAILY_GOAL   // 1인당 월 목표 = 영업일 × 일 8건 (초과분부터 1건당 1만원)
 
-  // 오늘 승인 건수 (dig 직원별)
-  const todayApproved = prospects.filter(p =>
-    (p.status === 'approved' || p.status === 'assigned') && p.call_date === today
-  )
-  const byUser: Record<string, { name: string; count: number; bonus: number }> = {}
-  todayApproved.forEach(p => {
-    if (!byUser[p.dig_user_id]) {
-      byUser[p.dig_user_id] = { name: p.dig_user_name, count: 0, bonus: 0 }
-    }
-    byUser[p.dig_user_id].count++
-  })
-
-  // 이번달 승인 건수 (dig 직원별)
-  const monthApproved = prospects.filter(p =>
-    (p.status === 'approved' || p.status === 'assigned') && p.call_date?.startsWith(thisMonth)
-  )
-  const byUserMonth: Record<string, { name: string; count: number }> = {}
-  monthApproved.forEach(p => {
-    if (!byUserMonth[p.dig_user_id]) {
-      byUserMonth[p.dig_user_id] = { name: p.dig_user_name, count: 0 }
-    }
-    byUserMonth[p.dig_user_id].count++
-  })
-  const monthTotal = monthApproved.length
-  const monthPct   = Math.min(100, Math.round((monthTotal / MONTHLY_GOAL) * 100))
-
   // 직원별 이번 달 통계 — 접수·승인·부결·대기, 목표 달성률, 니즈(상/중/하)·AI 점수
   const monthAll = prospects.filter(p => p.call_date?.startsWith(thisMonth))
-  const statMap: Record<string, { name: string; submitted: number; approved: number; rejected: number; pending: number; needs: { 상: number; 중: number; 하: number }; scoreSum: number; scoreN: number }> = {}
+  const statMap: Record<string, { name: string; submitted: number; approved: number; rejected: number; dead: number; pending: number; needs: { 상: number; 중: number; 하: number }; scoreSum: number; scoreN: number }> = {}
   monthAll.forEach(p => {
     const k = p.dig_user_id
-    if (!statMap[k]) statMap[k] = { name: p.dig_user_name, submitted: 0, approved: 0, rejected: 0, pending: 0, needs: { 상: 0, 중: 0, 하: 0 }, scoreSum: 0, scoreN: 0 }
+    if (!statMap[k]) statMap[k] = { name: p.dig_user_name, submitted: 0, approved: 0, rejected: 0, dead: 0, pending: 0, needs: { 상: 0, 중: 0, 하: 0 }, scoreSum: 0, scoreN: 0 }
     const s = statMap[k]
     s.submitted++
     if (p.status === 'approved' || p.status === 'assigned') s.approved++
+    else if (isDead(p)) s.dead++
     else if (p.status === 'rejected') s.rejected++
     else s.pending++
     const lv = p.recording_analysis?.needs_level
@@ -197,11 +172,12 @@ export default function DigManageTab() {
     if (!isNaN(sc) && p.recording_analysis?.overall_score != null) { s.scoreSum += sc; s.scoreN++ }
   })
   // 오늘 현황 — 직원별 오늘 접수한 건의 승인·대기·부결
-  const todayMap: Record<string, { submitted: number; approved: number; rejected: number; pending: number }> = {}
+  const todayMap: Record<string, { submitted: number; approved: number; rejected: number; dead: number; pending: number }> = {}
   prospects.filter(p => p.call_date === today).forEach(p => {
-    const t = todayMap[p.dig_user_id] || (todayMap[p.dig_user_id] = { submitted: 0, approved: 0, rejected: 0, pending: 0 })
+    const t = todayMap[p.dig_user_id] || (todayMap[p.dig_user_id] = { submitted: 0, approved: 0, rejected: 0, dead: 0, pending: 0 })
     t.submitted++
     if (p.status === 'approved' || p.status === 'assigned') t.approved++
+    else if (isDead(p)) t.dead++
     else if (p.status === 'rejected') t.rejected++
     else t.pending++
   })
@@ -379,7 +355,7 @@ export default function DigManageTab() {
   }
 
   function renderCard(p: Prospect) {
-    const allPassed = ['ad_disclosed', 'identity_disclosed', 'address_disclosed', 'source_disclosed', 'optout_disclosed', 'free_disclosed'].every(k => p.checklist?.[k])
+    const allPassed = (isRelaxedDig(p.dig_user_id) ? ['identity_disclosed', 'source_disclosed', 'purpose_disclosed'] : ['ad_disclosed', 'identity_disclosed', 'address_disclosed', 'source_disclosed', 'optout_disclosed', 'free_disclosed']).every(k => p.checklist?.[k])
     const isExpanded = expanded === p.id
 
     return (
@@ -434,7 +410,7 @@ export default function DigManageTab() {
                   <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full font-black">🚨 긴급</span>
                 )}
                 {allPassed && (
-                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">고지 6가지 체크</span>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">{isRelaxedDig(p.dig_user_id) ? '고지 3가지 체크' : '고지 6가지 체크'}</span>
                 )}
                 {p.recording_url && (
                   <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded-full">녹취 있음</span>
@@ -464,7 +440,7 @@ export default function DigManageTab() {
 
           {/* 체크리스트 도트 */}
           <div className="flex items-center gap-1 mt-2 flex-wrap">
-            {Object.entries(CHECKLIST_LABELS).map(([k, label]) => (
+            {Object.entries(CHECKLIST_LABELS).filter(([k]) => !(isRelaxedDig(p.dig_user_id) && RELAXED_SKIP.includes(k))).map(([k, label]) => (
               <span key={k} title={label}
                 className={`text-[9px] px-1.5 py-0.5 rounded-full ${
                   p.checklist?.[k] ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400'
@@ -659,7 +635,7 @@ export default function DigManageTab() {
                       <div>
                         <p className="text-[10px] font-bold text-gray-500 mb-1">체크리스트</p>
                         <div className="grid grid-cols-3 gap-1">
-                          {Object.entries(CHECKLIST_LABELS).map(([k, label]) => {
+                          {Object.entries(CHECKLIST_LABELS).filter(([k]) => !(isRelaxedDig(p.dig_user_id) && RELAXED_SKIP.includes(k))).map(([k, label]) => {
                             const passed = ra.checklist[k]
                             return (
                               <div key={k} className={`flex items-center gap-1 text-[10px] px-2 py-1 rounded-lg ${passed ? 'bg-emerald-100 text-emerald-700' : 'bg-red-50 text-red-500'}`}>
@@ -864,155 +840,86 @@ export default function DigManageTab() {
         </div>
       </div>
 
-      {/* 핵심 숫자 */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#10203a] to-[#0a1424]">
-          <p className="text-[13.5px] text-white/65 font-semibold">이번달 승인 / 목표</p>
-          <p className="text-[34px] leading-tight font-black tabular-nums">{monthTotal}<span className="text-[16px] text-white/50 font-semibold"> / {MONTHLY_GOAL}건</span></p>
-          <div className="w-full bg-white/15 rounded-full h-1.5 mt-2">
-            <div className={`h-1.5 rounded-full transition-all ${monthPct >= 100 ? 'bg-emerald-400' : 'bg-[#C5A258]'}`} style={{ width: `${Math.min(100, monthPct)}%` }} />
+      {/* 오늘 / 이번 달 — 같은 칸 순서(접수·승인·반려·부결·대기·목표까지), 색과 제목으로 구분 */}
+      {([
+        { id: 'today', title: '오늘', when: `${today.slice(5).replace('-', '월 ')}일`, goal: DAILY_GOAL, goalText: `1인 하루 목표 ${DAILY_GOAL}건`, head: 'bg-[#0b2140]', border: 'border-[#0b2140]' },
+        { id: 'month', title: '이번 달 누계', when: `${Number(thisMonth.slice(5))}월 전체`, goal: MONTHLY_GOAL, goalText: `1인 월 목표 ${MONTHLY_GOAL}건 (영업일 ${monthBiz}일 × ${DAILY_GOAL}건) · 초과 1건당 1만원`, head: 'bg-[#8a6d2f]', border: 'border-[#b8995a]' },
+      ]).map(box => (
+        <section key={box.id} className={`rounded-2xl border-2 ${box.border} bg-white overflow-hidden`}>
+          <div className={`${box.head} text-white px-5 py-3 flex flex-wrap items-baseline gap-x-3`}>
+            <h3 className="text-[19px] font-black">{box.title}</h3>
+            <span className="text-[14px] font-bold">{box.when}</span>
+            <span className="text-[12.5px] text-white/70 sm:ml-auto">{box.goalText}</span>
           </div>
-          <p className="text-[12.5px] text-white/55 mt-1.5">{monthPct}% 달성 · 남은 목표 {Math.max(0, MONTHLY_GOAL - monthTotal)}건</p>
-        </div>
-        <div className="rounded-3xl p-5 bg-white border border-gray-100">
-          <p className="text-[13.5px] text-gray-500 font-semibold">심사 대기</p>
-          <p className="text-[34px] leading-tight font-black tabular-nums text-[#a8873f]">{pendingList.length}<span className="text-[16px] text-gray-400 font-semibold"> 건</span></p>
-          <p className="text-[12.5px] text-gray-400 mt-0.5">배정 대기 {approvedList.length}건</p>
-        </div>
-        <div className="rounded-3xl p-5 bg-white border border-gray-100">
-          <p className="text-[13.5px] text-gray-500 font-semibold">오늘 승인</p>
-          <p className="text-[34px] leading-tight font-black tabular-nums text-[#0b2140]">{Object.values(byUser).reduce((s, i) => s + i.count, 0)}<span className="text-[16px] text-gray-400 font-semibold"> 건</span></p>
-          <p className="text-[12.5px] text-gray-400 mt-0.5">{today} · 1인 일 목표 {DAILY_GOAL}건</p>
-        </div>
-      </div>
-
-      {/* 직원별 이번 달 통계 */}
-      <div className="bg-white rounded-3xl border border-gray-100 p-5 sm:p-6 space-y-6">
-        <div>
-          <p className="text-[16px] font-black text-[#0b2140]">직원별 이번 달 통계</p>
-          <p className="text-[13px] text-gray-400 mt-0.5 mb-4">1인 목표 {MONTHLY_GOAL}건 (영업일 {monthBiz}일 × {DAILY_GOAL}건) · {MONTHLY_GOAL + 1}건부터 1건당 1만원 인센</p>
-          {statRows.length === 0 ? (
-            <p className="text-gray-400 text-sm">이번 달 접수된 가망이 없습니다</p>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {statRows.map(r => {
-                const rate = r.approved + r.rejected > 0 ? Math.round((r.approved / (r.approved + r.rejected)) * 100) : null
-                const bonus = Math.max(0, r.approved - MONTHLY_GOAL) * 10000
-                const na = needsAvg(r)
-                const pct = Math.min(100, Math.round((r.approved / MONTHLY_GOAL) * 100))
-                const left = Math.max(0, MONTHLY_GOAL - r.approved)
-                return (
-                  <div key={r.id} className="rounded-2xl border border-gray-100 bg-[#FAF9F6] p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="text-[17px] font-black text-[#0b2140]">{r.name}{bestNeeds?.id === r.id ? ' ⭐' : ''}</p>
-                      <div className="text-right">
-                        <p className="text-[26px] leading-none font-black tabular-nums text-[#0b2140]">{r.approved}<span className="text-[14px] text-gray-400 font-semibold"> / {MONTHLY_GOAL}건</span></p>
-                        <p className="text-[12.5px] text-gray-500 mt-1">{pct}% 달성</p>
-                      </div>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2 mt-3">
-                      <div className={`h-2 rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-[#C5A258]'}`} style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="text-[13.5px] font-bold mt-2 text-[#a8873f]">{left > 0 ? `목표까지 ${left}건 더 필요` : '🎉 목표 달성'}</p>
-
-                    <div className="grid grid-cols-4 gap-2 mt-3">
-                      {[
-                        { l: '접수', v: r.submitted, c: 'text-[#0b2140]' },
-                        { l: '승인', v: r.approved, c: 'text-emerald-600' },
-                        { l: '부결', v: r.rejected, c: r.rejected > 0 ? 'text-red-500' : 'text-gray-400' },
-                        { l: '대기', v: r.pending, c: r.pending > 0 ? 'text-amber-600' : 'text-gray-400' },
-                      ].map(x => (
-                        <div key={x.l} className="bg-white rounded-xl border border-gray-100 py-2 text-center">
-                          <p className="text-[12px] text-gray-400">{x.l}</p>
-                          <p className={`text-[20px] font-black tabular-nums ${x.c}`}>{x.v}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-center tabular-nums">
+              <thead>
+                <tr className="text-[13px] font-bold border-b border-gray-200">
+                  <th className="py-2 px-4 text-left text-gray-500">직원</th>
+                  <th className="py-2 text-gray-600">접수</th>
+                  <th className="py-2 text-emerald-700">승인</th>
+                  <th className="py-2 text-orange-600">반려</th>
+                  <th className="py-2 text-red-600">부결</th>
+                  <th className="py-2 text-gray-500">대기</th>
+                  <th className="py-2 px-4 w-[30%] text-left text-gray-600 border-l border-gray-200">승인 목표</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statRows.length === 0 && <tr><td colSpan={7} className="py-6 text-gray-400 text-sm">이번 달 접수된 가망이 없습니다</td></tr>}
+                {statRows.map(r => {
+                  const v = box.id === 'month' ? r : (todayMap[r.id] || { submitted: 0, approved: 0, rejected: 0, dead: 0, pending: 0 })
+                  const left = Math.max(0, box.goal - v.approved)
+                  const pct = Math.min(100, Math.round((v.approved / box.goal) * 100))
+                  const done = r.approved + r.rejected + r.dead
+                  const na = needsAvg(r)
+                  const bonus = Math.max(0, r.approved - MONTHLY_GOAL) * 10000
+                  const num = (n: number, color: string) => <td className={`py-3 text-[24px] font-black ${n ? color : 'text-gray-300'}`}>{n}</td>
+                  return (
+                    <tr key={r.id} className="border-b border-gray-100 last:border-0">
+                      <td className="py-3 px-4 text-left">
+                        <p className="text-[16px] font-black text-[#0b2140]">{r.name}{box.id === 'month' && bestNeeds?.id === r.id ? ' ⭐' : ''}</p>
+                        {box.id === 'month' && (
+                          <p className="text-[12px] text-gray-500 mt-0.5">승인율 {done ? `${Math.round((r.approved / done) * 100)}%` : '-'} · 니즈 상 {r.needs.상} 중 {r.needs.중} 하 {r.needs.하}{na ? ` (${na.toFixed(1)}점)` : ''} · AI {r.scoreN ? Math.round(r.scoreSum / r.scoreN) : '-'}{bonus > 0 ? ` · 인센 +${bonus.toLocaleString()}원` : ''}</p>
+                        )}
+                      </td>
+                      {num(v.submitted, 'text-[#0b2140]')}
+                      {num(v.approved, 'text-emerald-600')}
+                      {num(v.rejected, 'text-orange-500')}
+                      {num(v.dead, 'text-red-600')}
+                      {num(v.pending, 'text-gray-600')}
+                      <td className="py-3 px-4 text-left border-l border-gray-200">
+                        <p className="text-[14px] font-black text-[#0b2140]">{left > 0 ? `${left}건 남음` : '달성'}<span className="ml-2 text-[12px] font-semibold text-gray-400">{v.approved} / {box.goal} ({pct}%)</span></p>
+                        <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1.5">
+                          <div className={`h-1.5 rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-[#C5A258]'}`} style={{ width: `${pct}%` }} />
                         </div>
-                      ))}
-                    </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
 
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[13px] text-gray-600">
-                      <span>승인율 <b className="text-[#0b2140]">{rate === null ? '-' : `${rate}%`}</b></span>
-                      <span>니즈 <b className="text-red-500">상 {r.needs.상}</b> · <b className="text-orange-500">중 {r.needs.중}</b> · <b className="text-blue-500">하 {r.needs.하}</b></span>
-                      <span>니즈 점수 <b className={na >= 2.3 ? 'text-emerald-600' : na > 0 && na < 1.7 ? 'text-red-500' : 'text-[#0b2140]'}>{na ? na.toFixed(1) : '-'}</b></span>
-                      <span>AI 평균 <b className="text-[#0b2140]">{r.scoreN ? Math.round(r.scoreSum / r.scoreN) : '-'}</b></span>
-                      <span>인센 <b className="text-[#a8873f]">{bonus > 0 ? `+${bonus.toLocaleString()}원` : '-'}</b></span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          <p className="text-gray-400 text-[12px] mt-3">니즈 점수 = 상 3 · 중 2 · 하 1 평균 (⭐ = 접수 3건 이상 중 니즈가 가장 좋은 직원) · 승인율 = 승인 ÷ (승인+반려+부결)</p>
+      {/* 가망 목록 (전체 기간) */}
+      <div className="pt-3 border-t-2 border-gray-200">
+        <p className="text-[16px] font-black text-[#0b2140] mb-2">가망 목록 <span className="text-[12.5px] font-medium text-gray-400">전체 기간 · 눌러서 보기</span></p>
+        <div className="flex flex-wrap gap-2">
+          {([
+            { key: 'pending',  title: '심사 대기', n: counts.pending,  sub: '대표 확인' },
+            { key: 'approved', title: '승인',      n: counts.approved, sub: `미배정 ${approvedList.length}` },
+            { key: 'rejected', title: '반려',      n: counts.rejected, sub: '고치면 인정' },
+            { key: 'dead',     title: '부결',      n: counts.dead,     sub: '접수 불가' },
+          ] as const).map(t => (
+            <button key={t.key} onClick={() => setViewTab(t.key)}
+              className={`rounded-full px-4 py-2 border-2 text-[14px] font-black transition-colors ${viewTab === t.key ? 'bg-[#0b2140] border-[#0b2140] text-white' : 'bg-white border-gray-200 text-[#0b2140] hover:border-[#b8995a]'}`}>
+              {t.title} <span className="tabular-nums">{t.n}</span>
+              <span className={`ml-2 text-[12px] font-medium ${viewTab === t.key ? 'text-white/65' : 'text-gray-400'}`}>{t.sub}</span>
+              {t.key === 'approved' && urgentCount > 0 && <span className="ml-2 bg-red-500 text-white text-[11px] px-2 py-0.5 rounded-full">긴급 {urgentCount}</span>}
+            </button>
+          ))}
         </div>
-
-        {/* 오늘 현황 */}
-        <div>
-          <p className="text-[16px] font-black text-[#0b2140] mb-3">오늘 현황 <span className="text-[13px] font-medium text-gray-400">{today} · 1인 일 목표 {DAILY_GOAL}건</span></p>
-          {statRows.length === 0 ? (
-            <p className="text-gray-400 text-sm">오늘 접수된 가망이 없습니다</p>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {statRows.map(r => {
-                const t = todayMap[r.id] || { submitted: 0, approved: 0, rejected: 0, pending: 0 }
-                const pct = Math.min(100, Math.round((t.approved / DAILY_GOAL) * 100))
-                const left = Math.max(0, DAILY_GOAL - t.approved)
-                return (
-                  <div key={r.id} className="rounded-2xl border border-gray-100 bg-[#FAF9F6] p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-[17px] font-black text-[#0b2140]">{r.name}</p>
-                      <p className="text-[24px] leading-none font-black tabular-nums text-[#0b2140]">{t.approved}<span className="text-[14px] text-gray-400 font-semibold"> / {DAILY_GOAL}건</span></p>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2 mt-3">
-                      <div className={`h-2 rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-[#C5A258]'}`} style={{ width: `${pct}%` }} />
-                    </div>
-                    <div className="grid grid-cols-4 gap-2 mt-3">
-                      <div className="bg-white rounded-xl border border-emerald-100 py-2 text-center">
-                        <p className="text-[12px] text-emerald-600 font-semibold">승인</p>
-                        <p className="text-[20px] font-black tabular-nums text-emerald-600">{t.approved}</p>
-                      </div>
-                      <div className="bg-white rounded-xl border border-amber-100 py-2 text-center">
-                        <p className="text-[12px] text-amber-600 font-semibold">대기</p>
-                        <p className="text-[20px] font-black tabular-nums text-amber-600">{t.pending}</p>
-                      </div>
-                      <div className="bg-white rounded-xl border border-red-100 py-2 text-center">
-                        <p className="text-[12px] text-red-500 font-semibold">불가</p>
-                        <p className="text-[20px] font-black tabular-nums text-red-500">{t.rejected}</p>
-                      </div>
-                      <div className="bg-[#0b2140] rounded-xl py-2 text-center">
-                        <p className="text-[12px] text-white/70 font-semibold">목표까지</p>
-                        <p className="text-[20px] font-black tabular-nums text-white">{left > 0 ? `${left}건` : '달성'}</p>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 뷰 탭 — 큰 카드형 */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {([
-          { key: 'pending',  title: '심사 대기', big: String(counts.pending), unit: '건', sub: '대표 확인이 필요한 가망' },
-          { key: 'approved', title: '승인됨',    big: String(counts.approved), unit: '건', sub: `미배정 ${approvedList.length} · 배정완료 ${assignedList.length}` },
-          { key: 'rejected', title: '반려',    big: String(counts.rejected), unit: '건', sub: '고치면 인정 가능' },
-          { key: 'dead',     title: '부결',    big: String(counts.dead), unit: '건', sub: '다시 접수 불가' },
-        ] as const).map(t => (
-          <button key={t.key}
-            onClick={() => setViewTab(t.key)}
-            className={`relative text-left rounded-3xl px-5 py-4 transition-all border-2 ${
-              viewTab === t.key
-                ? 'bg-gradient-to-br from-[#10203a] to-[#0a1424] border-[#C5A258] text-white shadow-[0_10px_22px_-10px_rgba(11,33,64,.8)]'
-                : 'bg-white border-gray-200 text-[#0b2140] hover:border-[#b8995a]'
-            }`}>
-            <p className={`text-[15px] font-black ${viewTab === t.key ? 'text-[#E3C781]' : 'text-gray-600'}`}>{t.title}</p>
-            <p className="text-[34px] leading-tight font-black tabular-nums">{t.big}<span className={`text-[16px] font-semibold ${viewTab === t.key ? 'text-white/60' : 'text-gray-400'}`}> {t.unit}</span></p>
-            <p className={`text-[13px] ${viewTab === t.key ? 'text-white/70' : 'text-gray-400'}`}>{t.sub}</p>
-            {t.key === 'approved' && urgentCount > 0 && (
-              <span className="absolute top-3 right-3 bg-red-500 text-white text-[12px] font-black px-2 py-0.5 rounded-full">🚨 긴급 {urgentCount}</span>
-            )}
-          </button>
-        ))}
       </div>
 
       {loading ? (

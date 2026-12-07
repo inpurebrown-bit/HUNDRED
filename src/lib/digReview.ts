@@ -13,6 +13,15 @@ export const OUTBOUND_FROM = '2026-12-01'
 
 export const ANALYSIS_VERSION = 2
 
+/**
+ * 완화 기준 적용 직원 (대표 지시 2026-12-07) — TM 국번 대신 010 으로 거는 백주리만.
+ * 첫 안내는 12/1 전 기준(회사명·목적·출처)만 본다. 새로 들어오는 발굴 직원은 아래 목록에 넣지 않는다(지금 기준 그대로).
+ */
+const RELAXED_DIG_USERS = new Set(['22993e29-dacf-4a32-a40d-5e68463dbf0c'])
+export const isRelaxedDig = (userId?: string) => !!userId && RELAXED_DIG_USERS.has(userId)
+/** 완화 기준 직원에게는 보지 않는 항목 (화면에서도 숨긴다) */
+export const RELAXED_SKIP = ['ad_disclosed', 'address_disclosed', 'optout_disclosed', 'free_disclosed', 'notice_before_pitch']
+
 /** 자동 판정 스위치 — 2026-11-30 대표가 채점 기준을 확정해 켰다. 끄면 AI 의견만 붙고 대표가 누른다 */
 export const AUTO_JUDGE = true
 
@@ -38,9 +47,10 @@ export interface Review { result: ReviewResult; reasons: string[]; rule: string 
 
 export const isReviewable = (a: any) => !!a && !a.parse_error && !!a.checklist && Number(a.v) >= ANALYSIS_VERSION
 
-export function judgeProspect(a: any, callDate: string, bizText = ''): Review {
+export function judgeProspect(a: any, callDate: string, bizText = '', digUserId = ''): Review {
   const cl = (a?.checklist || {}) as Record<string, boolean>
-  const newRule = callDate >= OUTBOUND_FROM
+  const relaxed = RELAXED_DIG_USERS.has(digUserId)
+  const newRule = !relaxed && callDate >= OUTBOUND_FROM
   const reject: string[] = []
   const back: string[] = []
   const quote = (x: any) => [x?.time, x?.quote ? `"${String(x.quote).slice(0, 60)}"` : ''].filter(Boolean).join(' ')
@@ -77,7 +87,7 @@ export function judgeProspect(a: any, callDate: string, bizText = ''): Review {
   const need = ['needs_check', 'basic_info', 'check_requirements', 'closing_done', 'phone_secured'].filter(k => !cl[k])
   if (need.length) back.push(`확인 안 된 항목: ${need.map(k => CHECK_LABELS[k]).join(', ')}`)
 
-  const rule = newRule ? '발굴 심사 기준 (12/1~)' : '발굴 심사 기준'
+  const rule = newRule ? '발굴 심사 기준 (12/1~)' : relaxed ? '발굴 심사 기준 (010 통화)' : '발굴 심사 기준'
   if (reject.length) return { result: 'reject', reasons: reject, rule }
   if (back.length) return { result: 'return', reasons: back, rule }
   return { result: 'approved', reasons: [], rule }

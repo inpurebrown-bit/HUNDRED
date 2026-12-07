@@ -151,7 +151,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     let a: any = body.recording_analysis
     if (!isReviewable(a)) a = (await analyzeRecordingUrl(body.recording_url, body.recording_filename || undefined)) || a
     const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
-    const judged = isReviewable(a) ? judgeProspect(a, today) : null
+    const judged = isReviewable(a) ? judgeProspect(a, today, '', existing.dig_user_id) : null
     const review = AUTO_JUDGE ? judged : null
     updateData = {
       status: !review ? 'pending' : review.result === 'approved' ? 'approved' : 'rejected',
