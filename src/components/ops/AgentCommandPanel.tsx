@@ -268,7 +268,7 @@ ${body}`)) return
 
       {/* ② 자동 발송 */}
       <section>
-        <p className="text-[11px] font-bold text-gray-700 mb-1.5">② 자동 발송 <span className="font-normal text-gray-400">· 계약 후 2·3·4일차에 하루 하나씩 알아서 나갑니다</span></p>
+        <p className="text-[11px] font-bold text-gray-700 mb-1.5">② 자동 발송 <span className="font-normal text-gray-400">· 계약 후 2·3·4일차(영업일 기준)에 하루 하나씩 알아서 나갑니다</span></p>
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 space-y-1.5">
           {AUTO_KINDS.map(a => {
             const j = latest(a.key)
