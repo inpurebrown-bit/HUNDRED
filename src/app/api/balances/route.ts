@@ -46,7 +46,7 @@ export async function GET(_req: NextRequest) {
     if (total <= 0 || d.is_cancelled) return false
     if (isV2Contract(c)) return true
     const short = total - prepaidOf(d) - extrasOf(d).reduce((s, e) => s + money(e?.amount), 0)
-    return short > 0
+    return short > 0 || extrasOf(d).length > 0 || d.balance_done === true   // 다 받은 옛 건도 '받은 잔금'에 남긴다
   })
   if (me.role === 'sales') targets = targets.filter(c => isMySale(c, me))
 
@@ -61,11 +61,12 @@ export async function GET(_req: NextRequest) {
   }
 
   // 해지가 확정된 업체(관리팀 카드가 모두 환불·종료)는 잔금을 청구하지 않으므로 목록에서 자동으로 뺀다 (대표 지시 2026-12-01). 단계를 되돌리면 다시 나온다
-  targets = targets.filter(c => !isTerminated(casesByCustomer[c.id]))
+  // 이미 받은 돈이 있는 업체는 '받은 잔금' 기록을 위해 남긴다
+  targets = targets.filter(c => !isTerminated(casesByCustomer[c.id]) || extrasOf(c.details || {}).length > 0)
 
   const today = kstToday()
   const removed = me.role === 'ceo'
-    ? targets.filter(c => c.details?.balance_removed).map(c => ({ id: c.id, company: c.details?.company || c.name, reason: String(c.details?.balance_removed?.reason || ''), date: String(c.details?.balance_removed?.date || '') }))
+    ? targets.filter(c => c.details?.balance_removed).map(c => ({ id: c.id, company: c.details?.company || c.name, ceo: String(c.name || ''), reason: String(c.details?.balance_removed?.reason || ''), date: String(c.details?.balance_removed?.date || '') }))
     : []
   targets = targets.filter(c => !c.details?.balance_removed)
   const items = targets.map(c => {
@@ -80,7 +81,8 @@ export async function GET(_req: NextRequest) {
     // 옛 착수금 잔금은 90일 기한이 없다("자금 나오면 받기"). 직접 정한 기한이 있을 때만 쓰고, 자금이 나온 업체는 '요청할 것'으로
     const released = old && (casesByCustomer[c.id] || []).some(x => parseMoney(x.details?.approval_amount) > 0)
     const due = String(d.balance_due_date || (!old && setupDate ? addDays(setupDate, 90) : '')).slice(0, 10)
-    const done = remaining <= 0 || d.balance_done === true
+    const ended = isTerminated(casesByCustomer[c.id])
+    const done = remaining <= 0 || d.balance_done === true || ended
     const reqs: any[] = Array.isArray(d.balance_requests) ? d.balance_requests : []
     const promise = dateOr(d.balance_promise_date)
     const askSet = dateOr(d.balance_ask_date)
@@ -91,10 +93,10 @@ export async function GET(_req: NextRequest) {
       : due && due < today ? 'late'
       : askOn && askOn <= addDays(today, 7) ? 'ask' : 'later'
     return {
-      id: c.id, company: d.company || c.name, phone: c.phone, sales: String(d.sales_user_name || '').trim(), ops: opsByCustomer[c.id] || '',
+      id: c.id, company: d.company || c.name, ceo: String(d.representative || c.name || '').replace(/s*대표(님|이사)?$/, '').trim(), phone: c.phone, sales: String(d.sales_user_name || '').trim(), ops: opsByCustomer[c.id] || '',
       contractDate: String(d.contract_date || '').slice(0, 10), setupDate, due,
       dday: due ? diffDays(due, today) : null,
-      total, prepaid, paidExtra: extraSum, remaining, done, doneManual: d.balance_done === true && remaining > 0,
+      total, prepaid, paidExtra: extraSum, remaining, done, doneManual: d.balance_done === true && remaining > 0, ended,
       requests: reqs.slice(-5), requestCount: reqs.length,
       payments: extras.map(e => ({ date: String(e.date || '').slice(0, 10), amount: money(e?.amount), label: e.label || '잔금' })),
       note: String(d.balance_note || ''),

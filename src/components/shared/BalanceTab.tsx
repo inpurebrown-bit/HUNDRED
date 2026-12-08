@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 // 잔금 관리 — 언제 요청할지, 언제까지 입금하기로 했는지, 이미 지난 것이 무엇인지.
 type State = 'late' | 'ask' | 'promised' | 'later' | 'done'
 interface Item {
-  id: string; company: string; phone: string; sales: string; ops: string
+  id: string; company: string; ceo: string; ended?: boolean; phone: string; sales: string; ops: string
   contractDate: string; setupDate: string; due: string; dday: number | null
   total: number; prepaid: number; paidExtra: number; remaining: number; done: boolean; doneManual: boolean
   requests: { date: string; note: string; by: string }[]; requestCount: number
@@ -40,8 +40,10 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
   const [promise, setPromise] = useState('')
   const [askOn, setAskOn] = useState('')
   const [view, setView] = useState<'list' | 'time'>('list')
-  const [removed, setRemoved] = useState<{ id: string; company: string; reason: string; date: string }[]>([])
+  const [removed, setRemoved] = useState<{ id: string; company: string; ceo?: string; reason: string; date: string }[]>([])
   const [showRemoved, setShowRemoved] = useState(false)
+  const [box, setBox] = useState<'open' | 'paid'>('open')   // 받을 잔금 / 받은 잔금
+  const [notice, setNotice] = useState('')
 
   async function load(silent = false) {
     if (!silent) setLoading(true)
@@ -67,6 +69,13 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
     await load(true)
     return true
   }
+
+  // 받은 잔금: 입금 기록 하나가 한 줄. 입금 기록 없이 완납 처리한 건도 따로 보여 준다
+  const receipts = items.flatMap(i => i.payments.map(p => ({ i, date: p.date, amount: p.amount })))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const closed = items.filter(i => i.doneManual && !i.payments.length)
+  const receiptMonths = [...new Set(receipts.map(r => r.date.slice(0, 7)))]
+  const who = (i: Item) => (i.ceo && i.ceo !== i.company ? i.ceo : '')
 
   const of = (k: State) => items.filter(i => i.state === k)
   const waiting = items.filter(i => !i.done)
@@ -103,8 +112,59 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
         <button onClick={() => load()} className="px-3 py-1.5 text-xs bg-white border border-gray-200 text-gray-600 rounded-xl hover:border-gray-400">새로고침</button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
-        {STATES.map(s => {
+      <div className="grid grid-cols-2 gap-1 bg-gray-100 rounded-2xl p-1">
+        {([['open', `받을 잔금 ${waiting.length}건`], ['paid', `받은 잔금 ${receipts.length + closed.length}건`]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => { setBox(k); setNotice('') }} className={`py-2.5 rounded-xl text-sm font-black ${box === k ? 'bg-[#0b2140] text-white shadow' : 'text-gray-500 hover:bg-white'}`}>{l}</button>
+        ))}
+      </div>
+      {notice && <p className="text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{notice}</p>}
+
+      {box === 'paid' && (
+        <div className="space-y-4">
+          {err && <p className="text-sm text-rose-600">{err}</p>}
+          {loading && <p className="text-center text-gray-400 text-sm py-10">불러오는 중...</p>}
+          {!loading && !receipts.length && !closed.length && <div className="bg-white border border-dashed border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-400">아직 받은 잔금 기록이 없습니다.</div>}
+          {receiptMonths.map(m => {
+            const rows = receipts.filter(r => r.date.startsWith(m))
+            return (
+              <div key={m} className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-4">
+                <p className="font-black text-[#0b2140] mb-1">{Number(m.slice(0, 4))}년 {Number(m.slice(5))}월 <span className="text-emerald-700">· {rows.length}건 {won(rows.reduce((s, r) => s + r.amount, 0))}</span></p>
+                <ul className="divide-y divide-gray-50">
+                  {rows.map((r, k) => (
+                    <li key={k} className="flex items-center gap-2.5 py-2 flex-wrap">
+                      <span className="w-12 shrink-0 text-sm font-black tabular-nums text-[#0b2140]">{md(r.date)}</span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[13px] font-bold text-[#0b2140] break-words">{r.i.company}{who(r.i) && <span className="font-normal text-gray-500"> · {who(r.i)} 대표</span>}</span>
+                        <span className="block text-[11px] text-gray-400">영업 {r.i.sales || '-'} · 관리 {r.i.ops || '배정 전'}</span>
+                      </span>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${r.i.done ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{r.i.done ? '완납' : `남은 ${man(r.i.remaining)}원`}</span>
+                      <span className="text-[14px] font-black tabular-nums text-emerald-700">{won(r.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+          {closed.length > 0 && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+              <p className="font-black text-[#0b2140] mb-1">입금 기록 없이 완납 처리</p>
+              <ul className="divide-y divide-gray-50">
+                {closed.map(i => (
+                  <li key={i.id} className="flex items-center gap-2 py-2 flex-wrap">
+                    <span className="flex-1 min-w-0 text-[13px] font-bold text-[#0b2140]">{i.company}{who(i) && <span className="font-normal text-gray-500"> · {who(i)} 대표</span>}</span>
+                    {canPay && <button disabled={busy} onClick={() => act(i.id, { action: 'undo' })} className="text-[11px] px-3 py-1 rounded-lg border border-gray-300 text-gray-500 font-bold">되돌리기</button>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px] text-gray-400">금액은 부가세 별도입니다.</p>
+        </div>
+      )}
+
+      {box === 'open' && <>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        {STATES.filter(s => s.key !== 'done').map(s => {
           const list = of(s.key)
           const sum = list.reduce((a, i) => a + i.remaining, 0)
           const on = filter === s.key
@@ -137,7 +197,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                     <button onClick={() => openCard(e.i)} className="w-full flex items-center gap-2.5 py-2 text-left flex-wrap">
                       <span className={`w-12 shrink-0 text-sm font-black tabular-nums ${e.date < today ? 'text-rose-600' : e.date === today ? 'text-amber-600' : 'text-[#0b2140]'}`}>{md(e.date)}</span>
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${e.tone}`}>{e.kind}{e.date < today ? ' 지남' : e.date === today ? ' 오늘' : ''}</span>
-                      <span className="font-bold text-[13px] text-[#0b2140] flex-1 min-w-0 truncate">{e.i.company}</span>
+                      <span className="font-bold text-[13px] text-[#0b2140] flex-1 min-w-0 truncate">{e.i.company}{who(e.i) && <span className="font-normal text-gray-500"> · {who(e.i)} 대표</span>}</span>
                       <span className="text-[11px] text-gray-400">영업 {e.i.sales || '-'} · 관리 {e.i.ops || '배정 전'}</span>
                       <span className={`text-[11px] font-bold ${e.i.contactBy ? 'text-emerald-700' : 'text-gray-300'}`}>{e.i.contactBy ? `${e.i.contactBy}팀 연락` : '연락 담당 미정'}</span>
                       <span className="text-[13px] font-black tabular-nums text-[#0b2140]">{man(e.i.remaining)}원</span>
@@ -171,7 +231,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                 <button type="button" onClick={() => { setOpen(isOpen ? null : i.id); setPayAmt(''); setPayVat(false); setReqNote(''); setPromise(i.promise); setAskOn(i.askAuto ? '' : i.askOn) }} className="w-full text-left px-4 py-3.5">
                   <div className="flex items-center gap-3 flex-wrap">
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-[#0b2140] truncate">{i.company}</p>
+                      <p className="font-bold text-[#0b2140] truncate">{i.company}{who(i) && <span className="font-normal text-gray-500"> · {who(i)} 대표</span>}</p>
                       <p className="text-[11px] text-gray-400">영업 {i.sales || '-'} · 관리 {i.ops || '배정 전'} · 계약 {md(i.contractDate)}{i.old ? ' · 이전 계약' : ''}</p>
                       {!i.done && <p className={`text-[11px] font-bold ${i.contactBy ? 'text-emerald-700' : 'text-gray-300'}`}>{i.contactBy ? `${i.contactBy}팀이 연락` : '연락 담당 미정'}</p>}
                     </div>
@@ -244,7 +304,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
                               <label className="text-[10px] text-gray-500 flex items-center gap-1 shrink-0"><input type="checkbox" checked={payVat} onChange={e => setPayVat(e.target.checked)} />VAT 포함</label>
                             </div>
                             <div className="flex gap-1.5">
-                              <button disabled={busy} onClick={async () => { const n = Number(payAmt.replace(/[^0-9]/g, '')); if (n > 0 && await act(i.id, { action: 'payment', amount: n, vatIncluded: payVat })) { setPayAmt(''); setPromise('') } }}
+                              <button disabled={busy} onClick={async () => { const n = Number(payAmt.replace(/[^0-9]/g, '')); if (n > 0 && await act(i.id, { action: 'payment', amount: n, vatIncluded: payVat })) { setPayAmt(''); setPromise(''); setNotice(`${i.company} ${won(payVat ? Math.round(n / 1.1) : n)} 입금을 "받은 잔금"에 기록했습니다.`) } }}
                                 className="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold disabled:opacity-50">입금 기록</button>
                               <button disabled={busy} onClick={() => { setPayAmt(i.remaining.toLocaleString()); setPayVat(false) }} className="px-2.5 rounded-lg border border-emerald-300 text-emerald-700 text-[11px] font-bold bg-white">전액</button>
                             </div>
@@ -271,6 +331,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
         </div>
       )}
       </>}
+      </>}
 
       {isCeo && removed.length > 0 && (
         <div className="pt-2">
@@ -279,7 +340,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
             <ul className="mt-2 space-y-1">
               {removed.map(r => (
                 <li key={r.id} className="flex items-center gap-2 bg-white border border-gray-100 rounded-lg px-3 py-1.5 text-[12px]">
-                  <span className="flex-1 min-w-0 truncate text-gray-600">{r.company} <span className="text-gray-400">· {r.date}{r.reason ? ` · ${r.reason}` : ''}</span></span>
+                  <span className="flex-1 min-w-0 truncate text-gray-600">{r.company} {r.ceo && r.ceo !== r.company ? `(${r.ceo})` : ''} <span className="text-gray-400">· {r.date}{r.reason ? ` · ${r.reason}` : ''}</span></span>
                   <button disabled={busy} onClick={() => act(r.id, { action: 'restore' })} className="text-[11px] font-bold text-[#a8873f]">되돌리기</button>
                 </li>
               ))}
