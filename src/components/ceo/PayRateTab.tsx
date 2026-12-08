@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { contractWeight, calcRecommendedSupply } from '@/lib/supplyRules'
-import { v2PayrollOn } from '@/lib/payrollV2'
+import { v2PayrollOn, balanceV2On } from '@/lib/payrollV2'
 import { qtyText, toWeight, qty, cnt, isRevMonth, goalWeight, REV_FROM } from '@/lib/salesUnit'
 import { selfSupplyStats } from '@/lib/digStats'
 import { isTester } from '@/lib/tester'
@@ -469,7 +469,7 @@ function PayRateSubView() {
             // 잔금 등 추가 입금 갯수 (입금한 달에 가산)
             if (c.status === 'contracted') {
               for (const ex of (Array.isArray(c.details?.extra_counts) ? c.details.extra_counts : [])) {
-                if (String(ex?.date || '').slice(0, 7) !== month || v2PayrollOn(c, month)) continue
+                if (String(ex?.date || '').slice(0, 7) !== month || balanceV2On(month)) continue
                 const w = parseFloat(String(ex?.weight ?? 0)) || 0
                 if (w <= 0) continue
                 byPerson[name] = (byPerson[name] || 0) + w

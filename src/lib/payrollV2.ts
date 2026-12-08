@@ -55,6 +55,8 @@ export const isNewModel = (c: any): boolean => {
 export const isV2Contract = isNewModel
 /** 이 날짜(계약일·잔금 입금일·해지 차감월)의 급여를 새 구조로 계산하는가 — 2026-12 급여부터. 그 전(11월)은 선금 매출을 개수로 치환한 종전 방식 */
 export const v2PayrollOn = (c: any, date: string): boolean => isNewModel(c) && String(date || '').slice(0, 7) >= PAYROLL_V2_MONTH
+/** 잔금 입금은 2026-12 입금분부터 계약 시기와 상관없이 "잔금"으로 계산한다 — 옛 착수금 잔금도 영업 10% (대표 지시 2026-12-08) */
+export const balanceV2On = (date: string): boolean => String(date || '').slice(0, 7) >= PAYROLL_V2_MONTH
 
 // 그 날이 속한 주의 월요일 (YYYY-MM-DD)
 const mondayOf = (d: string) => {
@@ -123,6 +125,18 @@ export function buildSalesV2Map(customers: any[], yearMonth: string): Record<str
         b.entries.push({ company: `${c.details?.company || c.name || ''} (인증 업셀 ${u.kind || ''})`, date: String(u.date), kind: '선금', fund: 0, cert: amt })
       }
     }
+    // 잔금: 이후 추가 입금 (입금한 달) — 옛 계약의 착수금 잔금 포함
+    const owner = ownerOf(c)
+    const extras = c?.details?.extra_counts
+    if (owner && Array.isArray(extras)) for (const e of extras) {
+      if (String(e?.date || '').slice(0, 7) !== yearMonth || !balanceV2On(yearMonth)) continue
+      const amt = parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0
+      if (amt <= 0) continue
+      const cert = Math.round(amt * certShare(c)), fund = Math.round(amt) - cert
+      const b = get(owner)
+      b.balanceFund += fund; b.balanceCert += cert
+      b.entries.push({ company: `${c.details?.company || c.name || '(업체명 없음)'} (${e?.label || '잔금'})`, date: String(e.date), kind: '잔금', fund, cert })
+    }
     if (!isNewModel(c)) continue
     const name = ownerOf(c)
     if (!name) continue
@@ -137,17 +151,6 @@ export function buildSalesV2Map(customers: any[], yearMonth: string): Record<str
       const wk = mondayOf(contractDateOf(c))
       b.weeklyPrepay[wk] = (b.weeklyPrepay[wk] || 0) + fund + cert
       b.entries.push({ company, date: contractDateOf(c), kind: '선금', fund, cert })
-    }
-    // 잔금: 이후 추가 입금 (입금한 달)
-    const extras = c?.details?.extra_counts
-    if (Array.isArray(extras)) for (const e of extras) {
-      if (String(e?.date || '').slice(0, 7) !== yearMonth || !v2PayrollOn(c, yearMonth)) continue
-      const amt = parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0
-      if (amt <= 0) continue
-      const cert = Math.round(amt * share), fund = Math.round(amt) - cert
-      const b = get(name)
-      b.balanceFund += fund; b.balanceCert += cert
-      b.entries.push({ company: `${company} (${e?.label || '잔금'})`, date: String(e.date), kind: '잔금', fund, cert })
     }
     // 해지·정산: 그 달 반환액만큼 선금 매출에서 차감
     if (String(c?.details?.refund_deduction_month || '').trim() === yearMonth && v2PayrollOn(c, yearMonth)) {

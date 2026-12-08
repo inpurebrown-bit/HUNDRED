@@ -439,7 +439,7 @@ function SalesCard({
         {/* 새 구조(2026-11-16 이후 체결 건) — 선금·잔금 */}
         {emp.v2 && (emp.v2.total > 0 || emp.v2.newHire || emp.v2.rotation) && (
           <div className="mt-2 mb-1 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
-            <p className="text-[10px] font-bold text-emerald-700 mb-1">새 구조 ({V2_START.slice(5).replace('-', '/')} 이후 체결 건){emp.v2.newHire ? ' · 신입 첫 1개월' : ''}</p>
+            <p className="text-[10px] font-bold text-emerald-700 mb-1">새 구조 ({V2_START.slice(5).replace('-', '/')} 이후 체결 건 · 잔금은 옛 계약 포함){emp.v2.newHire ? ' · 신입 첫 1개월' : ''}</p>
             {emp.v2.newHire && (
               <>
                 <PayRow label="업무정착비(일할)" value={emp.v2.stipend} />

@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { getSessionOrAgent } from '@/lib/agentSession'
 import { supabaseAdmin } from '@/lib/supabase'
 import { calcExtraCounts } from '@/lib/payrollCalc'
-import { v2PayrollOn, v2MonthlyRevenue, v2Receivables, opsUpsellByMonth } from '@/lib/payrollV2'
+import { v2PayrollOn, balanceV2On, v2MonthlyRevenue, v2Receivables, opsUpsellByMonth } from '@/lib/payrollV2'
 
 function parseMoney(v: any): number {
   if (!v) return 0
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
         sales_user_name: c.details?.sales_user_name || '',
         company: `${c.details?.company || c.name || ''} (${e.label || '추가 입금'})`,
         isExtra: true,
-        v2: v2PayrollOn(c, String(e.date || '')),
+        v2: balanceV2On(String(e.date || '')),
       } as any)
     })
   }

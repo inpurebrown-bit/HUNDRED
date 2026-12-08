@@ -62,7 +62,7 @@ export function calcWithholding(before: number): { incomeTax: number; localTax: 
   return { incomeTax, localTax, tax: incomeTax + localTax, after: gross - incomeTax - localTax }
 }
 
-import { v2PayrollOn } from './payrollV2'
+import { v2PayrollOn, balanceV2On } from './payrollV2'
 import { baseName } from './personName'
 
 // ── 실시간 영업팀 계약 집계 ───────────────────────────────
@@ -213,7 +213,7 @@ export interface ExtraCount { name: string; weight: number; amount: number; comp
 export function calcExtraCounts(customers: any[], yearMonth: string, opts: { skipV2?: boolean } = {}): ExtraCount[] {
   const out: ExtraCount[] = []
   for (const c of customers || []) {
-    if (opts.skipV2 && v2PayrollOn(c, yearMonth)) continue
+    if (opts.skipV2 && balanceV2On(yearMonth)) continue
     const list = c?.details?.extra_counts
     if (!Array.isArray(list)) continue
     for (const e of list) {
@@ -228,7 +228,7 @@ export function calcExtraCounts(customers: any[], yearMonth: string, opts: { ski
         date: String(e.date),
         label: e.label || '추가 입금',
         customerId: String(c.id || ''),
-        v2: v2PayrollOn(c, yearMonth),
+        v2: balanceV2On(yearMonth),
       })
     }
   }

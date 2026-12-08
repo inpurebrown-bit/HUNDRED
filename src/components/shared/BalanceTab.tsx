@@ -87,7 +87,7 @@ export default function BalanceTab({ isCeo = false, isSales = false }: { isCeo?:
     const text = i.state === 'late' ? `${i.lateDays}일 지남`
       : i.state === 'ask' ? (i.askOn < new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10) ? '요청할 때 지남' : `${md(i.askOn)} 요청`)
       : i.state === 'promised' ? `${md(i.promise)} 입금 약속`
-      : i.state === 'done' ? '✓ 완료' : i.dday != null ? `기한 D-${i.dday}` : '기한 미정'
+      : i.state === 'done' ? '✓ 완료' : i.dday != null ? `기한 D-${i.dday}` : i.old ? '자금 나오면' : '기한 미정'
     return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${s.badge}`}>{text}</span>
   }
 

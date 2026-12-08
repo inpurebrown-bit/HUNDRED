@@ -688,6 +688,12 @@ function CertUpsellOps({ customerId, opsName, initial }: { customerId: string; o
 
 // 잔금 관리 — 새 계약(1년 관리비 선금·잔금) 카드 안에서: 남은 잔금·기한 확인, 잔금 입금 기록(→ 잔금 매출·관리실장 매출 5% 반영), 요청 기록
 const n0 = (v: any) => parseInt(String(v ?? '0').replace(/[^0-9]/g, ''), 10) || 0
+const hasBalance = (d: any) => {
+  const total = n0(d?.contract_fee)
+  if (!d || total <= 0 || d.balance_removed) return false
+  if (prepayDeal(d) || (Array.isArray(d.extra_counts) && d.extra_counts.length)) return true
+  return total > (n0(d.net_paid) || (d.vat_included ? Math.round(n0(d.payment_amount) / 1.1) : n0(d.payment_amount)))
+}
 function BalanceOps({ customerId, details }: { customerId: string; details: Record<string, any> }) {
   const [d, setD] = useState<Record<string, any>>(details || {})
   const [amt, setAmt] = useState('')
@@ -702,7 +708,7 @@ function BalanceOps({ customerId, details }: { customerId: string; details: Reco
   const remaining = Math.max(0, total - prepaid - paidExtra)
   const done = remaining <= 0 || d.balance_done === true
   const setup = String(d.setup_done_date || d.contract_date || '').slice(0, 10)
-  const due = String(d.balance_due_date || (setup ? new Date(Date.parse(setup + 'T00:00:00Z') + 90 * 86400000).toISOString().slice(0, 10) : '')).slice(0, 10)
+  const due = String(d.balance_due_date || (setup && prepayDeal(d) ? new Date(Date.parse(setup + 'T00:00:00Z') + 90 * 86400000).toISOString().slice(0, 10) : '')).slice(0, 10)
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
   const dday = due ? Math.round((Date.parse(due + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000) : null
   const won = (v: number) => Math.round(v).toLocaleString('ko-KR') + '원'
@@ -719,7 +725,7 @@ function BalanceOps({ customerId, details }: { customerId: string; details: Reco
   return (
     <div className={`mb-2 rounded-xl border p-2 ${done ? 'border-emerald-200 bg-emerald-50' : dday != null && dday < 0 ? 'border-rose-300 bg-rose-50' : 'border-amber-200 bg-amber-50'}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold text-[#1B2A45]">💰 잔금 관리 <span className="font-normal text-gray-400">· 1년 관리비 {won(total)}</span></span>
+        <span className="text-xs font-bold text-[#1B2A45]">💰 잔금 관리 <span className="font-normal text-gray-400">· {prepayDeal(d) ? '1년 관리비' : '착수금'} {won(total)}</span></span>
         <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${done ? 'bg-emerald-600 text-white' : dday != null && dday < 0 ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'}`}>
           {done ? '잔금 완료' : dday == null ? '기한 미정' : dday < 0 ? `기한 ${-dday}일 지남` : `D-${dday}`}
         </span>
@@ -729,7 +735,9 @@ function BalanceOps({ customerId, details }: { customerId: string; details: Reco
           <div key={l} className="bg-white/80 rounded-lg py-1"><p className="text-[9px] text-gray-400">{l}</p><p className={`text-[11px] font-bold tabular-nums ${l === '남은 잔금' && !done ? 'text-rose-600' : 'text-[#1B2A45]'}`}>{won(v)}</p></div>
         ))}
       </div>
-      <p className="text-[10px] text-gray-500 mt-1">잔금 기한 <b>{due || '-'}</b>(업무 세팅 후 90일){setup ? ` · 세팅일 ${setup}` : ''}</p>
+      {prepayDeal(d)
+        ? <p className="text-[10px] text-gray-500 mt-1">잔금 기한 <b>{due || '-'}</b>(업무 세팅 후 90일){setup ? ` · 세팅일 ${setup}` : ''}</p>
+        : <p className="text-[10px] text-gray-500 mt-1">옛 착수금 잔금 — 자금이 나오면 받습니다</p>}
       {extras.length > 0 && <p className="text-[10px] text-emerald-700 mt-0.5">입금 내역: {extras.map(e => `${String(e.date || '').slice(5, 10)} ${won(parseFloat(String(e?.amount ?? 0)) || 0)}`).join(' · ')}</p>}
       {reqs.length > 0 && <p className="text-[10px] text-gray-500 mt-0.5">요청 {reqs.length}회 · 마지막 {String(reqs[reqs.length - 1].date || '').slice(5, 10)}{reqs[reqs.length - 1].note ? ` — ${reqs[reqs.length - 1].note}` : ''}</p>}
       {!done && (
@@ -1535,7 +1543,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 ...((local.customers?.details as any)?.activity_log || []).map((e: any) => ({ ...e, src: 'sales' })),
               ]} />
             </div>
-            {(c as any).customers?.id && prepayDeal((c as any).customers?.details) && n0(((c as any).customers?.details || {}).contract_fee) > 0 && (
+            {(c as any).customers?.id && hasBalance((c as any).customers?.details) && (
               <BalanceOps customerId={String((c as any).customers.id)} details={(c as any).customers?.details || {}} />
             )}
             {(c as any).customers?.id && (
@@ -2703,8 +2711,11 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
   const cd: any = c.customers?.details || {}
   const balTotal = n0(cd.contract_fee)
   const balPaid = (n0(cd.net_paid) || (cd.vat_included ? Math.round(n0(cd.payment_amount) / 1.1) : n0(cd.payment_amount))) + Math.round((Array.isArray(cd.extra_counts) ? cd.extra_counts : []).reduce((s: number, e: any) => s + (parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), 0))
-  const balRemain = isNewContract && balTotal > 0 ? Math.max(0, balTotal - balPaid) : 0
-  const balDone = isNewContract && balTotal > 0 && (balRemain <= 0 || cd.balance_done === true)
+  // 옛 계약도 착수금을 덜 받았으면 남은 금액을 띄운다
+  const balRemain = !isMonthlyCard && balTotal > 0 ? Math.max(0, balTotal - balPaid) : 0
+  const hasBalPay = Array.isArray(cd.extra_counts) && cd.extra_counts.length > 0
+  const balDone = !isMonthlyCard && balTotal > 0 && (balRemain <= 0 || cd.balance_done === true)
+  const showBal = !isMonthlyCard && balTotal > 0 && !cd.balance_removed && !cd.is_cancelled && (isNewContract || hasBalPay || (balRemain > 0 && !balDone))
 
   return (
     <div
@@ -2727,7 +2738,7 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
         {isNewContract && (
           <span className="text-[7px] font-bold bg-emerald-600 text-white px-1 rounded leading-tight shrink-0">선금잔금</span>
         )}
-        {isNewContract && balTotal > 0 && (
+        {showBal && (
           balDone
             ? <span className="text-[7px] font-bold bg-emerald-800 text-white px-1 rounded leading-tight shrink-0">잔금완료</span>
             : <span className="text-[7px] font-bold bg-rose-500 text-white px-1 rounded leading-tight shrink-0">잔금 {Math.round(balRemain / 10000).toLocaleString()}만</span>

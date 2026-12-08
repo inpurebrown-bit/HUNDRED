@@ -16,6 +16,8 @@ const dateOr = (v: any, fallback = '') => (/^\d{4}-\d{2}-\d{2}$/.test(String(v |
 const money = (v: any) => Math.round(parseFloat(String(v ?? 0).replace(/[^0-9.-]/g, '')) || 0)
 
 const ROLES = ['ceo', 'ops', 'sales']
+// 옛 카드에 담당자 대신 직책('관리팀장')이 적힌 건은 담당 미정으로 보고 관리팀 모두에게 보인다
+const opsName = (v: any) => { const n = String(v || '').trim(); return n === '관리팀장' ? '' : n }
 const isMySale = (c: any, me: any) => {
   const owner = baseName(c.details?.sales_user_name)
   return owner ? owner === baseName(me.name) : !!c.owner_id && (c.owner_id === me.id || c.owner_id === me.name)
@@ -55,7 +57,7 @@ export async function GET(_req: NextRequest) {
   if (ids.length) {
     const { data: cases } = await supabaseAdmin.from('ops_cases').select('customer_id, ops_user_name, details, stage, is_refund').in('customer_id', ids)
     for (const oc of cases || []) (casesByCustomer[oc.customer_id] ||= []).push(oc)
-    for (const oc of cases || []) opsByCustomer[oc.customer_id] = String(oc.ops_user_name || oc.details?.ops_user_name || '').trim()
+    for (const oc of cases || []) opsByCustomer[oc.customer_id] = opsName(oc.ops_user_name || oc.details?.ops_user_name)
   }
 
   // 해지가 확정된 업체(관리팀 카드가 모두 환불·종료)는 잔금을 청구하지 않으므로 목록에서 자동으로 뺀다 (대표 지시 2026-12-01). 단계를 되돌리면 다시 나온다
@@ -74,12 +76,15 @@ export async function GET(_req: NextRequest) {
     const prepaid = prepaidOf(d)
     const remaining = Math.max(0, total - prepaid - extraSum)
     const setupDate = String(d.setup_done_date || d.contract_date || '').slice(0, 10)
-    const due = String(d.balance_due_date || (setupDate ? addDays(setupDate, 90) : '')).slice(0, 10)
+    const old = !isV2Contract(c)
+    // 옛 착수금 잔금은 90일 기한이 없다("자금 나오면 받기"). 직접 정한 기한이 있을 때만 쓰고, 자금이 나온 업체는 '요청할 것'으로
+    const released = old && (casesByCustomer[c.id] || []).some(x => parseMoney(x.details?.approval_amount) > 0)
+    const due = String(d.balance_due_date || (!old && setupDate ? addDays(setupDate, 90) : '')).slice(0, 10)
     const done = remaining <= 0 || d.balance_done === true
     const reqs: any[] = Array.isArray(d.balance_requests) ? d.balance_requests : []
     const promise = dateOr(d.balance_promise_date)
     const askSet = dateOr(d.balance_ask_date)
-    const askOn = askSet || (due ? addDays(due, -14) : '')   // 따로 안 정했으면 기한 2주 전
+    const askOn = askSet || (due ? addDays(due, -14) : released ? today : '')   // 따로 안 정했으면 기한 2주 전
     // late: 약속일(없으면 기한)이 지남 · ask: 7일 안에 요청해야 함 · promised: 약속일 대기 · later: 아직
     const state = done ? 'done'
       : promise ? (promise < today ? 'late' : 'promised')
@@ -94,7 +99,7 @@ export async function GET(_req: NextRequest) {
       payments: extras.map(e => ({ date: String(e.date || '').slice(0, 10), amount: money(e?.amount), label: e.label || '잔금' })),
       note: String(d.balance_note || ''),
       contactBy: ['영업', '관리'].includes(d.balance_contact_by) ? String(d.balance_contact_by) : '',
-      state, promise, askOn, askAuto: !askSet, old: !isV2Contract(c),
+      state, promise, askOn, askAuto: !askSet, old,
       lateDays: state === 'late' ? diffDays(today, promise || due) : 0,
     }
   }).filter(it => me.role !== 'ops' || !it.ops || baseName(it.ops) === baseName(me.name))
@@ -118,7 +123,7 @@ export async function POST(req: NextRequest) {
   if (!c) return NextResponse.json({ error: '고객 없음' }, { status: 404 })
   if (me.role === 'ops') {
     const { data: oc } = await supabaseAdmin.from('ops_cases').select('ops_user_name, details').eq('customer_id', id)
-    const names = (oc || []).map(x => baseName(x.ops_user_name || x.details?.ops_user_name)).filter(Boolean)
+    const names = (oc || []).map(x => baseName(opsName(x.ops_user_name || x.details?.ops_user_name))).filter(Boolean)
     const mine = !names.length || names.includes(baseName(me.name))
     if (!mine) return NextResponse.json({ error: '내가 맡은 건이 아닙니다' }, { status: 403 })
   }
