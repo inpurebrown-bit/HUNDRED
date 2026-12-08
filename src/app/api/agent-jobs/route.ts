@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
+import { markConsultingSent } from '@/lib/consultingSent'
 import { AGENT_KIND_KEYS, AUTO_COMMENTS, SCRIPT_KINDS } from '@/lib/agentKinds'
 
 // 주황이 작업 대기열 — 관리팀 인콜카드의 '주황이 지시' 탭이 사용 (관리팀·대표만)
@@ -100,6 +101,7 @@ export async function PATCH(req: NextRequest) {
       r = await supabaseAdmin.from('agent_jobs').delete().in('id', mine.map(x => x.id))
     }
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 })
+    if (on) await markConsultingSent(case_id, kind)
     return NextResponse.json({ ok: true })
   }
   // 만들어진 자료 삭제 { action:'delete_docs', case_id, kind? | path? | paths? } — 파일·목록을 지우고, 끝난(중지·실패·작성 완료) 요청 기록도 치운다. 작성 중이면 먼저 중지해야 한다.

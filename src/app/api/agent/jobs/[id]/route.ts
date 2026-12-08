@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
+import { markConsultingSent } from '@/lib/consultingSent'
 import { AGENT_KIND_LIST } from '@/lib/agentKinds'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
@@ -98,7 +99,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
   const g = agentGuard(req); if (g) return g
   const { id } = await context.params
   const body = await req.json().catch(() => ({}))
-  const { data: job } = await supabaseAdmin.from('agent_jobs').select('id, status, draft').eq('id', id).single()
+  const { data: job } = await supabaseAdmin.from('agent_jobs').select('id, status, draft, kind, case_id').eq('id', id).single()
   if (!job) return NextResponse.json({ error: '작업 없음' }, { status: 404 })
   const move = (from: string[], to: string, extra: Record<string, any> = {}) => {
     if (!from.includes(job.status)) return NextResponse.json({ error: `현재 상태(${job.status})에서는 할 수 없습니다` }, { status: 409 })
@@ -108,7 +109,11 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     case 'claim': return move(['requested'], 'drafting', { error: null })
     case 'ready': return move(['drafting'], 'draft_ready', { draft: { ...(job.draft || {}), message: String(body.message || '').slice(0, 2000), files: body.files || [], missing: body.missing || [] }, error: null })
     case 'approve': return move(['draft_ready'], 'approved')
-    case 'sent': return move(job.draft?.auto_send ? ['requested', 'drafting', 'draft_ready', 'approved', 'sending'] : ['approved', 'sending'], 'sent', { result: { sent_at: now(), note: String(body.message || '').slice(0, 500) } })
+    case 'sent': {
+      const res = await move(job.draft?.auto_send ? ['requested', 'drafting', 'draft_ready', 'approved', 'sending'] : ['approved', 'sending'], 'sent', { result: { sent_at: now(), note: String(body.message || '').slice(0, 500) } })
+      if (res.ok) await markConsultingSent(job.case_id, job.kind)
+      return res
+    }
     case 'fail': return move(['requested', 'drafting', 'draft_ready', 'approved', 'sending'], 'failed', { error: String(body.error || '실패').slice(0, 500) })
     default: return NextResponse.json({ error: '알 수 없는 action' }, { status: 400 })
   }
