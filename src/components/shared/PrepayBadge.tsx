@@ -1,14 +1,21 @@
 'use client'
 
-import { prepayDeal } from '@/lib/dealKind'
+import { prepayDeal, oldFeeBalance } from '@/lib/dealKind'
 
 const man = (n: number) => (Math.round(n / 1000) / 10).toLocaleString('ko-KR') + '만'
 
 /** 이름 옆에 붙는 작은 표시: 선금·잔금 + 남은 잔금 */
 export function PrepayChip({ details, small = false }: { details: any; small?: boolean }) {
   const p = prepayDeal(details)
-  if (!p) return null
+  const old = p ? null : oldFeeBalance(details)
   const size = small ? 'text-[8px] px-1' : 'text-[10px] px-2'
+  if (old) return (
+    <span className="inline-flex items-center gap-1 shrink-0 align-middle">
+      <span className={`${size} py-0.5 rounded-full font-bold bg-gray-500 text-white whitespace-nowrap`}>수수료</span>
+      <span className={`${size} py-0.5 rounded-full font-bold whitespace-nowrap ${old.done ? 'bg-gray-100 text-gray-600' : 'bg-orange-500 text-white'}`}>{old.done ? '잔금 완료' : `잔금 ${man(old.remain)}`}</span>
+    </span>
+  )
+  if (!p) return null
   return (
     <span className="inline-flex items-center gap-1 shrink-0 align-middle">
       <span className={`${size} py-0.5 rounded-full font-bold bg-emerald-600 text-white whitespace-nowrap`}>선금·잔금</span>

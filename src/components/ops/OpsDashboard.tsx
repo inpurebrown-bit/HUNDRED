@@ -2738,13 +2738,13 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
         {isNewContract && (
           <span className="text-[7px] font-bold bg-emerald-600 text-white px-1 rounded leading-tight shrink-0">선금잔금</span>
         )}
-        {showBal && (
-          balDone
-            ? <span className="text-[7px] font-bold bg-emerald-800 text-white px-1 rounded leading-tight shrink-0">잔금완료</span>
-            : <span className="text-[7px] font-bold bg-rose-500 text-white px-1 rounded leading-tight shrink-0">잔금 {Math.round(balRemain / 10000).toLocaleString()}만</span>
-        )}
         {isOldFeeCard && (
           <span className="text-[7px] font-bold bg-gray-500 text-white px-1 rounded leading-tight shrink-0">수수료</span>
+        )}
+        {showBal && (
+          balDone
+            ? <span className={`text-[7px] font-bold ${isNewContract ? 'bg-emerald-800 text-white' : 'bg-gray-200 text-gray-700'} px-1 rounded leading-tight shrink-0`}>잔금완료</span>
+            : <span className={`text-[7px] font-bold ${isNewContract ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'} px-1 rounded leading-tight shrink-0`}>잔금 {Math.round(balRemain / 10000).toLocaleString()}만</span>
         )}
         {needsAbsorb && (
           <span className="text-[7px] font-bold bg-indigo-500 text-white px-1 rounded leading-tight shrink-0">흡수</span>

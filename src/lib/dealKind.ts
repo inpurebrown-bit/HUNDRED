@@ -18,3 +18,16 @@ export function prepayDeal(d: any): PrepayDeal | null {
   const remain = Math.max(0, total - prepaid - paidExtra)
   return { total, prepaid, paidExtra, remain, done: remain <= 0 || d.balance_done === true || !!d.balance_removed }
 }
+
+/** 옛 수수료 계약인데 착수금을 덜 받은(받았던) 건 — 수수료 배지 옆에 '잔금 N만'을 띄운다 */
+export function oldFeeBalance(d: any): { remain: number; done: boolean } | null {
+  if (!d || prepayDeal(d) || d.balance_removed || d.is_cancelled || d.contract_type === '월정기권') return null
+  const total = money(d.contract_fee)
+  if (total <= 0) return null
+  const prepaid = money(d.net_paid) || (d.vat_included ? Math.round(money(d.payment_amount) / 1.1) : money(d.payment_amount))
+  const extras = Array.isArray(d.extra_counts) ? d.extra_counts : []
+  const paidExtra = Math.round(extras.reduce((s: number, e: any) => s + (parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0), 0))
+  const remain = Math.max(0, total - prepaid - paidExtra)
+  if (remain <= 0 && !extras.length) return null
+  return { remain, done: remain <= 0 || d.balance_done === true }
+}
