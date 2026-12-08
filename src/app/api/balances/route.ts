@@ -6,7 +6,7 @@ import { isV2Contract, parseMoney, V2_START } from '@/lib/payrollV2'
 import { baseName } from '@/lib/personName'
 
 // 잔금 관리 — 계약금액보다 덜 받은 계약을 놓치지 않게: 언제 요청할지, 언제까지 입금하기로 했는지, 이미 지난 것.
-// 대표는 전부, 관리팀은 자기가 맡은 건, 영업팀은 자기 계약만 본다. 입금 기록·완납·기한 조정은 대표·관리팀만.
+// 계약자·관리 담당·대표 세 사람만 본다 (대표 지시 2026-12-08): 대표는 전부, 관리팀은 자기가 맡은 건과 자기가 계약한 건, 영업팀은 자기 계약만. 입금 기록·완납·기한 조정은 대표·관리팀만.
 const ENDED = new Set(['환불', 'refunded', '종료'])
 const isTerminated = (cases?: any[]) => !!cases?.length && cases.every(c => c.is_refund || ENDED.has(String(c.stage || '')))
 function kstToday() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10) }
@@ -102,7 +102,7 @@ export async function GET(_req: NextRequest) {
       state, promise, askOn, askAuto: !askSet, old,
       lateDays: state === 'late' ? diffDays(today, promise || due) : 0,
     }
-  }).filter(it => me.role !== 'ops' || !it.ops || baseName(it.ops) === baseName(me.name))
+  }).filter(it => me.role !== 'ops' || !it.ops || baseName(it.ops) === baseName(me.name) || baseName(it.sales) === baseName(me.name))
   const rank: Record<string, number> = { late: 0, ask: 1, promised: 2, later: 3, done: 4 }
   const keyDate = (it: any) => (it.state === 'ask' ? it.askOn : it.promise || it.due) || '9999'
   items.sort((a, b) => rank[a.state] - rank[b.state] || keyDate(a).localeCompare(keyDate(b)))
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
   if (me.role === 'ops') {
     const { data: oc } = await supabaseAdmin.from('ops_cases').select('ops_user_name, details').eq('customer_id', id)
     const names = (oc || []).map(x => baseName(opsName(x.ops_user_name || x.details?.ops_user_name))).filter(Boolean)
-    const mine = !names.length || names.includes(baseName(me.name))
+    const mine = !names.length || names.includes(baseName(me.name)) || isMySale(c, me)
     if (!mine) return NextResponse.json({ error: '내가 맡은 건이 아닙니다' }, { status: 403 })
   }
   if (me.role === 'sales') {
