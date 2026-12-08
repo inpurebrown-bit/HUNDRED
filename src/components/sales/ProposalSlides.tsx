@@ -183,6 +183,35 @@ export function buildSlides(d: ProposalData, fee: ProposalFee, meta: { logo: str
     ))
   }
 
+  const pts = d.patents || []
+  if (pts.length) add('patent', '특허 · 사업 연결', no => (
+    <Frame no={no} company={co}>
+      <Head kicker="특허 출원 계획 · 중소기업 전략기술로드맵" title={`이 특허 ${pts.length}건을, 대표님 사업의 여기에 연결합니다`} />
+      <Body style={{ top: 168, bottom: 80, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {pts.map((p, i) => (
+          <div key={i} style={{ flex: 1, minHeight: 0, maxHeight: 200, display: 'grid', gridTemplateColumns: '350px 1fr 24px 1fr', alignItems: 'stretch', gap: 10 }}>
+            <div style={{ background: NAVY, borderRadius: 12, padding: '10px 18px', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: GOLD }}>특허 {i + 1}{p.when ? ` · ${p.when}` : ''}</div>
+              <div style={{ fontSize: p.title.length > 30 ? 17 : 19, fontWeight: 800, color: '#fff', lineHeight: 1.35, marginTop: 4 }}>{p.title}</div>
+              <div style={{ fontSize: 12.5, color: GOLD2, marginTop: 6, lineHeight: 1.35 }}>로드맵 {p.field} › {p.fieldItem}</div>
+            </div>
+            <div style={{ background: '#fff', border: `1px solid ${LINE}`, borderRadius: 12, padding: '6px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: GOLD }}>무엇을 특허로</div>
+              <div style={{ fontSize: p.tech.length > 90 ? 13.5 : 15, color: INK, lineHeight: 1.45, marginTop: 3 }}>{p.tech}</div>
+            </div>
+            <div style={{ alignSelf: 'center', color: GOLD, fontSize: 22, fontWeight: 900 }}>→</div>
+            <div style={{ background: '#fffaf0', border: `2px solid ${GOLD}`, borderRadius: 12, padding: '6px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#8a6d2b' }}>대표님 사업 연결</div>
+              <div style={{ fontSize: p.link.length > 70 ? 13.5 : 15, color: INK, lineHeight: 1.4, marginTop: 2, fontWeight: 600 }}>{p.link}</div>
+              {p.use && <div style={{ fontSize: 11.5, color: MUTE, marginTop: 3, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: pts.length > 2 ? 1 : 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>활용: {p.use}</div>}
+            </div>
+          </div>
+        ))}
+        <div style={{ fontSize: 12.5, color: MUTE }}>출원은 변리사가 진행합니다. 등록 여부는 특허청 심사로 정해지며, 출원 전에 선행기술을 확인합니다.</div>
+      </Body>
+    </Frame>
+  ))
+
   if (d.nextItems.length) add('next', '후속 아이템', no => (
     <Frame no={no} company={co}><Head kicker="이어지는 아이템" title="한 번으로 끝나지 않게, 다음까지 준비합니다" /><Body><Table head={['아이템 (추천 순)', '로드맵 분야', '활용 시점']} widths={['46%', '22%', '32%']} rows={d.nextItems.map(n => [n.item, n.field, n.when])} /></Body></Frame>
   ))

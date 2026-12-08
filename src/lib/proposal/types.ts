@@ -1,6 +1,9 @@
 // 영업 제안서(대표님께 보여 주는 화면·PDF) 자료 구조 — 2026-12-01 대표 지시
 
 export interface Card { title: string; desc: string; label?: string }
+// 추천 특허: 무슨 특허를, 로드맵 어디에 맞춰, 대표님 사업 어디에 연결하는지
+export interface PatentIdea { title: string; tech: string; field: string; fieldItem: string; link: string; use: string; when: string; check: string }
+export interface PatentIdeas { list: PatentIdea[]; note: string; savedAt: string; by: string }
 export interface ProposalData {
   company: string
   ceo: string
@@ -20,6 +23,7 @@ export interface ProposalData {
   }
   nextItems: { item: string; field: string; when: string }[]
   certs: { name: string; why: string; now: string; prepare: string }[]
+  patents?: PatentIdea[]
   funds: { org: string; target: string; check: string }[]
   schedule: { when: string; what: string }[]
   clientTodo: { who: string; what: string }[]
@@ -43,6 +47,10 @@ const clean = <T,>(v: T): T => {
   return v
 }
 
+export function normalizePatents(raw: any): PatentIdea[] {
+  return clean(arr(raw, 3).map((p: any) => ({ title: s(p?.title, 70), tech: s(p?.tech, 160), field: s(p?.field, 40), fieldItem: s(p?.fieldItem, 60), link: s(p?.link, 160), use: s(p?.use, 120), when: s(p?.when, 40), check: s(p?.check, 120) })).filter(p => p.title))
+}
+
 export function normalizeProposal(raw: any, base: { company: string; ceo: string; industry: string }): ProposalData {
   const it = raw?.item
   const d: ProposalData = {
@@ -60,6 +68,7 @@ export function normalizeProposal(raw: any, base: { company: string; ceo: string
     } : null,
     nextItems: arr(raw?.nextItems, 5).map((p: any) => ({ item: s(p?.item, 60), field: s(p?.field, 40), when: s(p?.when, 60) })).filter(p => p.item),
     certs: arr(raw?.certs, 4).map((p: any) => ({ name: s(p?.name, 30), why: s(p?.why, 120), now: s(p?.now, 60), prepare: s(p?.prepare, 140) })).filter(p => p.name),
+    patents: normalizePatents(raw?.patents),
     funds: arr(raw?.funds, 5).map((p: any) => ({ org: s(p?.org, 30), target: s(p?.target, 80), check: s(p?.check, 120) })).filter(p => p.org),
     schedule: arr(raw?.schedule, 5).map((p: any) => ({ when: s(p?.when, 24), what: s(p?.what, 120) })).filter(p => p.what),
     clientTodo: arr(raw?.clientTodo, 4).map((p: any) => ({ who: s(p?.who, 24), what: s(p?.what, 100) })).filter(p => p.what),

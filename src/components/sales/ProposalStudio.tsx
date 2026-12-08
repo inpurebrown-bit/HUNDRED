@@ -12,7 +12,7 @@ const fmt = (n: number) => (n ? n.toLocaleString('ko-KR') : '')
 const num = (v: string) => parseInt(v.replace(/[^0-9]/g, ''), 10) || 0
 
 const LABELS: Record<string, string> = {
-  company: '업체명', ceo: '대표자', industry: '업종', headline: '표지 문구', summaryLine: '현황 한 줄', agreements: '확인한 방향', profile: '현황 표', stats: '큰 숫자', tasks: '풀어야 할 것', growth: '성장 단계', item: '추천 아이템', nextItems: '후속 아이템', certs: '인증·조직', funds: '정책자금', schedule: '일정', clientTodo: '대표님 확인 사항',
+  company: '업체명', ceo: '대표자', industry: '업종', headline: '표지 문구', summaryLine: '현황 한 줄', agreements: '확인한 방향', profile: '현황 표', stats: '큰 숫자', tasks: '풀어야 할 것', growth: '성장 단계', item: '추천 아이템', nextItems: '후속 아이템', patents: '추천 특허', tech: '무엇을 특허로', link: '사업 연결', use: '활용', certs: '인증·조직', funds: '정책자금', schedule: '일정', clientTodo: '대표님 확인 사항',
   title: '제목', desc: '설명', label: '꼬리표', k: '구분', v: '내용', value: '값', name: '이름', oneLine: '한 줄 설명', field: '로드맵 분야', fieldItem: '로드맵 품목', why: '이유', input: '입력', process: '처리', output: '결과', modules: '핵심 기능', strengths: '강점', when: '시점', now: '지금', prepare: '준비', org: '기관', target: '대상', check: '확인할 것', who: '누가', what: '무엇',
 }
 
@@ -123,6 +123,19 @@ export default function ProposalStudio({ customerId, company, onClose }: { custo
     finally { setStep('') }
   }
 
+  async function addPatents() {
+    setErr(''); setStep('특허 목록을 만드는 중… 1분쯤 걸립니다')
+    try {
+      const r = await fetch('/api/patents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerId }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || '만들지 못했습니다')
+      if (!j.patents.list.length) setErr(j.patents.note || '이 업종은 기술 특허보다 다른 권리가 맞습니다')
+      const p = await (await fetch('/api/proposal?customerId=' + customerId)).json()
+      setSaved(p.proposal)
+    } catch (e: any) { setErr(e?.message || '만들지 못했습니다') }
+    finally { setStep('') }
+  }
+
   async function saveEdit() {
     if (!editing) return
     setErr(''); setStep('저장하는 중…')
@@ -163,6 +176,7 @@ export default function ProposalStudio({ customerId, company, onClose }: { custo
             <button type="button" onClick={print} className={`${btn} bg-[#C5A258] text-white`}>PDF 저장·인쇄</button>
             <button type="button" onClick={() => setEditing(JSON.parse(JSON.stringify(saved.data)))} className={`${btn} border border-gray-200 text-gray-600 bg-white`}>내용 고치기</button>
             <button type="button" onClick={() => setMaking(true)} className={`${btn} border border-gray-200 text-gray-600 bg-white`}>다시 만들기</button>
+            {!saved.data.patents?.length && <button type="button" onClick={addPatents} disabled={!!step} className={`${btn} border-2 border-[#C5A258] text-[#8a6d2b] bg-amber-50`}>특허 연결 쪽 넣기</button>}
             <label className="ml-auto flex items-center gap-1.5 text-xs text-gray-500"><input type="checkbox" checked={talk} onChange={e => setTalk(e.target.checked)} />설명 대본 보기 (나만)</label>
           </div>
         )}

@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { baseName } from '@/lib/personName'
 import { mimeFromName } from '@/lib/recordingAnalysis'
-import { buildProposal, summarizeRecording } from '@/lib/proposal/generate'
+import { buildProposal, buildPatents, summarizeRecording } from '@/lib/proposal/generate'
 import { normalizeProposal } from '@/lib/proposal/types'
 import { withLog, nowKstIso } from '@/lib/activityLog'
 
@@ -72,9 +72,16 @@ export async function POST(req: NextRequest) {
       if (c.memo) incall.메모 = c.memo
       const company = String(d.company || c.name || '').trim()
       const data = await buildProposal({ incall, summary: b.summary || d.proposal?.summary, memo: String(b.memo || '').slice(0, 3000), company, ceo: String(c.name || ''), industry: String(d.business_type || d.industry || '') })
+      // 특허 목록: 새로 만든 제안서 아이템에 맞춰 다시 뽑는다. 실패하면 있던 목록을 쓴다
+      let patents = d.patent_ideas
+      try {
+        const p = await buildPatents({ incall, summary: b.summary || d.proposal?.summary, item: data.item })
+        patents = { ...p, savedAt: nowKstIso(), by: me.name || '' }
+      } catch (e: any) { console.error('patents', e?.message) }
+      data.patents = patents?.list || []
       const fee = { prepay: Number(b.fee?.prepay) || 0, balance: Number(b.fee?.balance) || 0 }
       const proposal = { data, fee, summary: b.summary || d.proposal?.summary || null, savedAt: nowKstIso(), by: me.name || '' }
-      await save(c.id, proposal, me, '제안서 생성')
+      await save(c.id, proposal, me, '제안서 생성', patents)
       return NextResponse.json({ proposal })
     }
 
@@ -95,10 +102,10 @@ export async function POST(req: NextRequest) {
 }
 
 // 만드는 동안 카드가 바뀌었을 수 있어 저장 직전에 다시 읽는다
-async function save(id: string, proposal: any, me: any, action: string) {
+async function save(id: string, proposal: any, me: any, action: string, patents?: any) {
   const { data } = await supabaseAdmin.from('customers').select('details').eq('id', id).single()
   const cur: any = data?.details || {}
-  const next = { ...withLog(cur, cur, [{ at: nowKstIso(), by: me.name || '—', role: me.role, action }]), proposal }
+  const next = { ...withLog(cur, cur, [{ at: nowKstIso(), by: me.name || '—', role: me.role, action }]), proposal, ...(patents ? { patent_ideas: patents } : {}) }
   const { error } = await supabaseAdmin.from('customers').update({ details: next }).eq('id', id)
   if (error) throw new Error(error.message)
 }

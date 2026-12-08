@@ -2,7 +2,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { GoogleAIFileManager, FileState } from '@google/generative-ai/server'
 import { TECH_ROADMAP } from './roadmap'
-import { hasBanned, normalizeProposal, type ProposalData } from './types'
+import { hasBanned, normalizeProposal, normalizePatents, type PatentIdea, type ProposalData } from './types'
 
 const MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite']
 const INLINE_LIMIT = 14 * 1024 * 1024
@@ -49,6 +49,26 @@ const CERT_FACTS = `- 벤처기업확인(혁신성장형): 기술의 혁신성�
 - 이노비즈(기술혁신형)·메인비즈(경영혁신형): 업력 3년 이상 기업 대상.
 - 특허 가출원(임시명세서): 출원일을 먼저 확보하는 방법. 1년 2개월 안에 정규출원으로 전환해야 한다. 출원 절차는 변리사가 한다. 우리는 기술자료를 작성해 전달한다.
 - 정책자금 기관: 소상공인시장진흥공단(직접대출), 중소벤처기업진흥공단(직접대출), 신용보증기금·기술보증기금·지역신용보증재단(보증).`
+
+// 업체별 추천 특허 (영업 제안서와 관리팀 카드가 같은 목록을 쓴다)
+export async function buildPatents(input: { incall: Record<string, any>; summary?: any; item?: any }): Promise<{ list: PatentIdea[]; note: string }> {
+  const raw = await runJson([`당신은 헌드레드컨설팅의 컨설턴트입니다. 아래 업체가 실제로 하는 일에서 출발해, 출원을 검토할 특허를 추천 순서대로 1~3건 정리하세요. 대표님과 직원이 바로 알아듣는 쉬운 말로 씁니다.
+[규칙]
+- [인콜일지]·[상담 녹취 정리]에 있는 사업에만 근거합니다. 없는 기술·설비·거래처를 가진 것처럼 쓰지 않습니다. 아직 없는 것은 "만들 계획"으로 씁니다.
+- field 는 [전략기술로드맵]의 분야 이름, fieldItem 은 그 분야의 품목을 글자 그대로 씁니다. 맞는 품목이 없으면 그 특허는 빼세요.
+- 등록·승인·선정·점수·한도를 약속하지 않습니다.
+- 화면 한 줄에 담기게 짧게: title 30자, tech 80자, link 70자, use 35자 안.
+- 음식점·소매처럼 기술 특허가 어울리지 않으면 억지로 만들지 말고 list 를 빈 배열로 두고, note 에 대신 챙길 권리(상표·디자인 등)를 한두 문장으로 씁니다.
+[JSON]
+{"list":[{"title":"발명 명칭(…하는 방법 / …시스템)","tech":"무엇을 특허로 내는지: 입력→처리→결과가 보이게 한두 문장","field":"","fieldItem":"","link":"대표님 사업 어디에 붙는지: 지금 하는 어떤 제품·서비스에 넣어 무엇이 달라지는지","use":"출원 뒤 어디에 쓰는지(연구조직·벤처확인 준비, 기술평가 설명, 영업 자료 등)","when":"출원 검토 시점(예: 1순위·1개월 안)","check":"출원 전에 확인할 것(이미 공개했는지, 직접 만든 내용인지 등)"}],"note":""}
+${input.item ? '[제안서의 추천 아이템 — 1순위 특허는 이 아이템과 이어지게]\n' + JSON.stringify(input.item) + '\n' : ''}[전략기술로드맵]
+${TECH_ROADMAP.slice(0, 9000)}
+[인콜일지]
+${JSON.stringify(input.incall)}
+[상담 녹취 정리]
+${input.summary ? JSON.stringify(input.summary) : '(없음)'}`], 0.3, 90_000)
+  return { list: normalizePatents(raw?.list), note: String(raw?.note || '').slice(0, 300) }
+}
 
 function prompt(input: Record<string, any>) {
   return `당신은 헌드레드컨설팅의 시니어 컨설턴트입니다. 영업 담당자가 사업자 대표님 앞에서 화면으로 보여 주며 설명할 "성장 전략 제안서" 내용을 JSON 으로 만드세요.

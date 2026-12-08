@@ -17,6 +17,7 @@ import { printIncall, buildCustomerSections } from '@/lib/printIncall'
 import { filledSections } from '@/lib/incallSchema'
 import { IncallWideLeft, IncallWideSide, IncallDense } from '@/components/sales/IncallWide'
 import ConsultingReportTab from './ConsultingReportTab'
+import PatentList from './PatentList'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
 import AgentCommandPanel from './AgentCommandPanel'
@@ -326,12 +327,12 @@ export function certOf(c: { details?: any }): string[] {
 }
 
 // ── Detail Tab Types: 진행현황 우선, 타임라인 진행현황 하단에 통합 ──────────
-const DETAIL_TABS = ['진행현황', '인콜일지', '기관ID/PW', '입금/계약', '환불·정산', '여신구분', '고객서류', '주황이 지시'] as const
+const DETAIL_TABS = ['진행현황', '인콜일지', '추천 특허', '기관ID/PW', '입금/계약', '환불·정산', '여신구분', '고객서류', '주황이 지시'] as const
 type DetailTab = typeof DETAIL_TABS[number]
 // 탭이 두 줄로 흩어지지 않게 큰 분류 4개 + 그 안의 작은 탭으로 보여 준다
 const TAB_GROUPS: { name: string; tabs: DetailTab[] }[] = [
   { name: '진행', tabs: ['진행현황'] },
-  { name: '업체 정보', tabs: ['인콜일지', '여신구분', '기관ID/PW'] },
+  { name: '업체 정보', tabs: ['인콜일지', '추천 특허', '여신구분', '기관ID/PW'] },
   { name: '계약 · 정산', tabs: ['입금/계약', '환불·정산'] },
   { name: '서류 · 주황이', tabs: ['고객서류', '주황이 지시'] },
 ]
@@ -1724,6 +1725,10 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
           </div>
 
         </div>
+      )}
+
+      {activeDetailTab === '추천 특허' && (
+        <PatentList customerId={String((c as any).customers?.id || '')} />
       )}
 
       {/* ── 인콜일지 ── */}
