@@ -93,7 +93,7 @@ export async function GET(_req: NextRequest) {
       : due && due < today ? 'late'
       : askOn && askOn <= addDays(today, 7) ? 'ask' : 'later'
     return {
-      id: c.id, company: d.company || c.name, ceo: String(d.representative || c.name || '').replace(/s*대표(님|이사)?$/, '').trim(), phone: c.phone, sales: String(d.sales_user_name || '').trim(), ops: opsByCustomer[c.id] || '',
+      id: c.id, company: d.company || c.name, ceo: String(d.representative || c.name || '').replace(/\s*대표(님|이사)?$/, '').trim(), phone: c.phone, sales: String(d.sales_user_name || '').trim(), ops: opsByCustomer[c.id] || '',
       contractDate: String(d.contract_date || '').slice(0, 10), setupDate, due,
       dday: due ? diffDays(due, today) : null,
       total, prepaid, paidExtra: extraSum, remaining, done, doneManual: d.balance_done === true && remaining > 0, ended,
