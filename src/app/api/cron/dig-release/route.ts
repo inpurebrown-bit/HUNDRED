@@ -9,7 +9,7 @@ export const maxDuration = 60
 // 덤으로, 접수 때 변환이 안 돼 wav 로 남은 녹취가 있으면 mp3 로 바꿔 둔다 (브라우저에서 재생 가능하게).
 export async function GET() {
   const n = await releaseDue()
-  // 대표가 승인·배정을 놓친 건(접수 다음 날 오전 9시 경과)은 자동 승인 후 손제후 팀장에게 일괄 배정
+  // 대표가 승인·배정을 놓친 건(접수 다음 날 오전 9시 경과)은 손제후·김현수에게 반반 자동 배정 (통화시간 안 겹치게)
   let auto = { approved: 0, assigned: 0, failed: 0, to: '' }
   try { auto = await autoAssignOverdue() } catch { /* 실패해도 나머지 정리는 계속 */ }
   let converted = 0

@@ -162,7 +162,7 @@ export async function releaseDue(): Promise<number> {
 
 // ── 대표가 승인·배정을 놓친 건 자동 처리 ──
 // 접수한 날의 다음 날 오전 RELEASE_HOUR_KST시(주말이면 월요일)까지 대표가 배정하지 않은 "승인" 가망은
-// 손제후 팀장에게 전부 배정한다. 팀장이 알아서 팀원에게 나눈다.
+// 손제후·김현수에게 반반 자동 배정한다 (12/09~, 아래 autoAssignOverdue).
 // 심사 대기(AI 분석 실패) 건은 자동 승인하지 않는다 — 모든 항목이 확인되어야 승인 (2026-11-30)
 export const AUTO_ASSIGN_TO_NAME = '손제후'
 
@@ -179,20 +179,63 @@ export function autoDeadline(createdAtIso: string): number {
   return t
 }
 
-export async function autoAssignOverdue(onlyIds?: string[]): Promise<{ approved: number; assigned: number; failed: number; to: string }> {
-  const out = { approved: 0, assigned: 0, failed: 0, to: AUTO_ASSIGN_TO_NAME }
-  const { data: boss } = await supabaseAdmin.from('users').select('id, name').eq('name', AUTO_ASSIGN_TO_NAME).eq('role', 'sales').maybeSingle()
+// 2026-12-09~ 손제후·김현수 두 명이 반반 나눠 받는다. 홀수면 손제후가 한 건 더. 통화 희망 시간이 겹치지 않게 갈라 준다.
+export const AUTO_ASSIGN_SECOND_NAME = '김현수'
+const OVERLAP_MIN = 30   // 이 시간(분) 안에 다른 통화가 있으면 "겹친다"고 본다
+
+/** "2026-12-10T11:00" 같은 통화 희망 시각 → KST 기준 분 단위 숫자 (없으면 null) */
+function callMinutes(pct: string | null | undefined): number | null {
+  const s = String(pct || '')
+  if (!s) return null
+  let date = '', time = ''
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.slice(0, 16)) && !/(Z|[+-]\d{2}:?\d{2})$/.test(s)) { date = s.slice(0, 10); time = s.slice(11, 16) }
+  else { const d = new Date(s); if (isNaN(d.getTime())) return null; const k = d.toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }); date = k.slice(0, 10); time = k.slice(11, 16) }
+  const t = Date.parse(`${date}T${time}:00Z`)
+  return isNaN(t) ? null : Math.round(t / 60000)
+}
+
+export async function autoAssignOverdue(onlyIds?: string[]): Promise<{ approved: number; assigned: number; failed: number; to: string; split?: Record<string, number> }> {
+  const out: { approved: number; assigned: number; failed: number; to: string; split: Record<string, number> } = { approved: 0, assigned: 0, failed: 0, to: AUTO_ASSIGN_TO_NAME, split: {} }
+  const { data: us } = await supabaseAdmin.from('users').select('id, name, blocked').eq('role', 'sales').in('name', [AUTO_ASSIGN_TO_NAME, AUTO_ASSIGN_SECOND_NAME])
+  const boss = (us || []).find(u => u.name === AUTO_ASSIGN_TO_NAME)
   if (!boss?.id) return out
+  const second = (us || []).find(u => u.name === AUTO_ASSIGN_SECOND_NAME && !(u as any).blocked)
+  const people = second ? [boss, second] : [boss]
+  if (second) out.to = `${boss.name}·${second.name}`
+
   const queued = new Set((await loadQueue()).map(i => i.prospect_id))   // 이미 예약 배정된 건은 예약 시각에 들어간다
-  let q = supabaseAdmin.from('dig_prospects').select('id, status, created_at').eq('status', 'approved').is('customer_id', null)
+  let q = supabaseAdmin.from('dig_prospects').select('id, status, created_at, preferred_call_time').eq('status', 'approved').is('customer_id', null)
   if (onlyIds?.length) q = q.in('id', onlyIds)
   const { data: rows } = await q
   const now = Date.now()
-  for (const p of rows || []) {
-    if (queued.has(p.id)) continue
-    if (autoDeadline(p.created_at) > now) continue
-    const r = await assignProspect(p.id, boss.id, boss.name, { name: '자동배정', role: 'system' })
-    if (r.ok) out.assigned++; else out.failed++
+  const due = (rows || []).filter(p => !queued.has(p.id) && autoDeadline(p.created_at) <= now)
+    .sort((a, b) => (callMinutes(a.preferred_call_time) ?? 9e12) - (callMinutes(b.preferred_call_time) ?? 9e12))
+  if (!due.length) return out
+
+  // 각자 이미 잡혀 있는 재통화 일정 (오늘 이후) — 새로 들어올 건과 겹치면 피한다
+  const busy: Record<string, number[]> = {}
+  for (const u of people) busy[u.id] = []
+  if (people.length > 1) {
+    const today = new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10)
+    const { data: cs } = await supabaseAdmin.from('customers').select('owner_id, details').in('owner_id', people.map(u => u.id)).gte('details->>follow_up_date', today).limit(3000)
+    for (const c of cs || []) {
+      const d: any = c.details || {}
+      const m = callMinutes(d.follow_up_date && d.follow_up_time ? `${d.follow_up_date}T${String(d.follow_up_time).slice(0, 5)}` : '')
+      if (m != null && busy[c.owner_id]) busy[c.owner_id].push(m)
+    }
+  }
+  // 반반 (홀수면 첫째=손제후가 더)
+  const quota: Record<string, number> = {}, got: Record<string, number> = {}
+  people.forEach((u, i) => { quota[u.id] = i === 0 ? Math.ceil(due.length / people.length) : Math.floor(due.length / people.length); got[u.id] = 0 })
+  if (people.length === 1) quota[boss.id] = due.length
+
+  for (const p of due) {
+    const m = callMinutes(p.preferred_call_time)
+    const clash = (uid: string) => (m == null ? 0 : busy[uid].filter(x => Math.abs(x - m) < OVERLAP_MIN).length)
+    const open = people.filter(u => got[u.id] < quota[u.id])
+    const pick = (open.length ? open : people).slice().sort((a, b) => clash(a.id) - clash(b.id) || got[a.id] - got[b.id] || (a === boss ? -1 : 1))[0]
+    const r = await assignProspect(p.id, pick.id, pick.name, { name: '자동배정', role: 'system' })
+    if (r.ok) { out.assigned++; got[pick.id]++; if (m != null) busy[pick.id].push(m); out.split[pick.name] = (out.split[pick.name] || 0) + 1 } else out.failed++
   }
   return out
 }
