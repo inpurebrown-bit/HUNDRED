@@ -121,7 +121,7 @@ function DocLibrary() {
   // 출력: PDF 가 있으면 열어서 바로 인쇄할 수 있게, 없으면 파일을 내려받는다 (한글·워드는 해당 프로그램에서 출력)
   async function print(d: LibDoc) {
     const pdf = d.files.find(f => f.kind === 'pdf')
-    if (pdf) return openFile(pdf, false)
+    if (pdf) { window.open(`/api/company-docs/file?path=${encodeURIComponent(pdf.path)}&name=${encodeURIComponent(stdName(d, pdf))}`, '_blank'); return }
     if (d.files[0]) { setMsg('PDF 가 없어 원본 파일을 내려받습니다. 한글·워드에서 열어 인쇄하세요 (파일 추가로 PDF 를 같이 올려 두면 바로 출력됩니다)'); return openFile(d.files[0], true, stdName(d, d.files[0])) }
     setMsg('아직 올려진 파일이 없습니다')
   }

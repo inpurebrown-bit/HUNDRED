@@ -859,6 +859,7 @@ function CustomerCard({
   const popRef = useRef<HTMLDivElement>(null)
   const [ceoMoveOpen, setCeoMoveOpen] = useState(false)
   const [upsellOpen, setUpsellOpen] = useState(false)
+  const [upSaving, setUpSaving] = useState(false)
   const [upKind, setUpKind] = useState('')
   const [upAmount, setUpAmount] = useState('')
   const [upDate, setUpDate] = useState(() => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10))
@@ -1713,9 +1714,11 @@ function CustomerCard({
             </button>
           </>
         )}
-        {upsellOpen && (
-          <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center p-4" onClick={e => { e.stopPropagation(); setUpsellOpen(false) }}>
-            <div className="bg-white rounded-2xl w-full max-w-sm p-4 space-y-3" onClick={e => e.stopPropagation()}>
+        {upsellOpen && createPortal(
+          <div className="fixed inset-0 z-[600] bg-black/40 flex items-center justify-center p-4"
+            onMouseDown={e => { e.stopPropagation(); (e.currentTarget as any)._d = e.target === e.currentTarget }}
+            onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget && (e.currentTarget as any)._d) setUpsellOpen(false) }}>
+            <div className="bg-white rounded-2xl w-full max-w-sm p-4 space-y-3 max-h-[90vh] overflow-y-auto text-left" onClick={e => e.stopPropagation()}>
               <p className="font-bold text-[#1B2A45] text-sm">인증 업셀링 · {(c as any).details?.company || c.name}</p>
               <p className="text-[11px] text-gray-500 leading-relaxed">이미 계약한 업체에 인증(이노비즈·벤처 등)을 추가로 받은 건입니다. 자금 승인 후 영업팀이 다시 영업해 받은 건을 넣으세요. 잔금이 아니라 <b>별도 인증 매출(인센 20%)</b>로 잡히고, 관리팀 카드에 &quot;인증추가&quot; 표시가 붙습니다.</p>
               {((c as any).details?.cert_upsells || []).map((u: any, i: number) => (
@@ -1732,16 +1735,22 @@ function CustomerCard({
               <input type="date" value={upDate} onChange={e => setUpDate(e.target.value)} className="w-full border rounded-lg px-2 py-1.5 text-xs" />
               <div className="flex gap-2">
                 <button type="button" className="flex-1 border rounded-lg py-1.5 text-xs" onClick={() => setUpsellOpen(false)}>닫기</button>
-                <button type="button" className="flex-1 bg-teal-600 text-white rounded-lg py-1.5 text-xs font-semibold" onClick={async () => {
+                <button type="button" disabled={upSaving} className="flex-1 bg-teal-600 disabled:opacity-50 text-white rounded-lg py-1.5 text-xs font-semibold" onClick={async () => {
+                  if (upSaving) return
                   const amt = Number(upAmount.replace(/,/g, ''))
                   if (!amt) { alert('금액을 입력하세요'); return }
-                  const prev = ((c as any).details?.cert_upsells || []) as any[]
-                  await onUpdate(c.id, { details: { cert_upsells: [...prev, { date: upDate, kind: upKind.trim() || '인증', amount: amt, by: 'sales' }] } })
-                  setUpKind(''); setUpAmount('')
-                }}>추가</button>
+                  setUpSaving(true)
+                  try {
+                    const prev = ((c as any).details?.cert_upsells || []) as any[]
+                    await onUpdate(c.id, { details: { cert_upsells: [...prev, { date: upDate, kind: upKind.trim() || '인증', amount: amt, by: 'sales' }] } })
+                    setUpKind(''); setUpAmount('')
+                    setUpsellOpen(false)   // 저장 후 창 닫기 (안 닫으면 같은 건을 또 눌러 중복 등록됨)
+                  } finally { setUpSaving(false) }
+                }}>{upSaving ? '저장 중…' : '추가'}</button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
         {tabType === 'contracted' && isTransferred && (
           <div className="mt-1.5 space-y-1">
