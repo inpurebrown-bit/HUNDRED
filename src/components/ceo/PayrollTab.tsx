@@ -661,8 +661,8 @@ export default function PayrollTab() {
         }
         const loans = (pf.loans || []).reduce((s: number, l: any) => s + Number(l.p1_monthly || 0), 0)
         const subs  = (pf.subs  || []).reduce((s: number, sub: any) => s + Number(sub.monthly_amount || 0), 0)
-        // DB 데이터가 있지만 값이 0인 경우에도 fallback 적용
-        setPfFixed({ loans: loans || PF_FALLBACK_LOANS, subs: subs || PF_FALLBACK_SUBS })
+        // 저장된 목록이 있으면 그 합계를 그대로 쓴다 (구독을 다 지워 0원이 돼도 옛 기본값으로 되돌리지 않는다)
+        setPfFixed({ loans: Array.isArray(pf.loans) ? loans : PF_FALLBACK_LOANS, subs: Array.isArray(pf.subs) ? subs : PF_FALLBACK_SUBS })
       })
       .catch(() => {
         setPfFixed({ loans: PF_FALLBACK_LOANS, subs: PF_FALLBACK_SUBS })

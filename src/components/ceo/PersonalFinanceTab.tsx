@@ -898,6 +898,7 @@ export default function PersonalFinanceTab() {
   useEffect(() => { subsRef.current = subs }, [subs])
   useEffect(() => { sheetRef.current = sheet }, [sheet])
   useEffect(() => { labelsRef.current = phaseLabels }, [phaseLabels])
+  const loadedRef = useRef(false)   // 불러오기가 끝나기 전에는 기본값으로 덮어쓰지 않는다
 
   // 불러오기
   useEffect(() => {
@@ -907,13 +908,14 @@ export default function PersonalFinanceTab() {
       .then(json => {
         if (json.record?.employees) {
           const d = json.record.employees
-          if (d.loans?.length)  setLoans(d.loans)
-          if (d.subs?.length)   setSubs(d.subs)
+          if (Array.isArray(d.loans)) { setLoans(d.loans); loansRef.current = d.loans }
+          if (Array.isArray(d.subs))  { setSubs(d.subs); subsRef.current = d.subs }
           if (d.phaseLabels)    setPhaseLabels(d.phaseLabels)
           if (d.sheet) setSheet(normalizeSheet(d.sheet))
         }
       })
-      .catch(() => {})
+      .then(() => { loadedRef.current = true })
+      .catch(() => { setMsg('불러오지 못했습니다. 새로고침 후 수정하세요') })
       .finally(() => setLoading(false))
   }, [])
 
@@ -923,8 +925,8 @@ export default function PersonalFinanceTab() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data }),
     })
-    const json = await res.json()
-    setMsg(json.record ? '자동저장 ✓' : '저장 실패')
+    const json = await res.json().catch(() => ({}))
+    setMsg(json.record ? '자동저장 ✓' : '저장 실패 — 저장 버튼을 눌러 주세요')
     setSaving(false)
     setTimeout(() => setMsg(''), 2000)
   }, [])
@@ -932,17 +934,25 @@ export default function PersonalFinanceTab() {
   // 수동 저장
   async function save() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    await doSaveRaw({ loans, subs, phaseLabels, sheet })
+    await doSaveRaw({ loans: loansRef.current, subs: subsRef.current, phaseLabels: labelsRef.current, sheet: sheetRef.current })
     setMsg('저장 완료 ✓')
   }
 
-  // 시트 변경시 자동저장 (1.5초 debounce)
-  function handleSheetChange(next: SheetData) {
-    setSheet(next)
+  // 대출·구독·시트가 바뀌면 곧바로 같이 저장한다 (예전에는 위의 '저장' 버튼을 눌러야만 저장돼서, 구독을 고치거나 지워도 손익·급여에 반영되지 않았다)
+  function queueSave(delay = 800) {
+    if (!loadedRef.current) return
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     autoSaveTimer.current = setTimeout(() => {
-      doSaveRaw({ loans: loansRef.current, subs: subsRef.current, phaseLabels: labelsRef.current, sheet: next })
-    }, 1500)
+      doSaveRaw({ loans: loansRef.current, subs: subsRef.current, phaseLabels: labelsRef.current, sheet: sheetRef.current })
+    }, delay)
+  }
+  function applySubs(fn: (prev: Subscription[]) => Subscription[]) { const next = fn(subsRef.current); subsRef.current = next; setSubs(next); queueSave() }
+  function applyLoans(fn: (prev: Loan[]) => Loan[]) { const next = fn(loansRef.current); loansRef.current = next; setLoans(next); queueSave() }
+  function applyLabels(next: [string, string]) { labelsRef.current = next; setPhaseLabels(next); queueSave(1200) }
+  function handleSheetChange(next: SheetData) {
+    sheetRef.current = next
+    setSheet(next)
+    queueSave(1500)
   }
 
   // 대출 집계
@@ -1005,10 +1015,10 @@ export default function PersonalFinanceTab() {
             <span>구간 구분:</span>
             {editPhase ? (
               <>
-                <input value={phaseLabels[0]} onChange={e => setPhaseLabels([e.target.value, phaseLabels[1]])}
+                <input value={phaseLabels[0]} onChange={e => applyLabels([e.target.value, phaseLabels[1]])}
                   className="border border-gray-200 rounded px-2 py-0.5 text-xs w-28 focus:outline-none" />
                 <span className="text-gray-300">→</span>
-                <input value={phaseLabels[1]} onChange={e => setPhaseLabels([phaseLabels[0], e.target.value])}
+                <input value={phaseLabels[1]} onChange={e => applyLabels([phaseLabels[0], e.target.value])}
                   className="border border-gray-200 rounded px-2 py-0.5 text-xs w-28 focus:outline-none" />
                 <button onClick={() => setEditPhase(false)} className="text-emerald-500 font-bold">완료</button>
               </>
@@ -1043,9 +1053,7 @@ export default function PersonalFinanceTab() {
                                 if (e.key === 'Enter') {
                                   const amt = parseInt(quickAmtVal) * 10000
                                   if (amt > 0) {
-                                    const next = loans.map(l => l.id === loan.id ? { ...l, amount: amt } : l)
-                                    setLoans(next)
-                                    await fetch('/api/personal-finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { loans: next, subs, phaseLabels } }) })
+                                    applyLoans(prev => prev.map(l => l.id === loan.id ? { ...l, amount: amt } : l))
                                   }
                                   setQuickAmtId(null)
                                 }
@@ -1058,9 +1066,7 @@ export default function PersonalFinanceTab() {
                             <button onClick={async () => {
                               const amt = parseInt(quickAmtVal) * 10000
                               if (amt > 0) {
-                                const next = loans.map(l => l.id === loan.id ? { ...l, amount: amt } : l)
-                                setLoans(next)
-                                await fetch('/api/personal-finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { loans: next, subs, phaseLabels } }) })
+                                applyLoans(prev => prev.map(l => l.id === loan.id ? { ...l, amount: amt } : l))
                               }
                               setQuickAmtId(null)
                             }} className="text-[10px] bg-white/20 text-white px-1.5 py-0.5 rounded hover:bg-white/30">✓</button>
@@ -1130,7 +1136,7 @@ export default function PersonalFinanceTab() {
                       className="flex-1 py-1.5 text-xs font-semibold text-[#1B2A45] border border-[#1B2A45]/20 rounded-lg hover:bg-[#1B2A45]/5 transition-colors">
                       편집
                     </button>
-                    <button onClick={() => setLoans(prev => prev.filter((_, j) => j !== i))}
+                    <button onClick={() => { if (confirm('이 대출을 삭제할까요?')) applyLoans(prev => prev.filter((_, j) => j !== i)) }}
                       className="px-3 py-1.5 text-xs text-red-400 border border-red-100 rounded-lg hover:bg-red-50 transition-colors">
                       삭제
                     </button>
@@ -1174,7 +1180,7 @@ export default function PersonalFinanceTab() {
 
           {/* 추가 버튼 */}
           <div className="flex justify-end">
-            <button onClick={() => setSubs(prev => [...prev, defaultSub()])}
+            <button onClick={() => applySubs(prev => [...prev, defaultSub()])}
               className="flex items-center gap-2 bg-[#1B2A45] text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-[#1B2A45]/90 transition-colors">
               + 항목 추가
             </button>
@@ -1202,8 +1208,8 @@ export default function PersonalFinanceTab() {
                     <SubRow
                       key={sub.id}
                       sub={sub}
-                      onSave={updated => setSubs(prev => prev.map((s, j) => j === i ? updated : s))}
-                      onDelete={() => setSubs(prev => prev.filter((_, j) => j !== i))}
+                      onSave={updated => applySubs(prev => prev.map((s, j) => j === i ? updated : s))}
+                      onDelete={() => applySubs(prev => prev.filter((_, j) => j !== i))}
                     />
                   ))}
                 </tbody>
@@ -1233,7 +1239,7 @@ export default function PersonalFinanceTab() {
           loan={editingLoan}
           phaseLabels={phaseLabels}
           onSave={updated => {
-            setLoans(prev => {
+            applyLoans(prev => {
               const idx = prev.findIndex(l => l.id === updated.id)
               if (idx >= 0) { const n = [...prev]; n[idx] = updated; return n }
               return [...prev, updated]
