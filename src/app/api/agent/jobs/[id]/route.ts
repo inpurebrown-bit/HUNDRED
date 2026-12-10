@@ -25,12 +25,16 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   }
 
   const d: any = oc.details || {}
+  // 사업장이 여러 개인 업체에서 한 사업장을 골라 요청한 작업이면 그 사업장 인콜일지·서류만 쓴다 (12/10 대표 지시)
+  const pickBiz: string = job.draft?.biz?.id && job.draft.biz.id !== 'all' && Array.isArray(d.businesses) && d.businesses.length ? String(job.draft.biz.id) : ''
+  const extraBiz: any = pickBiz && pickBiz !== 'main' ? d.businesses.find((x: any) => x.id === pickBiz) : null
   // 고객서류: 분류별 파일 + 1시간짜리 다운로드 주소
   const docs: Record<string, any> = {}
   for (const [type, st] of Object.entries<any>(d.consulting_docs || {})) {
     const files = Array.isArray(st?.files) ? st.files : (st?.path ? [{ path: st.path, fileName: st.fileName || '' }] : [])
     const withUrl = []
     for (const f of files) {
+      if (pickBiz && (f.biz || 'main') !== pickBiz) continue
       const s = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(f.path, 3600)
       const biz = f.biz ? (d.businesses || []).find((x: any) => x.id === f.biz)?.name || '추가 사업장' : ''
       withUrl.push({ fileName: f.fileName, path: f.path, url: s.data?.signedUrl || null, ...(biz ? { business: biz } : {}) })
@@ -63,7 +67,16 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   // 사업장이 여러 개인 업체: 본 사업장 + 추가 사업장 + 합산 (사업장 간 거래를 빼지 않은 단순 합계)
   let multi: Record<string, any> = {}
   const extras: Biz[] = Array.isArray(d.businesses) ? d.businesses : []
-  if (extras.length) {
+  if (extraBiz) {
+    // 추가 사업장: 본 사업장 인콜일지 대신 그 사업장 카드 값을 인콜일지로 쓴다
+    for (const k of Object.keys(journal)) if (INCALL_KEYS.includes(k)) delete journal[k]
+    for (const [k, v] of Object.entries<any>(extraBiz)) if (k !== 'id' && filled(v)) journal[k] = v
+    if (extraBiz.name) journal.company = extraBiz.name
+    if (extraBiz.ceo) journal.representative = extraBiz.ceo
+  }
+  if (pickBiz) {
+    multi = { target_business: { id: pickBiz, name: job.draft?.biz?.name || '' }, businesses_note: `이 작업은 "${job.draft?.biz?.name || ''}" 사업장 하나만 대상으로 요청되었습니다. 이 사업장의 인콜일지·서류만으로 만들고, 다른 사업장 수치를 섞거나 합산하지 마세요(합산 현황 구간 넣지 않음).` }
+  } else if (extras.length) {
     const all = [mainBusiness(d, cu?.details, cu?.name || oc.customer_name), ...extras]
     multi = {
       businesses: all.map(b => scrub(b)),
@@ -74,16 +87,16 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   return NextResponse.json({
     ...multi,
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
-    company: {
+    company: extraBiz ? { doc_name: extraBiz.name || '', business_name: extraBiz.name || '', name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: extraBiz.ceo || '', phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '' } : {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)
       doc_name: d.biz_name || '',
       name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: oc.details?.incall_journal?.representative || cu?.name || '',
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
-    customer_details: scrub(cu?.details || {}),
+    customer_details: extraBiz ? {} : scrub(cu?.details || {}),
     incall_journal: scrub(journal),
     sales_call_timeline: scrub(cu?.call_timeline || []),
-    credit_report: scrub(d.credit_report || null),
+    credit_report: extraBiz ? null : scrub(d.credit_report || null),
     customer_docs: docs,
     existing_outputs: outputs,
   })

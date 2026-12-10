@@ -63,6 +63,8 @@ export async function POST(req: NextRequest) {
   // 기관 스크립트: 작성 완료(확인 대기) 요청이 남아 있으면 정리하고 새로 만든다 — 주황이가 '이미 진행 중'으로 거절하는 것을 막는다
   const scriptKinds = kinds.filter(k => SCRIPT_KINDS.includes(k))
   if (scriptKinds.length) await supabaseAdmin.from('agent_jobs').update({ status: 'canceled', updated_at: new Date().toISOString() }).eq('case_id', case_id).in('kind', scriptKinds).eq('status', 'draft_ready')
+  // 사업장 고르기(여러 사업장 업체): { id, name } — id 'all' 은 전체 합산
+  const biz = body.biz && body.biz.id ? { id: String(body.biz.id).slice(0, 40), name: String(body.biz.name || '').slice(0, 60) } : null
   const dup = await supabaseAdmin.from('agent_jobs').select('kind').eq('case_id', case_id).in('kind', kinds).in('status', ACTIVE)
   if (dup.error) return NextResponse.json({ error: noTable(dup.error.message) ? TABLE_HINT : dup.error.message, needSetup: noTable(dup.error.message) }, { status: 500 })
   const busy = new Set((dup.data || []).map(r => r.kind))
@@ -73,7 +75,7 @@ export async function POST(req: NextRequest) {
   const todo = kinds.filter(k => !busy.has(k))
   if (!todo.length) return NextResponse.json({ error: '이미 진행 중이거나 직접 보냄으로 체크된 자료입니다' }, { status: 409 })
 
-  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}) } }))
+  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(biz ? { biz } : {}), ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}) } }))
   const { data, error } = await supabaseAdmin.from('agent_jobs').insert(rows).select('id, kind, status, created_at')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ jobs: data, skipped: kinds.filter(k => busy.has(k)) }, { status: 201 })

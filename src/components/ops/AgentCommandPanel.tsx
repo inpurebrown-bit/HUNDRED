@@ -22,16 +22,19 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 }
 const ACTIVE = ['requested', 'drafting', 'draft_ready', 'approved', 'sending']
 
-interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean }; created_at: string }
+interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean; biz?: { id: string; name: string } }; created_at: string }
+type BizPick = { id: string; name: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
 const label = (k: string) => AGENT_KIND_LIST.find(x => x.key === k)?.label || k
 const addDays = (ymd: string, n: number) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(5, 10).replace('-', '/') }
 
 const niceNameOf = (rep: string, o: { label: string; fileName: string }) => docFileName(o.label, rep, (o.fileName.split('.').pop() || 'pdf').toLowerCase())
-export default function AgentCommandPanel({ repName = '', caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived, onDocsChange }: {
+export default function AgentCommandPanel({ repName = '', caseId, companyName, contractDate = '', outputs = [], receivedAt = null, onReceived, onDocsChange, businesses = [] }: {
   repName?: string; caseId: string; companyName: string; contractDate?: string; outputs?: Output[]; receivedAt?: string | null; onReceived?: (at: string | null) => void; onDocsChange?: (docs: Output[]) => void
+  businesses?: BizPick[]   // 사업장이 2개 이상이면 만들 때마다 어느 사업장 자료인지 묻는다 (12/10 대표 지시)
 }) {
+  const [pick, setPick] = useState<{ kinds: string[]; mode: 'send' | 'draft' } | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
@@ -57,12 +60,14 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
   const latest = (kind: string) => jobs.find(j => j.kind === kind)
   const running = (kind: string) => { const j = latest(kind); return !!j && ACTIVE.includes(j.status) }
 
-  async function run(kinds: string[], mode: 'send' | 'draft' = 'send') {
+  async function run(kinds: string[], mode: 'send' | 'draft' = 'send', biz?: BizPick) {
+    if (businesses.length > 1 && !biz) { setAsk(null); setPick({ kinds, mode }); return }
+    setPick(null)
     setBusy(kinds.join(',')); setMsg(''); setAsk(null)
     try {
       const r = await fetch('/api/agent-jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kinds, case_id: caseId, company: companyName, mode: mode === 'draft' ? 'draft' : undefined }),
+        body: JSON.stringify({ kinds, case_id: caseId, company: companyName, mode: mode === 'draft' ? 'draft' : undefined, biz }),
       })
       const j = await r.json()
       if (!r.ok) setMsg(j.error || '요청 실패')
@@ -256,6 +261,7 @@ ${body}`)) return
             <div key={j.id} className="rounded-lg bg-white border border-sky-100 px-2.5 py-1.5">
               <div className="flex items-center gap-2">
                 <span className={'text-[9px] font-bold px-1.5 py-[1px] rounded border ' + (STATUS[j.status]?.cls || '')}>{j.status === 'requested' ? '보내기 대기' : STATUS[j.status]?.label || j.status}</span>
+                {j.draft?.biz?.name && <span className="text-[9px] font-bold px-1.5 py-[1px] rounded border border-indigo-200 bg-indigo-50 text-indigo-700">{j.draft.biz.name}</span>}
                 <span className="text-[9.5px] text-gray-400 flex-1">{kstMDHM(j.updated_at || j.created_at)}</span>
                 {ACTIVE.includes(j.status) && <button type="button" disabled={!!busy} onClick={() => cancel(j.id)} className="text-[10px] font-bold text-rose-600">중지</button>}
               </div>
@@ -351,6 +357,21 @@ ${body}`)) return
       {editing && <ScriptEditModal caseId={caseId} path={editing.path} kind={editing.kind} label={editing.label} fileName={editing.fileName} onClose={() => setEditing(null)} onDone={docs => onDocsChange?.(docs)} />}
 
       {/* 확인창 — 잘못 누르는 것을 막는다 */}
+      {pick && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4" onClick={() => setPick(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <p className="text-[13px] font-black text-[#1B2A45]">어느 사업장 자료로 만들까요?</p>
+            <p className="mt-1 text-[11.5px] text-gray-500">{pick.kinds.map(label).join(' · ')}</p>
+            <div className="mt-3 space-y-1.5">
+              {businesses.map(b => (
+                <button key={b.id} type="button" disabled={!!busy} onClick={() => run(pick.kinds, pick.mode, b)} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-left text-[12.5px] font-bold text-[#1B2A45] hover:border-orange-400 hover:bg-orange-50">{b.name}<span className="ml-1 text-[10.5px] font-semibold text-gray-400">— 이 사업장 인콜일지·서류만 사용</span></button>
+              ))}
+              <button type="button" disabled={!!busy} onClick={() => run(pick.kinds, pick.mode, { id: 'all', name: '전체 합산' })} className="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-left text-[12px] font-semibold text-gray-600 hover:bg-gray-50">전체 합산<span className="ml-1 text-[10.5px] text-gray-400">— 사업장별 구분 + 합산 현황</span></button>
+            </div>
+            <div className="mt-3 flex justify-end"><button type="button" onClick={() => setPick(null)} className="rounded-lg border border-gray-200 px-3 py-1.5 text-[12px] font-semibold text-gray-500 hover:bg-gray-50">취소</button></div>
+          </div>
+        </div>
+      )}
       {ask && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4" onClick={() => setAsk(null)}>
           <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
