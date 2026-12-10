@@ -2800,6 +2800,9 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
         {needsConsulting && (
           <span className="text-[7px] font-bold bg-amber-500 text-white px-1 rounded leading-tight shrink-0">자료</span>
         )}
+        {Array.isArray(c.details?.businesses) && c.details.businesses.length > 0 && (
+          <span className="text-[7px] font-bold bg-indigo-600 text-white px-1 rounded leading-tight shrink-0">사업장 {c.details.businesses.length + 1}개</span>
+        )}
         {hasCertUpsell && (
           <span className="text-[7px] font-bold bg-teal-600 text-white px-1 rounded leading-tight shrink-0">인증추가</span>
         )}
