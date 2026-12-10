@@ -11,12 +11,22 @@ export const runtime = 'nodejs'
 const filled = (v: any) => v !== undefined && v !== null && String(v).trim() !== '' && !/^\s*\?+\s*$/.test(String(v))
 
 /** "4억 후반" → 5억처럼 대충 표현을 규격 숫자로 (만원) */
-function vagueManwon(raw: any): number | null {
-  const s = String(raw ?? '').trim()
+function vagueManwon(raw: any, yearly = false): number | null {
+  let s = String(raw ?? '').trim()
   if (!s) return null
+  s = s.replace(/(\d)\s*[-–]\s*(\d)/g, '$1~$2').replace(/(\d)\s*억\s*(\d{1,4})(?!\s*[\d.천백만억])/g, '$1억 $2만')
+  const monthly = yearly && /월\s*(평균|매출)?\s*\d|월평균|한\s*달|매달/.test(s) && !/년\s*매출|연\s*매출/.test(s)
   let v = parseManwon(s)
+  if (typeof v !== 'number') {
+    // 앞쪽 금액 하나라도 건진다 (예: "3천만원이하(카드매출만)")
+    const m = s.match(/\d+(?:\.\d+)?\s*(?:억|천만|천|백만|백|만)(?:\s*\d+(?:\.\d+)?\s*(?:천만|천|백만|백|만))*\s*원?/)
+    const w = m ? parseManwon(m[0]) : null
+    if (typeof w !== 'number') return null
+    v = w
+  }
+  if (monthly && v < 5000) v = v * 12
   if (typeof v !== 'number') return null
-  const m = s.match(/(\d+(?:\.\d+)?)\s*(억|천만|천)\s*(초반|중반|후반|대)/)
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(억|천만|천)\s*(?:만\s*)?(?:원\s*)?(초반|중반|후반|대)/)
   if (m) {
     const unit = m[2] === '억' ? 10000 : 1000
     const base = Number(m[1]) * unit
@@ -30,16 +40,18 @@ const toMil = (manwon: number | null) => manwon === null ? null : Math.round(man
 function years(raw: any, today: Date): number | null {
   const s = String(raw ?? '').trim()
   if (!s) return null
-  const d = s.match(/(\d{4})\s*[./\-년]\s*(\d{1,2})(?:\s*[./\-월]\s*(\d{1,2}))?/)
+  const d = s.match(/(\d{4})\s*[./\-년]\s*(\d{1,2})(?:\s*[./\-월]\s*(\d{1,2}))?/) || s.match(/^(\d{2})\s*년\s*(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?/) || s.match(/^((?:19|20)\d{2})\s*년?(?!\s*\d)()()/)
   if (d) {
-    const from = new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3] || 1))
+    const yy = Number(d[1]) < 100 ? 2000 + Number(d[1]) : Number(d[1])
+    const from = new Date(yy, Number(d[2] || 1) - 1, Number(d[3] || 1))
     const y = (today.getTime() - from.getTime()) / (365.25 * 86400000)
     return y < 0 ? 0 : Math.round(y * 2) / 2
   }
-  const n = s.match(/(\d+(?:\.\d+)?)\s*년/) || s.match(/^(\d+(?:\.\d+)?)$/)
-  if (n) return Number(n[1])
+  const ym = s.match(/(\d+(?:\.\d+)?)\s*년\s*(?:(\d+)\s*개월)?/)
+  if (ym && !/^\d{2}\s*년\s*\d/.test(s)) return Math.round((Number(ym[1]) + (ym[2] ? Number(ym[2]) / 12 : 0)) * 2) / 2
+  const plain = s.match(/^(\d+(?:\.\d+)?)$/); if (plain) return Number(plain[1])
   const mo = s.match(/(\d+)\s*개월/)
-  return mo ? Math.round(Number(mo[1]) / 6) / 2 : null
+  return mo ? Math.max(0.5, Math.round(Number(mo[1]) / 6) / 2) : null
 }
 function count(raw: any): number | null {
   const s = String(raw ?? '').replace(/\([^)]*\)/g, ' ').trim()
@@ -87,23 +99,25 @@ export async function GET(req: NextRequest) {
   put('reg', 'y', '인콜카드 있음')
   if (typeText) put('type', /법인|주식회사|\(주\)|㈜|주\)/.test(typeText) ? 'corp' : 'ind', typeText)
   // 업력: 관리팀 인콜일지 → 영업 인콜카드 순, 날짜로 적힌 값을 먼저. "8개월/8년(용산)"처럼 여러 개면 앞(본 사업장) 값
-  const yKeys = ['founded_date', 'years_in_business', 'open_date']
+  const yKeys = ['founded_date', 'years_in_business', 'business_age', 'open_date']
   const yCands = [...yKeys.map(k => ij[k]), ...yKeys.map(k => cd[k])].filter(filled).map(v => String(v))
-  const yRaw = yCands.find(v => /\d{4}\s*[./\-년]\s*\d{1,2}/.test(v)) || yCands[0] || ''
-  put('years', years(yRaw.split('/').length > 1 && !/\d{4}\s*\/\s*\d/.test(yRaw) ? yRaw.split('/')[0] : yRaw, new Date()), yRaw)
+  const firstPart = (v: string) => v.split('/').length > 1 && !/\d{4}\s*\/\s*\d/.test(v) ? v.split('/')[0] : v
+  const ordered = [...yCands.filter(v => /\d{4}\s*[./\-년]\s*\d{1,2}|^\d{2}\s*년\s*\d{1,2}\s*월/.test(v)), ...yCands]
+  for (const v of ordered) { const y = years(firstPart(v), new Date()); if (y !== null) { put('years', y, v); break } }
   // 연매출: 25년 → 26년 → 연매출 순 (26년은 진행 중이라 마지막)
   // 관리팀 인콜일지 값이 하나라도 있으면 그쪽만 본다(영업 카드에 다른 사업장 매출이 섞여 있는 경우가 있음)
-  const revSrc = ['revenue_2025', 'annual_revenue', 'revenue_2026', 'revenue_2024'].some(k => filled(ij[k])) ? ij : cd
-  for (const k of ['revenue_2025', 'annual_revenue', 'revenue_2026', 'revenue_2024']) {
-    const raw = filled(revSrc[k]) ? revSrc[k] : ''; const v = vagueManwon(raw)
+  const REV = ['revenue_2025', 'annual_revenue', 'revenue_2026', 'revenue_2024', 'revenue_2023']
+  const revSrc = REV.some(k => (vagueManwon(ij[k], true) || 0) > 0) ? ij : cd
+  for (const k of REV) {
+    const raw = filled(revSrc[k]) ? revSrc[k] : ''; const v = vagueManwon(raw, true)
     if (v !== null && v > 0) { put('sales', toMil(v), `${k.replace('revenue_', '')}${/\d/.test(k) ? '년 매출' : ''}: ${raw}`); break }
   }
   const pat = g('patent'); if (filled(pat)) put('patents', count(pat) ?? (/있|보유|등록|출원/.test(String(pat)) ? 1 : 0), pat)
   // 업종: 업종 칸 먼저, 없을 때만 실제업무(예전 업종 이야기가 섞여 있어서)
-  const bt = String(g('business_type')), rw = String(g('real_work'))
+  const bt = String(g('business_type', 'industry')), rw = String(g('real_work'))
   const ind = INDUSTRY.find(([re]) => re.test(bt)) || INDUSTRY.find(([re]) => re.test(rw)); if (ind) put('industry', ind[1], bt || rw.slice(0, 40))
   const bench = BENCH.find(([re]) => re.test(bt)) || BENCH.find(([re]) => re.test(rw)); if (bench) put('bench', bench[1], bt || rw.slice(0, 40))
-  const want = vagueManwon(g('required_funds', 'desired_amount')); if (want) put('want', toMil(want), g('required_funds', 'desired_amount'))
+  for (const k of ['required_funds', 'required_fund', 'desired_amount']) { const w = vagueManwon(g(k)); if (w) { put('want', toMil(w), g(k)); break } }
   // 기대출: 여신구분(채권자변동정보)이 있으면 그 합계, 없으면 인콜 대출 칸 합
   const cr = d.credit_report
   const loanKeys = ['loan_kibo', 'loan_shinbo', 'loan_jaedan', 'loan_jinjong', 'loan_sojin', 'loan_other']
@@ -119,7 +133,7 @@ export async function GET(req: NextRequest) {
   if (cands.length) { const best = cands.sort((x, y) => y[0] - x[0])[0]; put('debt', best[0], best[1]) }
   const guar = loanVals.slice(0, 3).filter((v): v is number => v !== null)
   if (guar.length) put('guar', toMil(guar.reduce((a, v) => a + v, 0)), '기보·신보·재단 대출 합계')
-  const nice = String(g('credit_nice')).match(/\d{3}/); if (nice) put('nice', Number(nice[0]), g('credit_nice'))
+  const niceRaw = String(g('credit_nice') || g('credit_score')); const nice = niceRaw.match(/\d{3}/); if (nice) put('nice', Number(nice[0]), niceRaw)
   const emp = count(g('insured_count', 'employee_count')); if (emp !== null) put('emp', emp, g('insured_count', 'employee_count'))
   const reg = String(g('region') || d.biz_info?.address || cd.address || '')
   const long = Object.keys(SIDO_LONG).find(k => reg.includes(k)); const sido = long ? SIDO_LONG[long] : SIDO.find(s => reg.includes(s))
@@ -130,7 +144,7 @@ export async function GET(req: NextRequest) {
   const FIELDS = ['reg', 'type', 'years', 'sales', 'profit', 'rdn', 'labor', 'patents', 'invest', 'industry', 'want', 'debt', 'guar', 'dr', 'export', 'redo', 'sales_drop', 'nice', 'emp', 'gender', 'age', 'region', 'bench', 'arrears']
   return NextResponse.json({
     found: true,
-    customer: { name: company || cu.name, rep: ij.representative || cu.name, phone: cu.phone },
+    customer: { name: company || cu.name, rep: ij.representative || cu.name, phone: cu.phone, manager: String(cd.sales_user_name || '').replace(/\s*(팀장|실장|대리|사원|주임|과장|부장|이사)\s*$/, '').trim() },
     in: out, src,
     missing: FIELDS.filter(k => !(k in out)),
   })
