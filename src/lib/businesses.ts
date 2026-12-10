@@ -21,7 +21,14 @@ export function parseManwon(raw: unknown): number | null | 'check' {
   if (!s) return null
   if (/^(x|없음|없다|무|-|0|0원|해당\s?없음)$/i.test(s)) return 0
   s = s.replace(/\([^)]*\)/g, ' ').replace(/(\d),(?=\d{3})/g, '$1')
-  if (/[?~]|약\s?\d|이상|이하|정도/.test(s)) return 'check'
+  // 대충이라도 숫자를 뽑는다 (12/10 대표 지시): "3억~4억"·"1억 7천만원~8천만원"은 낮은 값, "약·이상·미만·정도·?"는 떼고 읽는다
+  if (s.includes('~')) {
+    const [lo, hi] = s.split('~')
+    const hiUnit = (hi.match(/(억|천만|천|백만|백|만)/) || [])[1] || ''
+    s = /\d\s*$/.test(lo) && hiUnit ? lo + hiUnit : lo
+  }
+  s = s.replace(/약|대략|이상|이하|미만|초과|정도|쯤|\?/g, ' ').trim()
+  if (!s) return null
   const unit: Record<string, number> = { 억: 10000, 천만: 1000, 천: 1000, 백만: 100, 백: 100, 만: 1 }
   let total = 0, found = false
   for (const seg0 of s.split(/[\/+,\n·]/)) {
@@ -37,10 +44,11 @@ export function parseManwon(raw: unknown): number | null | 'check' {
   return found ? Math.round(total) : 'check'
 }
 export function parseCount(raw: unknown): number | null | 'check' {
-  const s = String(raw ?? '').trim()
+  const s = String(raw ?? '').replace(/\([^)]*\)/g, ' ').trim()
   if (!s) return null
-  if (/^(x|없음|-)$/i.test(s)) return 0
-  const m = s.match(/^(\d+)\s*명?$/)
+  if (/^(x|없음|-)(\s|$)/i.test(s)) return 0
+  // "2(파트타이머 1명)-실제로 혜화점 근무" → 2 (앞 숫자를 쓴다)
+  const m = s.match(/^약?\s*(\d+)\s*명?/)
   return m ? Number(m[1]) : 'check'
 }
 export const manwonText = (v: number) => {

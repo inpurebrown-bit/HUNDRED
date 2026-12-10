@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard } from '@/lib/agentAuth'
 import { AGENT_KIND_KEYS, AGENT_KIND_LIST, CUSTOMER_DOC_TYPES } from '@/lib/agentKinds'
 import { shrinkStored } from '@/lib/pdfShrink'
+import { creditFromStored } from '@/lib/creditParse'
 import { docFileName, repName } from '@/lib/docName'
 
 export const maxDuration = 60
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest) {
     try { await shrinkStored(String(path)) } catch { /* 줄이기 실패해도 등록은 계속 */ }
     docs[doc_type] = { ...cur, none: false, files: [...files, { path, fileName: file_name, by: '주황이' }] }
     d.consulting_docs = docs
+    // 채권자변동정보(크레딧포유) PDF 면 여신구분에도 바로 풀어 넣는다 (12/10 대표 지시)
+    try { const cr = await creditFromStored(String(path), String(file_name), d.credit_report); if (cr && (!d.credit_report?.reportDate || cr.reportDate >= d.credit_report.reportDate)) d.credit_report = cr } catch { /* 못 읽어도 등록은 계속 */ }
   } else if (kind === 'output') {
     if (!AGENT_KIND_KEYS.includes(doc_type)) return NextResponse.json({ error: '알 수 없는 작업 종류' }, { status: 400 })
     const list = Array.isArray(d.agent_docs) ? d.agent_docs : []

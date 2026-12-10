@@ -1,4 +1,5 @@
 'use client'
+import { supabase } from '@/lib/supabase'
 import ActivityStamps from '@/components/shared/ActivityStamps'
 import ContractWizard from '@/components/shared/ContractWizard'
 import BusinessTabs from '@/components/ops/BusinessTabs'
@@ -442,7 +443,9 @@ interface CreditReport {
   summary: Record<string, { totalWan: number; count: number }>
   annualRevenue?: number
   savedAt?: string
+  sourcePath?: string; sourceName?: string
 }
+type CreditDocFile = { path: string; fileName: string; slot: string }
 
 const CATEGORY_COLOR: Record<string, string> = {
   '신용대출': 'bg-blue-50 text-blue-700 border-blue-200',
@@ -460,9 +463,11 @@ function won(n: number) {
   return n.toLocaleString('ko-KR') + '원'
 }
 
-function CreditReportTab({ savedReport, onSaveReport }: {
+function CreditReportTab({ savedReport, onSaveReport, caseId, pdfs = [] }: {
   savedReport: CreditReport | null
-  onSaveReport: (r: CreditReport) => void
+  onSaveReport: (r: CreditReport, file?: { path: string; fileName: string }) => void
+  caseId: string
+  pdfs?: CreditDocFile[]   // 고객서류 탭에 있는 PDF (채권자변동정보 칸 + 기타 칸)
 }) {
   const [report, setReport] = useState<CreditReport | null>(savedReport)
   const [loading, setLoading] = useState(false)
@@ -487,13 +492,32 @@ function CreditReportTab({ savedReport, onSaveReport }: {
       const res = await fetch('/api/parse-credit-pdf', { method: 'POST', body: fd })
       const json = await res.json()
       if (json.error) { setErr('파싱 오류: ' + json.error); return }
-      const newReport: CreditReport = { ...json, annualRevenue: annualRevWan || undefined, savedAt: new Date().toISOString() }
+      // 여기 올린 PDF 도 고객서류(채권자변동정보 칸)에 남겨 주황이도 같은 파일을 본다 — 12/10 대표 지시
+      let saved: { path: string; fileName: string } | undefined
+      try {
+        const u = await fetch('/api/consulting-docs-upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: file.name, caseId, docType: 'credit' }) })
+        const uj = await u.json()
+        if (u.ok) { const up = await supabase.storage.from('consulting-docs').uploadToSignedUrl(uj.path, uj.token, file); if (!up.error) saved = { path: uj.path, fileName: file.name } }
+      } catch { /* 보관 실패해도 분석 값은 저장 */ }
+      const newReport: CreditReport = { ...json, annualRevenue: annualRevWan || undefined, savedAt: new Date().toISOString(), ...(saved ? { sourcePath: saved.path, sourceName: saved.fileName } : {}) }
       setReport(newReport)
-      onSaveReport(newReport)
+      onSaveReport(newReport, saved)
     } catch {
       setErr('업로드 실패')
     } finally { setLoading(false) }
   }
+
+  // 고객서류 탭에 들어 있는 PDF 로 풀기
+  async function fromDoc(p: CreditDocFile) {
+    setLoading(true); setErr('')
+    try {
+      const r = await fetch('/api/credit-sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.path, fileName: p.fileName, prev: report, force: true }) })
+      const j = await r.json()
+      if (!r.ok || !j.report) { setErr(j.error || '이 PDF 에서 채무현황을 읽지 못했습니다'); return }
+      setReport(j.report); onSaveReport(j.report)
+    } catch { setErr('분석 실패') } finally { setLoading(false) }
+  }
+  const unread = pdfs.filter(p => p.path !== report?.sourcePath)
 
   function saveRevenue() {
     if (!report) return
@@ -544,6 +568,17 @@ function CreditReportTab({ savedReport, onSaveReport }: {
         )}
       </div>
       {err && <p className="text-[11px] text-red-500 -mt-2">{err}</p>}
+      {report?.sourceName && (
+        <p className="text-[11px] text-gray-500 -mt-2">📎 원본 PDF: <b className="text-gray-700">{report.sourceName}</b> <span className="text-gray-400">(고객서류 탭에도 들어 있음)</span></p>
+      )}
+      {!loading && unread.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 -mt-1 space-y-1">
+          <p className="text-[11px] font-bold text-amber-700">고객서류 탭에 있는 PDF {report ? '— 다른 파일로 다시 풀기' : '— 눌러서 여신구분으로 풀기'}</p>
+          {unread.map(p => (
+            <button key={p.path} type="button" onClick={() => fromDoc(p)} className="block w-full text-left text-[11px] text-amber-800 hover:underline truncate">📄 {p.fileName} <span className="text-amber-500">({p.slot === 'credit' ? '채권자변동정보' : '기타자료'})</span></button>
+          ))}
+        </div>
+      )}
 
       {report && (
         <>
@@ -2598,9 +2633,13 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       {/* ── 여신구분 ── */}
       {activeDetailTab === '여신구분' && (
         <CreditReportTab
+          caseId={c.id}
+          pdfs={['credit', 'etc'].flatMap(slot => ((d.consulting_docs?.[slot]?.files || []) as any[]).filter(f => /\.pdf$/i.test(f.fileName || f.path || '')).map(f => ({ path: f.path, fileName: f.fileName || '', slot })))}
           savedReport={d.credit_report || null}
-          onSaveReport={(report) => {
-            const merged = { ...(local.details || {}), credit_report: report }
+          onSaveReport={(report, file) => {
+            const docs: any = { ...(local.details?.consulting_docs || {}) }
+            if (file) { const cur = docs.credit || {}; docs.credit = { ...cur, none: false, files: [...(cur.files || []), file] } }
+            const merged = { ...(local.details || {}), credit_report: report, ...(file ? { consulting_docs: docs } : {}) }
             setLocal({ ...local, details: merged })
             savePatch({ details: merged })
           }}

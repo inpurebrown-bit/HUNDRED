@@ -21,6 +21,7 @@ const DOC_TYPES: { key: string; label: string; hint?: string; kind: DocKind; amo
   { key: 'insurance',    label: '4대보험 가입자명부', kind: 'file' },
   { key: 'corp_reg',     label: '법인등기부등본', hint: '법인인 경우', kind: 'file' },
   { key: 'shareholders', label: '법인주주명부', hint: '법인인 경우', kind: 'file' },
+  { key: 'credit',       label: '채권자변동정보 (크레딧포유)', hint: 'PDF 를 올리면 여신구분 탭에 자동으로 풀립니다', kind: 'file' },
   { key: 'etc',          label: '기타자료', hint: '추가로 참고할 자료', kind: 'file' },
 ]
 
@@ -96,7 +97,20 @@ export default function ConsultingReportTab({ businesses = [], caseId, companyNa
         added.push({ path: j.path, fileName: file.name, ...(uploadBiz !== 'main' ? { biz: uploadBiz } : {}) })
       }
       const cur = docs[type] || {}
-      persistDocs({ ...docs, [type]: { ...cur, none: false, files: [...(cur.files || []), ...added] } })
+      const next = { ...docs, [type]: { ...cur, none: false, files: [...(cur.files || []), ...added] } }
+      // 채권자변동정보 PDF 면 여신구분에도 바로 풀어 넣는다 (어느 칸에 올렸든) — 12/10 대표 지시
+      let creditPatch: Record<string, any> = {}
+      for (const a of added) {
+        if (!/\.pdf$/i.test(a.fileName)) continue
+        try {
+          const r = await fetch('/api/credit-sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: a.path, fileName: a.fileName, prev: credit, force: type === 'credit' }) })
+          const j = r.ok ? await r.json() : null
+          if (j?.report) creditPatch = { credit_report: j.report }
+        } catch { /* 못 읽어도 업로드는 그대로 */ }
+      }
+      setDocs(next)
+      onSave({ consulting_docs: next, ...creditPatch })
+      if (creditPatch.credit_report) setErr('')
     } catch (e: any) {
       setErr('업로드 실패: ' + (e?.message || ''))
     } finally { setBusy('') }

@@ -25,7 +25,7 @@ export const AGENT_KIND_KEYS = AGENT_KIND_LIST.map(k => k.key)
 // 고객이 카톡방에 올린 서류를 CRM 고객서류 탭(consulting_docs)에 넣을 때의 분류
 export const CUSTOMER_DOC_TYPES = [
   'biz_reg', 'contract', 'id_card', 'biz_lease', 'home_lease', 'vehicle', 'tax_paid', 'financials', 'vat_cert',
-  'patent', 'sales_data', 'insurance', 'corp_reg', 'shareholders', 'etc',
+  'patent', 'sales_data', 'insurance', 'corp_reg', 'shareholders', 'credit', 'etc',
 ] as const
 
 // '주황이 지시' 탭의 묶음 (2026-11-23 대표 지시)
