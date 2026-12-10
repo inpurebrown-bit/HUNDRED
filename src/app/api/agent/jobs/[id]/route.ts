@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { SCRIPT_RULES, readEdits } from '@/lib/scriptLessons'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
 import { markConsultingSent } from '@/lib/consultingSent'
-import { AGENT_KIND_LIST } from '@/lib/agentKinds'
+import { AGENT_KIND_LIST, SCRIPT_KINDS } from '@/lib/agentKinds'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
 const BUCKET = 'consulting-docs'
@@ -84,8 +85,20 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       businesses_note: '사업장이 여러 개입니다. 보고서·계획서는 합산 현황과 사업장별 구분을 함께 쓰세요. combined 는 사업장 간 거래를 빼지 않은 단순 합계이고, incomplete=true 인 항목은 미입력·불명확한 칸이 빠진 값이라 확정 수치처럼 쓰지 않습니다.',
     }
   }
+  // 기관 스크립트: 관리팀 수정 이력에서 배운 규칙·예시 (12/10 대표 지시) — 주황이는 작성 요청에 그대로 넘긴다
+  let lessons: any = null
+  if (SCRIPT_KINDS.includes(job.kind)) {
+    try {
+      const all = await readEdits()
+      const pick = [...all.filter(e => e.kind === job.kind).slice(-6), ...all.filter(e => e.kind !== job.kind).slice(-3)]
+      const edits = pick.map(e => ({ kind: e.kind, changes: (e.changes || []).slice(0, 12).map((c: any) => ({ where: c.k, before: String(c.before).slice(0, 220), after: String(c.after).slice(0, 220) })) }))
+      const text = ['[관리팀 수정에서 배운 규칙 — 반드시 지킨다]', ...SCRIPT_RULES.map((r, i) => `${i + 1}) ${r}`), ...(edits.length ? ['[최근 관리팀이 직접 고친 예시 — 고친 방식만 배운다]', ...edits.flatMap(e => e.changes.map((c: any) => `- [${e.kind}] ${c.where}: "${c.before}" → "${c.after}"`))] : [])].join('\n')
+      lessons = { rules: SCRIPT_RULES, edits, text }
+    } catch { /* 없이 진행 */ }
+  }
   return NextResponse.json({
     ...multi,
+    ...(lessons ? { script_lessons: lessons } : {}),
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
     company: extraBiz ? { doc_name: extraBiz.name || '', business_name: extraBiz.name || '', name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: extraBiz.ceo || '', phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '' } : {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)
