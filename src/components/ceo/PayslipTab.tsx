@@ -17,6 +17,7 @@ interface EmpPersonal {
   bank_name: string
   team: 'ops' | 'sales' | 'dig'
   user_id?: string
+  resign_date?: string   // 직원관리 퇴사 처리 시 기록됨
 }
 
 interface AwardItem { reason: string; amount: number }
@@ -562,6 +563,8 @@ function PayslipDocument({ emp, financial, yearMonth }: {
 export default function PayslipTab() {
   const [yearMonth, setYearMonth]   = useState<string>(thisMonth())
   const [employees, setEmployees]   = useState<EmpPersonal[]>([])
+  // 퇴사한 달이 지나면 목록에서 뺀다 (퇴사한 달까지는 마지막 명세서 때문에 보인다) — 12/10 대표 지시
+  const listEmps = employees.filter(e => !e.resign_date || e.resign_date.slice(0, 7) >= yearMonth)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [financials, setFinancials] = useState<Record<string, EmpFinancial>>({})
   const [saving, setSaving]         = useState(false)
@@ -1014,26 +1017,26 @@ export default function PayslipTab() {
               ) : (
                 <div className="divide-y divide-gray-50">
                   {/* 영업팀 */}
-                  {employees.filter(e => e.team === 'sales').length > 0 && (
+                  {listEmps.filter(e => e.team === 'sales').length > 0 && (
                     <div className="px-3 pt-2 pb-0.5 text-[10px] font-bold text-gray-400 uppercase">영업팀</div>
                   )}
-                  {employees.filter(e => e.team === 'sales').map(emp => (
+                  {listEmps.filter(e => e.team === 'sales').map(emp => (
                     <EmpListItem key={emp.id} emp={emp} fin={financials[emp.id]} selectedId={selectedId}
                       onSelect={() => selectEmp(emp.id)} />
                   ))}
                   {/* 관리팀 */}
-                  {employees.filter(e => e.team === 'ops').length > 0 && (
+                  {listEmps.filter(e => e.team === 'ops').length > 0 && (
                     <div className="px-3 pt-2 pb-0.5 text-[10px] font-bold text-gray-400 uppercase">관리팀</div>
                   )}
-                  {employees.filter(e => e.team === 'ops').map(emp => (
+                  {listEmps.filter(e => e.team === 'ops').map(emp => (
                     <EmpListItem key={emp.id} emp={emp} fin={financials[emp.id]} selectedId={selectedId}
                       onSelect={() => selectEmp(emp.id)} />
                   ))}
                   {/* 발굴팀 */}
-                  {employees.filter(e => e.team === 'dig').length > 0 && (
+                  {listEmps.filter(e => e.team === 'dig').length > 0 && (
                     <div className="px-3 pt-2 pb-0.5 text-[10px] font-bold text-gray-400 uppercase">발굴팀</div>
                   )}
-                  {employees.filter(e => e.team === 'dig').map(emp => (
+                  {listEmps.filter(e => e.team === 'dig').map(emp => (
                     <EmpListItem key={emp.id} emp={emp} fin={financials[emp.id]} selectedId={selectedId}
                       onSelect={() => selectEmp(emp.id)} />
                   ))}
