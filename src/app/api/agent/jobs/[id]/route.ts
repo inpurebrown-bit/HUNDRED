@@ -82,7 +82,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     multi = {
       businesses: all.map(b => scrub(b)),
       combined: combine(all).map(r => ({ item: r.label, total: r.total === null ? null : r.unit === 'count' ? r.total + '명' : manwonText(r.total), incomplete: r.unsure })),
-      businesses_note: '사업장이 여러 개입니다. 보고서·계획서는 합산 현황과 사업장별 구분을 함께 쓰세요. combined 는 사업장 간 거래를 빼지 않은 단순 합계이고, incomplete=true 인 항목은 미입력·불명확한 칸이 빠진 값이라 확정 수치처럼 쓰지 않습니다.',
+      businesses_note: '사업장이 여러 개입니다. 보고서·계획서는 합산 현황과 사업장별 구분을 함께 쓰세요. 기관 스크립트는 합산 현황 구간을 만들지 말고 스크립트 형식 그대로 쓰세요(숫자는 답변 문장 안에). combined 는 사업장 간 거래를 빼지 않은 단순 합계이고, incomplete=true 인 항목은 미입력·불명확한 칸이 빠진 값이라 확정 수치처럼 쓰지 않습니다.',
     }
   }
   // 기관 스크립트: 관리팀 수정 이력에서 배운 규칙·예시 (12/10 대표 지시) — 주황이는 작성 요청에 그대로 넘긴다
