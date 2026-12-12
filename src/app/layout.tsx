@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     description: '정책자금 전문 컨설팅 기업',
     images: [
       {
-        url: 'https://hundred-beryl.vercel.app/og-image.png',
+        url: 'https://hundredconsulting.com/og-image.png',
         width: 1200,
         height: 630,
         alt: 'Hundred Consultancy',
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Hundred Consulting',
     description: '정책자금 전문 컨설팅 기업',
-    images: ['https://hundred-beryl.vercel.app/og-image.png'],
+    images: ['https://hundredconsulting.com/og-image.png'],
   },
   appleWebApp: {
     capable: true,
