@@ -89,6 +89,20 @@ function won(n: number) { return n > 0 ? n.toLocaleString('ko-KR') + '원' : '-'
 function fmtI(n: number) { return n > 0 ? n.toLocaleString('ko-KR') : '' }
 function parseN(s: string) { return parseInt(s.replace(/[^0-9]/g, ''), 10) || 0 }
 
+// 월 금액 ↔ 연 금액 자동 환산 (1달: 월×12, 1년: 연÷12)
+function normAmt(sub: Subscription): Subscription {
+  const m = Number(sub.monthly_amount) || 0
+  const a = Number(sub.annual_amount) || 0
+  if (sub.cycle === '1달') {
+    if (m > 0) return { ...sub, annual_amount: m * 12 }
+    if (a > 0) return { ...sub, monthly_amount: Math.round(a / 12) }
+  } else if (sub.cycle === '1년') {
+    if (a > 0) return { ...sub, monthly_amount: Math.round(a / 12) }
+    if (m > 0) return { ...sub, annual_amount: m * 12 }
+  }
+  return sub
+}
+
 function ymd(d: Date) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 }
@@ -933,7 +947,7 @@ export default function PersonalFinanceTab() {
         if (json.record?.employees) {
           const d = json.record.employees
           if (Array.isArray(d.loans)) { setLoans(d.loans); loansRef.current = d.loans }
-          if (Array.isArray(d.subs))  { const rolled = (d.subs as Subscription[]).map(rollSub); setSubs(rolled); subsRef.current = rolled }
+          if (Array.isArray(d.subs))  { const rolled = (d.subs as Subscription[]).map(x => normAmt(rollSub(x))); setSubs(rolled); subsRef.current = rolled }
           if (d.phaseLabels)    setPhaseLabels(d.phaseLabels)
           if (d.sheet) setSheet(normalizeSheet(d.sheet))
         }
@@ -970,7 +984,7 @@ export default function PersonalFinanceTab() {
       doSaveRaw({ loans: loansRef.current, subs: subsRef.current, phaseLabels: labelsRef.current, sheet: sheetRef.current })
     }, delay)
   }
-  function applySubs(fn: (prev: Subscription[]) => Subscription[]) { const next = fn(subsRef.current); subsRef.current = next; setSubs(next); queueSave() }
+  function applySubs(fn: (prev: Subscription[]) => Subscription[]) { const next = fn(subsRef.current).map(normAmt); subsRef.current = next; setSubs(next); queueSave() }
   function applyLoans(fn: (prev: Loan[]) => Loan[]) { const next = fn(loansRef.current); loansRef.current = next; setLoans(next); queueSave() }
   function applyLabels(next: [string, string]) { labelsRef.current = next; setPhaseLabels(next); queueSave(1200) }
   function handleSheetChange(next: SheetData) {
