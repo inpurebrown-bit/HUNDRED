@@ -89,6 +89,30 @@ function won(n: number) { return n > 0 ? n.toLocaleString('ko-KR') + '원' : '-'
 function fmtI(n: number) { return n > 0 ? n.toLocaleString('ko-KR') : '' }
 function parseN(s: string) { return parseInt(s.replace(/[^0-9]/g, ''), 10) || 0 }
 
+function ymd(d: Date) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
+// 차후결제일이 지났으면 주기(1달/1년)만큼 자동으로 다음 결제일로 넘긴다
+function rollSub(sub: Subscription): Subscription {
+  const months = sub.cycle === '1달' ? 1 : sub.cycle === '1년' ? 12 : 0
+  if (!months || !sub.next_date) return sub
+  const base = new Date(sub.next_date + 'T00:00:00')
+  if (isNaN(base.getTime())) return sub
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  if (base.getTime() >= today.getTime()) return sub
+  const day = base.getDate()
+  let n = 0, cur = base, prev = base
+  while (cur.getTime() < today.getTime() && n < 600) {
+    n += months
+    prev = cur
+    const t = new Date(base.getFullYear(), base.getMonth() + n, 1)
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()
+    cur = new Date(t.getFullYear(), t.getMonth(), Math.min(day, last))
+  }
+  return { ...sub, last_date: ymd(prev), next_date: ymd(cur) }
+}
+
 function dday(dateStr: string): number | null {
   if (!dateStr) return null
   const today = new Date(); today.setHours(0,0,0,0)
@@ -909,7 +933,7 @@ export default function PersonalFinanceTab() {
         if (json.record?.employees) {
           const d = json.record.employees
           if (Array.isArray(d.loans)) { setLoans(d.loans); loansRef.current = d.loans }
-          if (Array.isArray(d.subs))  { setSubs(d.subs); subsRef.current = d.subs }
+          if (Array.isArray(d.subs))  { const rolled = (d.subs as Subscription[]).map(rollSub); setSubs(rolled); subsRef.current = rolled }
           if (d.phaseLabels)    setPhaseLabels(d.phaseLabels)
           if (d.sheet) setSheet(normalizeSheet(d.sheet))
         }
