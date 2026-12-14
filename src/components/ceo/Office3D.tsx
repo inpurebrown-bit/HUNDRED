@@ -340,7 +340,7 @@ export default function Office3D(props: Props) {
 
   const items = props.clusters.flatMap(c => c.items)
   return (
-    <div ref={wrap} className="absolute inset-0">
+    <div ref={wrap} className="absolute inset-0 isolate z-0">
       <div ref={overlay} className="absolute inset-0 overflow-hidden pointer-events-none">
         {props.clusters.map(c => (
           <div key={'sign' + c.dept} data-anchor={`sign|${c.dept}`} className="absolute left-0 top-0 pointer-events-auto will-change-transform">{props.renderSign(c.dept)}</div>
