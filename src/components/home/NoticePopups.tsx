@@ -181,7 +181,7 @@ export default function NoticePopups() {
 
       {/* ── 3) 수수료 비율 업체 주의 (대표 지시 2026-12-14) ── */}
       {openFee && (
-        <div className={`w-full max-w-[360px] rounded-2xl overflow-hidden bg-white shadow-[0_30px_70px_-25px_rgba(11,18,32,.6)] flex-col max-h-[78vh] ${openScam || openBroker ? 'hidden lg:flex' : 'flex'}`}
+        <div className={`w-full max-w-[360px] rounded-2xl overflow-hidden bg-white shadow-[0_30px_70px_-25px_rgba(11,18,32,.6)] flex-col max-h-[78vh] self-center ${openScam || openBroker ? 'hidden lg:flex' : 'flex'}`}
           style={{ animation: 'hcNoticeRise .9s .2s cubic-bezier(.16,1,.3,1) both' }}>
           {header('계약 전 확인', <>수수료 구조, <span className="text-[#E8D080]">꼭 확인</span>하세요</>, closeAll)}
           <div className="overflow-y-auto bg-white">
@@ -194,7 +194,7 @@ export default function NoticePopups() {
 
       {/* 한 번에 닫기 */}
       <div className="flex gap-2 shrink-0 w-full max-w-[420px]" onClick={e => e.stopPropagation()}>
-        <button type="button" onClick={hideAllOneDay} className="flex-1 py-3 rounded-xl bg-white/15 text-white/85 text-[13px] font-semibold hover:bg-white/25 border border-white/25">오늘 하루 둘 다 안 보기</button>
+        <button type="button" onClick={hideAllOneDay} className="flex-1 py-3 rounded-xl bg-white/15 text-white/85 text-[13px] font-semibold hover:bg-white/25 border border-white/25">오늘 하루 안 보기</button>
         <button type="button" onClick={closeAll} className="flex-1 py-3 rounded-xl bg-white text-[#0b2140] text-[13px] font-black hover:bg-[#f4f5f8]">모두 닫기</button>
       </div>
     </div>
