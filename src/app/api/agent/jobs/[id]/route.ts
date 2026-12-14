@@ -36,6 +36,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     const withUrl = []
     for (const f of files) {
       if (pickBiz && (f.biz || 'main') !== pickBiz) continue
+      if (/\.(mp4|mov|avi|mkv)$/i.test(String(f.fileName || f.path || ''))) continue // 영상은 문서 작성에 쓰지 않는다
       const s = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(f.path, 3600)
       const biz = f.biz ? (d.businesses || []).find((x: any) => x.id === f.biz)?.name || '추가 사업장' : ''
       withUrl.push({ fileName: f.fileName, path: f.path, url: s.data?.signedUrl || null, ...(biz ? { business: biz } : {}) })

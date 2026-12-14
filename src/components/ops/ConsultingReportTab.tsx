@@ -22,6 +22,7 @@ const DOC_TYPES: { key: string; label: string; hint?: string; kind: DocKind; amo
   { key: 'corp_reg',     label: '법인등기부등본', hint: '법인인 경우', kind: 'file' },
   { key: 'shareholders', label: '법인주주명부', hint: '법인인 경우', kind: 'file' },
   { key: 'credit',       label: '채권자변동정보 (크레딧포유)', hint: 'PDF 를 올리면 여신구분 탭에 자동으로 풀립니다', kind: 'file' },
+  { key: 'photo',        label: '사진·영상', hint: '고객이 카톡방에 올린 사진·영상 (주황이가 자동 저장)', kind: 'file' },
   { key: 'etc',          label: '기타자료', hint: '추가로 참고할 자료', kind: 'file' },
 ]
 
@@ -134,8 +135,8 @@ export default function ConsultingReportTab({ businesses = [], caseId, companyNa
     setBusy('generate'); setErr('')
     try {
       const payload = DOC_TYPES.flatMap(d =>
-        docs[d.key]?.none ? [] : (docs[d.key]?.files || []).map(f => ({ type: d.key, label: d.label, path: f.path })))
-      const absent = DOC_TYPES.filter(d => d.kind === 'file' && (docs[d.key]?.none || !(docs[d.key]?.files || []).length) && d.key !== 'etc').map(d => d.label)
+        docs[d.key]?.none || d.key === 'photo' ? [] : (docs[d.key]?.files || []).map(f => ({ type: d.key, label: d.label, path: f.path })))
+      const absent = DOC_TYPES.filter(d => d.kind === 'file' && (docs[d.key]?.none || !(docs[d.key]?.files || []).length) && d.key !== 'etc' && d.key !== 'photo').map(d => d.label)
       const extras = DOC_TYPES.flatMap(d => {
         const s = docs[d.key] || {}
         if (d.kind === 'amount' && s.amount) return [{ label: d.label, value: `${d.amountLabel}: ${s.amount}` }]
@@ -260,7 +261,7 @@ export default function ConsultingReportTab({ businesses = [], caseId, companyNa
                       {d.hint && <span className="text-[10px] text-gray-400 ml-1.5">{d.hint}</span>}
                       {st.none && !hasData && <span className="text-[10px] text-gray-400 ml-1.5">없음 — 없는 대로 진행</span>}
                     </div>
-                    <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" className="hidden"
+                    <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.mp4,.mov,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" className="hidden"
                       ref={el => { fileRefs.current[d.key] = el }}
                       onChange={e => { uploadMany(d.key, Array.from(e.target.files || [])); e.target.value = '' }} />
                     {busy === d.key ? <span className="text-[10px] text-indigo-500">업로드 중…</span> : (
