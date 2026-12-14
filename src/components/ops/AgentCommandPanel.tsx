@@ -6,6 +6,7 @@
 //  · ① 계약 후 2·3·4일차 고정 자료는 CRM 이 매일 아침 자동으로 보낸다. ② 선택해서 만들기 ③ 기관 스크립트 ④ 자료 다 받은 걸로 간주하기
 import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
+import AgentStopButton from './AgentStopButton'
 import { ADMIN_DELIVER_KINDS, AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS } from '@/lib/agentKinds'
 import { docFileName } from '@/lib/docName'
 import ScriptEditModal from './ScriptEditModal'
@@ -247,6 +248,7 @@ ${body}`)) return
 
   return (
     <div className="space-y-3.5">
+      <div className="flex justify-end"><AgentStopButton /></div>
       {/* ① 자료 다 받음 — 체크하면 재무제표 분석·보고서·통합 리포트·수행계획서를 한꺼번에 시작 */}
       <label className={'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 cursor-pointer ' + (receivedAt ? 'border-emerald-300 bg-emerald-50' : 'border-orange-300 bg-orange-50')}>
         <input type="checkbox" className="w-4 h-4 accent-orange-500" checked={!!receivedAt} disabled={!!busy}

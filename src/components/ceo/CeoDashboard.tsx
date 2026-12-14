@@ -36,6 +36,7 @@ import PlannerTab from './PlannerTab'
 import AuthCodeTab from './AuthCodeTab'
 import RevenueAnalytics from './RevenueAnalytics'
 import DigEffectPanel from './DigEffectPanel'
+import AgentStopButton from '@/components/ops/AgentStopButton'
 
 // ── 공통 서브탭 바 컴포넌트 ────────────────────────────────────
 function SubTabBar<T extends string>({ tabs, active, onChange }: {
@@ -322,6 +323,7 @@ export default function CeoDashboard() {
           {tabs.find(t => t.key === activeTab)?.label ?? '대표 대시보드'}
         </span>
         <div className="flex items-center gap-2 relative">
+          <AgentStopButton compact />
           {/* 검색창 */}
           <div className="relative">
             <input

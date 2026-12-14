@@ -3,6 +3,7 @@ import { SCRIPT_RULES, readEdits } from '@/lib/scriptLessons'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
 import { markConsultingSent } from '@/lib/consultingSent'
+import { getStop } from '@/lib/agentStop'
 import { AGENT_KIND_LIST, SCRIPT_KINDS, ADMIN_DELIVER_KINDS } from '@/lib/agentKinds'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
@@ -130,6 +131,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
   const g = agentGuard(req); if (g) return g
   const { id } = await context.params
   const body = await req.json().catch(() => ({}))
+  if (['claim', 'approve', 'posted'].includes(body.action) && (await getStop()).on) return NextResponse.json({ error: '비상 정지 중입니다. 아무것도 하지 말고 대기하세요', stopped: true }, { status: 423 })
   const { data: job } = await supabaseAdmin.from('agent_jobs').select('id, status, draft, kind, case_id').eq('id', id).single()
   if (!job) return NextResponse.json({ error: '작업 없음' }, { status: 404 })
   const move = (from: string[], to: string, extra: Record<string, any> = {}) => {
