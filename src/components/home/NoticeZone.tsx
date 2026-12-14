@@ -33,7 +33,7 @@ export default function NoticeZone() {
           <button type="button" aria-label="다음 안내" className={btn} onClick={() => go(idx + 1)}>›</button>
         </div>
       </div>
-      <div key={k} className="flex flex-col h-[360px] rounded-xl overflow-hidden border border-white/25 bg-white shadow-[0_24px_60px_-20px_rgba(0,0,0,.7)]" style={{ animation: 'hcZoneIn .45s ease both' }}>
+      <div key={k} className="flex flex-col h-[410px] rounded-xl overflow-hidden border border-white/25 bg-white shadow-[0_24px_60px_-20px_rgba(0,0,0,.7)]" style={{ animation: 'hcZoneIn .45s ease both' }}>
         <style>{`@keyframes hcZoneIn { from { opacity: 0; transform: translateX(14px) } to { opacity: 1; transform: none } }`}</style>
         <NoticeHead k={k} compact />
         {k === 'scam' ? <ScamBody /> : k === 'broker' ? <BrokerBody /> : <FeeBody />}

@@ -79,9 +79,19 @@ export function BrokerBody() {
 
 export function FeeBody() {
   return (
-    <div className="overflow-y-auto bg-white flex-1">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/notice-fee.png" alt="대출 승인금액의 퍼센트로 수수료를 받는 업체, 계약 전 꼭 확인하세요" className="w-full h-auto block" />
+    <div className="flex-1 flex flex-col justify-between gap-3 px-5 py-4 bg-gradient-to-br from-white to-[#e8f1fb] overflow-y-auto">
+      <div className="flex items-start gap-3">
+        <h3 className="flex-1 text-[19px] leading-snug font-black text-[#0b2140]">대출 <span className="text-[#c0392b]">승인금액의 %</span>로<br />수수료를 받는 업체,<br />괜찮을까요?</h3>
+        <span className="shrink-0 mt-1 w-[58px] h-[58px] rounded-full border-2 border-[#c0392b] text-[#c0392b] flex flex-col items-center justify-center -rotate-6 leading-none"><b className="text-[15px]">주의</b><i className="text-[7px] not-italic tracking-wider mt-0.5">CHECK</i></span>
+      </div>
+      <ul className="space-y-2">
+        <li className="flex gap-2 text-[12px] leading-snug text-[#0b2140]"><span className="shrink-0 w-4 h-4 mt-0.5 rounded-full bg-[#1f5fbf] text-white text-[10px] font-black flex items-center justify-center">?</span><span><b>수수료가 승인금액의 일정 비율로 정해져 있나요?</b><br /><span className="text-[10.5px] text-[#0b2140]/55">대부업법 등 관련 법령 위반 소지가 있을 수 있습니다</span></span></li>
+        <li className="flex gap-2 text-[12px] leading-snug text-[#0b2140]"><span className="shrink-0 w-4 h-4 mt-0.5 rounded-full bg-[#1f5fbf] text-white text-[10px] font-black flex items-center justify-center">?</span><b>수수료 산정 기준과 환불 조건이 서면 계약서에 분명한가요?</b></li>
+      </ul>
+      <div className="flex gap-2 items-start rounded-xl bg-[#e4f5ea] border border-[#bfe5cc] px-3 py-2.5 text-[11.5px] leading-snug text-[#0b2140]">
+        <span className="shrink-0 w-4 h-4 mt-0.5 rounded-full bg-[#2e8b57] text-white text-[10px] font-black flex items-center justify-center">✓</span>
+        <span>헌드레드컨설팅은 <b>승인금액과 연동되지 않는 정액 관리비</b>로 계약하며, 비용 구조를 계약 전에 투명하게 안내합니다.</span>
+      </div>
     </div>
   )
 }
