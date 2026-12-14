@@ -3,7 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { markConsultingSent } from '@/lib/consultingSent'
-import { AGENT_KIND_KEYS, AUTO_COMMENTS, SCRIPT_KINDS } from '@/lib/agentKinds'
+import { AGENT_KIND_KEYS, AUTO_COMMENTS, SCRIPT_KINDS, VERSIONED_KINDS } from '@/lib/agentKinds'
+import { contentLevel } from '@/lib/contentLevel'
 
 // 주황이 작업 대기열 — 관리팀 인콜카드의 '주황이 지시' 탭이 사용 (관리팀·대표만)
 //  카톡방 이름은 받지 않는다. 주황이가 대표 이름·사업체명으로 방을 찾아 내용을 확인하고 고른다.
@@ -75,7 +76,15 @@ export async function POST(req: NextRequest) {
   const todo = kinds.filter(k => !busy.has(k))
   if (!todo.length) return NextResponse.json({ error: '이미 진행 중이거나 직접 보냄으로 체크된 자료입니다' }, { status: 409 })
 
-  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(biz ? { biz } : {}), ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}) } }))
+  // 연간 계획 및 자문 · 경영현황 종합 진단: 내용이 적은 업체(lite) / 많은 업체(rich) 버전 — 사람이 고른 값이 우선, 없으면 CRM 이 자동 판별
+  let auto: ReturnType<typeof contentLevel> | null = null
+  if (todo.some(k => VERSIONED_KINDS.includes(k))) {
+    const oc = await supabaseAdmin.from('ops_cases').select('details, customer_id').eq('id', case_id).single()
+    const cu = oc.data?.customer_id ? (await supabaseAdmin.from('customers').select('details').eq('id', oc.data.customer_id).single()).data : null
+    auto = contentLevel(oc.data?.details || {}, cu)
+  }
+  const pickVer = (k: string) => { const v = body.versions?.[k]; return v === 'lite' || v === 'rich' ? v : '' }
+  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(biz ? { biz } : {}), ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}), ...(VERSIONED_KINDS.includes(kind) && auto ? { version: pickVer(kind) || auto.level, version_by: pickVer(kind) ? '직원 선택' : '자동 판별', version_reason: pickVer(kind) ? '' : auto.reasons.join(', ') + ' (점수 ' + auto.score + ')' } : {}) } }))
   const { data, error } = await supabaseAdmin.from('agent_jobs').insert(rows).select('id, kind, status, created_at')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ jobs: data, skipped: kinds.filter(k => busy.has(k)) }, { status: 201 })

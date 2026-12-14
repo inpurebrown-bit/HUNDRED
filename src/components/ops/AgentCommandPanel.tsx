@@ -6,7 +6,7 @@
 //  · ① 계약 후 2·3·4일차 고정 자료는 CRM 이 매일 아침 자동으로 보낸다. ② 선택해서 만들기 ③ 기관 스크립트 ④ 자료 다 받은 걸로 간주하기
 import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
-import { AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS } from '@/lib/agentKinds'
+import { AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS } from '@/lib/agentKinds'
 import { docFileName } from '@/lib/docName'
 import ScriptEditModal from './ScriptEditModal'
 
@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 }
 const ACTIVE = ['requested', 'drafting', 'draft_ready', 'approved', 'sending']
 
-interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean; biz?: { id: string; name: string } }; created_at: string }
+interface Job { id: string; updated_at?: string; kind: string; status: string; error?: string; draft?: { message?: string; missing?: string[]; source?: string; comment?: string; manual?: boolean; biz?: { id: string; name: string }; version?: string; version_by?: string; version_reason?: string }; created_at: string }
 type BizPick = { id: string; name: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
@@ -60,6 +60,8 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
   const latest = (kind: string) => jobs.find(j => j.kind === kind)
   const running = (kind: string) => { const j = latest(kind); return !!j && ACTIVE.includes(j.status) }
 
+  // 연간 계획 및 자문 · 경영현황 종합 진단 버전: '' = 자동 판별, lite = 내용이 적은 업체, rich = 내용이 많은 업체
+  const [vers, setVers] = useState<Record<string, string>>({})
   async function run(kinds: string[], mode: 'send' | 'draft' = 'send', biz?: BizPick) {
     if (businesses.length > 1 && !biz) { setAsk(null); setPick({ kinds, mode }); return }
     setPick(null)
@@ -67,7 +69,7 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
     try {
       const r = await fetch('/api/agent-jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kinds, case_id: caseId, company: companyName, mode: mode === 'draft' ? 'draft' : undefined, biz }),
+        body: JSON.stringify({ kinds, case_id: caseId, company: companyName, mode: mode === 'draft' ? 'draft' : undefined, biz, versions: vers }),
       })
       const j = await r.json()
       if (!r.ok) setMsg(j.error || '요청 실패')
@@ -107,10 +109,10 @@ export default function AgentCommandPanel({ repName = '', caseId, companyName, c
     setBusy('')
   }
   async function markReceived() {
-    if (!window.confirm('고객 서류를 다 받았습니까?\n체크하면 주황이가 재무제표 분석·보고서·경영진단 통합 리포트·컨설팅 수행계획서를 만들어 보냅니다.')) return
+    if (!window.confirm('고객 서류를 다 받았습니까?\n체크하면 주황이가 경영현황 종합 진단 및 진단 보고서와 회사소개서(보고서)를 만들어 보냅니다.')) return
     const at = new Date().toISOString()
     onReceived?.(at)
-    await run(['finance', 'report', 'diag', 'plan'])
+    await run(BATCH_KINDS)
   }
   function unmarkReceived() {
     if (!window.confirm('자료 다 받음 체크를 풀까요?\n(이미 시작된 작업은 아래에서 중지하세요)')) return
@@ -201,6 +203,12 @@ ${body}`)) return
       <div className={'rounded-lg border px-2.5 py-2 ' + (isManual(k) ? 'border-gray-200 bg-gray-100 [&_p]:text-gray-400 [&_button]:grayscale' : 'border-orange-100 bg-white')}>
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
+          {VERSIONED_KINDS.includes(k) && (
+            <select value={vers[k] || ''} onChange={e => setVers(v => ({ ...v, [k]: e.target.value }))} disabled={!!busy || live}
+              className="text-[10.5px] font-bold rounded-md border border-violet-300 text-violet-700 bg-white px-1 py-1" title="비우면 서류·인콜 내용으로 자동 판별합니다">
+              <option value="">버전 자동</option><option value="lite">부실형 (내용 적음)</option><option value="rich">풍부형 (내용 많음)</option>
+            </select>
+          )}
           {!isScript && <ManualCheck k={k} />}
           <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
           {!isScript && <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>}
@@ -217,6 +225,7 @@ ${body}`)) return
           {st === 'canceled' && <span className="text-[9.5px] font-bold text-rose-600 ml-1">중지됨 — 삭제할지, 다시 만들지 고르세요</span>}
           {j && <span className="text-[9.5px] text-gray-400 ml-auto">{kstMDHM(j.updated_at || j.created_at)}</span>}
         </div>
+        {!!j?.draft?.version && <p className="mt-1 text-[10px] text-violet-700">버전: <b>{j.draft.version === 'rich' ? '풍부형' : '부실형'}</b> ({j.draft.version_by || ''}{j.draft.version_reason ? ' · ' + j.draft.version_reason : ''})</p>}
         {!!j?.draft?.missing?.length && st !== 'sent' && <p className="mt-1 text-[10px] text-amber-700">⚠ 확인 필요: {j.draft.missing.join(', ')}</p>}
       </div>
     )
@@ -229,8 +238,8 @@ ${body}`)) return
           <p className="text-[11.5px] font-black text-orange-700 flex-1">{g.name} <span className="font-normal text-gray-500">· 환불 정산 {g.pct}%</span></p>
           {hit.length > 0 ? <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-[1px]">교부됨 {kstMD(hit[0].updated_at)} ({label(hit[0].kind)})</span> : <span className="text-[9.5px] text-gray-400">아직 교부 전</span>}
         </div>
-        <p className="text-[10px] text-gray-500 px-1">아래 중 <b>하나만 보내도</b> 이 단계는 교부된 것으로 환불·정산에 자동 반영됩니다.</p>
-        {g.kinds.map(k => <Row key={k} k={k} />)}
+        <p className="text-[10px] text-gray-500 px-1">{g.name === '연간 계획 및 자문' ? <>계약 후 <b>4일차 안에</b> 관리팀이 전달합니다. 안 올라가면 주황이가 관리팀방에 알립니다.</> : g.name.startsWith('경영현황') ? <>계약 후 <b>최대 2주 안에</b> 전달합니다. 안 보내면 주황이가 관리팀방에 알립니다.</> : <>보고서·사업계획서 <b>둘 중 하나만</b> 보내도 됩니다 (계약 후 한 달 안).</>} 하나만 보내도 이 단계는 교부된 것으로 환불·정산에 자동 반영됩니다.</p>
+        {g.kinds.filter(k => !AGENT_KIND_LIST.find(x => x.key === k)?.legacy).map(k => <Row key={k} k={k} />)}
       </div>
     )
   }
@@ -243,7 +252,7 @@ ${body}`)) return
           onChange={e => e.target.checked ? markReceived() : unmarkReceived()} />
         <span className="text-[12.5px] font-black text-[#1B2A45]">자료 다 받음</span>
         <span className="text-[10.5px] text-gray-500 flex-1">
-          {receivedAt ? `${new Date(receivedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 체크 · 4종 작성 시작됨` : '체크하면 재무제표 분석·보고서·통합 리포트·수행계획서를 만들어 보냅니다'}
+          {receivedAt ? `${new Date(receivedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 체크 · 종합 진단·회사소개서 작성 시작됨` : '체크하면 경영현황 종합 진단·회사소개서(보고서)를 만들어 보냅니다 (계약 후 2주 안에 전달)'}
         </span>
       </label>
 
