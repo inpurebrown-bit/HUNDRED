@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { markConsultingSent } from '@/lib/consultingSent'
-import { AGENT_KIND_KEYS, AUTO_COMMENTS, SCRIPT_KINDS, VERSIONED_KINDS } from '@/lib/agentKinds'
+import { AGENT_KIND_KEYS, AUTO_COMMENTS, SCRIPT_KINDS, VERSIONED_KINDS, ADMIN_DELIVER_KINDS } from '@/lib/agentKinds'
 import { contentLevel } from '@/lib/contentLevel'
 
 // 주황이 작업 대기열 — 관리팀 인콜카드의 '주황이 지시' 탭이 사용 (관리팀·대표만)
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
     auto = contentLevel(oc.data?.details || {}, cu)
   }
   const pickVer = (k: string) => { const v = body.versions?.[k]; return v === 'lite' || v === 'rich' ? v : '' }
-  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: autoSend, source: 'crm', ...(biz ? { biz } : {}), ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}), ...(VERSIONED_KINDS.includes(kind) && auto ? { version: pickVer(kind) || auto.level, version_by: pickVer(kind) ? '직원 선택' : '자동 판별', version_reason: pickVer(kind) ? '' : auto.reasons.join(', ') + ' (점수 ' + auto.score + ')' } : {}) } }))
+  const rows = todo.map(kind => ({ kind, case_id, company: company || '', room: '', requested_by: g.user.name || '', draft: { auto_send: ADMIN_DELIVER_KINDS.includes(kind) ? false : autoSend, ...(ADMIN_DELIVER_KINDS.includes(kind) ? { deliver: 'admin' } : {}), source: 'crm', ...(biz ? { biz } : {}), ...(AUTO_COMMENTS[kind] ? { comment: AUTO_COMMENTS[kind] } : {}), ...(VERSIONED_KINDS.includes(kind) && auto ? { version: pickVer(kind) || auto.level, version_by: pickVer(kind) ? '직원 선택' : '자동 판별', version_reason: pickVer(kind) ? '' : auto.reasons.join(', ') + ' (점수 ' + auto.score + ')' } : {}) } }))
   const { data, error } = await supabaseAdmin.from('agent_jobs').insert(rows).select('id, kind, status, created_at')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ jobs: data, skipped: kinds.filter(k => busy.has(k)) }, { status: 201 })
@@ -142,12 +142,12 @@ export async function PATCH(req: NextRequest) {
   }
   if (!id || !['cancel', 'approve'].includes(action)) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 })
   const { data: job } = await supabaseAdmin.from('agent_jobs').select('status, kind').eq('id', id).single()
+  const adminKind = !!job && ADMIN_DELIVER_KINDS.includes((job as any).kind)
   if (!job) return NextResponse.json({ error: '작업 없음' }, { status: 404 })
-  if (action === 'approve' && SCRIPT_KINDS.includes((job as any).kind)) return NextResponse.json({ error: '기관 스크립트는 주황이가 보내지 않습니다. PPT 를 받아 관리팀이 직접 올려 주세요' }, { status: 409 })
   if (action === 'cancel') {
     if (!['requested', 'drafting', 'draft_ready', 'approved', 'sending'].includes(job.status)) return NextResponse.json({ error: '이미 끝난 작업입니다' }, { status: 409 })
-  } else if (job.status !== 'draft_ready') {
-    return NextResponse.json({ error: '검토 대기 상태에서만 승인할 수 있습니다' }, { status: 409 })
+  } else if (job.status !== 'draft_ready' && !(adminKind && job.status === 'posted')) {
+    return NextResponse.json({ error: '작성 완료 상태에서만 전송할 수 있습니다' }, { status: 409 })
   }
   const status = action === 'cancel' ? 'canceled' : 'approved'
   const { error } = await supabaseAdmin.from('agent_jobs').update({ status, updated_at: new Date().toISOString() }).eq('id', id)

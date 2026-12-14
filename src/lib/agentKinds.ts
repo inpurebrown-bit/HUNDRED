@@ -39,6 +39,10 @@ export const CUSTOMER_DOC_TYPES = [
 export const AUTO_KINDS: { key: string; day: number }[] = [{ key: 'g9', day: 2 }, { key: 'g10', day: 3 }, { key: 'g11', day: 4 }]
 // 2·3·4일차 고정 자료 원본 PDF(대표 확인용) — 주황이가 보내는 내용과 같은 문서
 export const AUTO_FILES: Record<string, string> = { g9: '/guides/day2_fin_guide.pdf', g10: '/guides/day3_tax_tips.pdf', g11: '/guides/day4_gov_roadmap.pdf' }
+// 2026-12-14 대표 지시: 2·3·4일차 자료(g9·g10·g11)만 주황이가 고객 방에 보낸다. 나머지(연간 계획·종합 진단·회사소개서·기관 스크립트 …)는
+// 만들면 관리팀방에 코멘트와 함께 파일을 올리고, 고객 방 전달은 관리팀 직원이 직접 한다 (status 'posted' = 관리팀방에 올림, 고객 전달 전).
+// 고객 방에 올라간 것을 주황이가 확인하면 그때 'sent'(교부)로 바꾸고 환불·정산에서 그 단계가 차감된다.
+export const ADMIN_DELIVER_KINDS = AGENT_KIND_LIST.map(k => k.key).filter(k => !['g9', 'g10', 'g11'].includes(k))
 export const PICK_KINDS = ['finance', 'bizplan', 'road']
 export const SCRIPT_KINDS = ['jaedan', 'kibo', 'shinbo', 'kosmes', 'semas', 'miso']
 export const BATCH_KINDS = ['mgmt', 'report']   // '자료 다 받음' 체크 때 시작하는 자료

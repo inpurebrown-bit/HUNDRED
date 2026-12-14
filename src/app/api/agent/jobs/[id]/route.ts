@@ -3,7 +3,7 @@ import { SCRIPT_RULES, readEdits } from '@/lib/scriptLessons'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
 import { markConsultingSent } from '@/lib/consultingSent'
-import { AGENT_KIND_LIST, SCRIPT_KINDS } from '@/lib/agentKinds'
+import { AGENT_KIND_LIST, SCRIPT_KINDS, ADMIN_DELIVER_KINDS } from '@/lib/agentKinds'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
 const BUCKET = 'consulting-docs'
@@ -97,8 +97,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       lessons = { rules: SCRIPT_RULES, edits, text }
     } catch { /* 없이 진행 */ }
   }
+  const toAdmin = ADMIN_DELIVER_KINDS.includes(job.kind)
   return NextResponse.json({
     ...multi,
+    deliver_to: toAdmin ? 'admin' : 'customer',
+    ...(toAdmin ? { deliver_note: '고객 방에 보내지 않는다. 다 만들면 관리팀방에 코멘트(제작 완료 안내 + 어떻게 썼는지·알아둘 점)와 함께 파일을 올리고, PATCH action posted 로 알린다. 고객 방 전달은 관리팀 직원이 한다.' } : {}),
     ...(lessons ? { script_lessons: lessons } : {}),
     ...(job.draft?.version ? { version: job.draft.version, version_label: job.draft.version === 'rich' ? '풍부형(내용이 많은 업체)' : '부실형(내용이 적은 업체)', version_reason: job.draft.version_reason || '', version_note: '비밀사이트 13·14번 만들기 전에 "13·14번 버전"을 이 값(lite=부실형, rich=풍부형)으로 고른다.' } : {}),
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
@@ -137,6 +140,8 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     case 'claim': return move(['requested'], 'drafting', { error: null })
     case 'ready': return move(['drafting'], 'draft_ready', { draft: { ...(job.draft || {}), message: String(body.message || '').slice(0, 2000), files: body.files || [], missing: body.missing || [] }, error: null })
     case 'approve': return move(['draft_ready'], 'approved')
+    case 'repost': return move(['approved'], 'sending')
+    case 'posted': return move(['drafting', 'draft_ready', 'approved', 'sending'], 'posted', { result: { posted_at: now(), note: String(body.message || '').slice(0, 500) }, error: null })
     case 'sent': {
       const res = await move(job.draft?.auto_send ? ['requested', 'drafting', 'draft_ready', 'approved', 'sending'] : ['approved', 'sending'], 'sent', { result: { sent_at: now(), note: String(body.message || '').slice(0, 500) } })
       if (res.ok) await markConsultingSent(job.case_id, job.kind)

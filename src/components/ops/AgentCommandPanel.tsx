@@ -6,7 +6,7 @@
 //  · ① 계약 후 2·3·4일차 고정 자료는 CRM 이 매일 아침 자동으로 보낸다. ② 선택해서 만들기 ③ 기관 스크립트 ④ 자료 다 받은 걸로 간주하기
 import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
-import { AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS } from '@/lib/agentKinds'
+import { ADMIN_DELIVER_KINDS, AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS } from '@/lib/agentKinds'
 import { docFileName } from '@/lib/docName'
 import ScriptEditModal from './ScriptEditModal'
 
@@ -16,6 +16,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   draft_ready: { label: '작성 완료 · 전송 확인 대기', cls: 'bg-violet-50 text-violet-700 border-violet-300' },
   approved:    { label: '전송 대기',   cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   sending:     { label: '전송 중',     cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  posted:      { label: '관리팀방에 올림 · 고객 전달 전', cls: 'bg-violet-50 text-violet-700 border-violet-300' },
   sent:        { label: '전송 완료',   cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   failed:      { label: '실패',        cls: 'bg-rose-50 text-rose-700 border-rose-200' },
   canceled:    { label: '취소됨',      cls: 'bg-gray-50 text-gray-400 border-gray-200' },
@@ -183,14 +184,14 @@ ${body}`)) return
   const sendNote = '확인하면 주황이가 이 업체 카톡방을 찾아 만들어서 바로 보냅니다.'
   const confirmKinds = (title: string, kinds: string[], extra = '') => setAsk({ title, kinds, body: `${kinds.map(label).join(' · ')}\n${extra}${sendNote}` })
 
-  const confirmSend = (k: string, jobId: string) => setAsk({ title: label(k) + ' 전송', kinds: [k], approveId: jobId, body: '작성된 자료를 고객 카톡방에 지금 보냅니다.\n확인하면 주황이가 이 업체 카톡방을 찾아 보냅니다.' })
+  const confirmSend = (k: string, jobId: string) => setAsk({ title: label(k) + ' 전송', kinds: [k], approveId: jobId, body: ADMIN_DELIVER_KINDS.includes(k) ? '작성된 자료를 관리팀방에 코멘트와 함께 올립니다. 고객 방에는 보내지 않습니다.\n고객 방 전달은 관리팀 직원이 직접 하고, 주황이가 고객 방에 올라간 것을 확인하면 그때 교부로 기록해 환불·정산에서 그 단계가 차감됩니다.' : '작성된 자료를 고객 카톡방에 지금 보냅니다.\n확인하면 주황이가 이 업체 카톡방을 찾아 보냅니다.' })
   const Chip = ({ k }: { k: string }) => {
     const j = latest(k); const st = j ? STATUS[j.status] : null
     return st ? <span className={`text-[9px] font-bold px-1.5 py-[1px] rounded border ${st.cls}`}>{st.label}</span> : null
   }
   // 한 줄 = 자료 1개: 진행 상황판(작성중 → 작성완료 → 전송중 → 전송완료) + [만들기] [전송] [중지]
-  const STEPS = ['작성중', '작성완료', '전송중', '전송완료']
-  const stepOf = (st?: string) => st === 'requested' || st === 'drafting' ? 0 : st === 'draft_ready' ? 1 : st === 'approved' || st === 'sending' ? 2 : st === 'sent' ? 3 : -1
+  const STEPS = ['작성중', '작성완료', '관리팀방 올림', '고객 전달']
+  const stepOf = (st?: string) => st === 'requested' || st === 'drafting' ? 0 : st === 'draft_ready' ? 1 : st === 'approved' || st === 'sending' || st === 'posted' ? 2 : st === 'sent' ? 3 : -1
   const Row = ({ k }: { k: string }) => {
     const j = latest(k), st = j?.status, step = stepOf(st)
     const no = AGENT_KIND_LIST.find(x => x.key === k)?.no
@@ -211,13 +212,13 @@ ${body}`)) return
           )}
           {!isScript && <ManualCheck k={k} />}
           <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
-          {!isScript && <button type="button" disabled={!!busy || st !== 'draft_ready'} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>전송</button>}
+          {!isScript && <button type="button" disabled={!!busy || !(st === 'draft_ready' || (st === 'posted' && ADMIN_DELIVER_KINDS.includes(k)))} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>{ADMIN_DELIVER_KINDS.includes(k) ? (st === 'posted' ? '관리팀방에 다시 올리기' : '관리팀방에 올리기') : '전송'}</button>}
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
           <button type="button" disabled={!!busy || live || (!hasDocs && !st)} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 flex-wrap">
           {isScript ? (
-            <span className={'text-[10.5px] font-bold px-2 py-[2px] rounded-full border ' + (live ? 'bg-sky-50 text-sky-700 border-sky-300 animate-pulse' : st === 'draft_ready' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : st === 'failed' ? 'bg-rose-50 text-rose-600 border-rose-200' : st === 'canceled' ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-gray-50 text-gray-400 border-gray-100')}>{live ? '만드는 중 (중지 가능)' : st === 'draft_ready' ? '만들어짐 — 아래 목록에서 열기·내용 수정' : st === 'failed' ? '실패' : st === 'canceled' ? '중지됨' : '아직 만들지 않음'}</span>
+            <span className={'text-[10.5px] font-bold px-2 py-[2px] rounded-full border ' + (live ? 'bg-sky-50 text-sky-700 border-sky-300 animate-pulse' : st === 'draft_ready' || st === 'posted' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : st === 'failed' ? 'bg-rose-50 text-rose-600 border-rose-200' : st === 'canceled' ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-gray-50 text-gray-400 border-gray-100')}>{live ? '만드는 중 (중지 가능)' : st === 'posted' ? '만들어짐 · 관리팀방에 올림 — 아래 목록에서 열기·내용 수정' : st === 'draft_ready' ? '만들어짐 — 아래 목록에서 열기·내용 수정' : st === 'failed' ? '실패' : st === 'canceled' ? '중지됨' : '아직 만들지 않음'}</span>
           ) : STEPS.slice(0, 4).map((n, i) => (
             <span key={n} className={'text-[9.5px] font-bold px-1.5 py-[1px] rounded-full border ' + (i === step ? (step === 3 ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-orange-500 text-white border-orange-500') : i < step ? 'bg-orange-50 text-orange-500 border-orange-200' : 'bg-gray-50 text-gray-300 border-gray-100')}>{n}</span>
           ))}
@@ -236,9 +237,9 @@ ${body}`)) return
       <div className="rounded-xl border border-orange-200 bg-orange-50/30 p-2 space-y-1.5">
         <div className="flex items-center gap-2 px-1 flex-wrap">
           <p className="text-[11.5px] font-black text-orange-700 flex-1">{g.name} <span className="font-normal text-gray-500">· 환불 정산 {g.pct}%</span></p>
-          {hit.length > 0 ? <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-[1px]">교부됨 {kstMD(hit[0].updated_at)} ({label(hit[0].kind)})</span> : <span className="text-[9.5px] text-gray-400">아직 교부 전</span>}
+          {hit.length > 0 ? <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-[1px]">교부됨 {kstMD(hit[0].updated_at)} ({label(hit[0].kind)})</span> : jobs.some(j => g.kinds.includes(j.kind) && j.status === 'posted') ? <span className="text-[9.5px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded-full px-2 py-[1px]">관리팀방에 올림 · 고객 전달 전</span> : <span className="text-[9.5px] text-gray-400">아직 교부 전</span>}
         </div>
-        <p className="text-[10px] text-gray-500 px-1">{g.name === '연간 계획 및 자문' ? <>계약 후 <b>4일차 안에</b> 관리팀이 전달합니다. 안 올라가면 주황이가 관리팀방에 알립니다.</> : g.name.startsWith('경영현황') ? <>계약 후 <b>최대 2주 안에</b> 전달합니다. 안 보내면 주황이가 관리팀방에 알립니다.</> : <>보고서·사업계획서 <b>둘 중 하나만</b> 보내도 됩니다 (계약 후 한 달 안).</>} 하나만 보내도 이 단계는 교부된 것으로 환불·정산에 자동 반영됩니다.</p>
+        <p className="text-[10px] text-gray-500 px-1">{g.name === '연간 계획 및 자문' ? <>계약 후 <b>4일차 안에</b> 관리팀이 전달합니다. 안 올라가면 주황이가 관리팀방에 알립니다.</> : g.name.startsWith('경영현황') ? <>계약 후 <b>최대 2주 안에</b> 전달합니다. 안 보내면 주황이가 관리팀방에 알립니다.</> : <>보고서·사업계획서 <b>둘 중 하나만</b> 보내도 됩니다 (계약 후 한 달 안).</>} 만들면 관리팀방에 올라가고, 관리팀이 고객 방에 전달한 것이 확인되면 교부로 환불·정산에 자동 반영됩니다(만들기만 하고 안 보냈다면 차감되지 않습니다).</p>
         {g.kinds.filter(k => !AGENT_KIND_LIST.find(x => x.key === k)?.legacy).map(k => <Row key={k} k={k} />)}
       </div>
     )

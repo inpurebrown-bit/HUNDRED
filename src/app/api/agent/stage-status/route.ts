@@ -47,28 +47,42 @@ export async function GET(req: NextRequest) {
   }
   const allKinds = DIAG_STAGE_GROUPS.flatMap(s => s.kinds)
   const overdue: any[] = []
+  const awaiting: any[] = []   // 관리팀방에는 올렸지만 고객 방에 올라간 것이 아직 확인 안 된 자료
   for (const c of cases) {
     if (SKIP_STAGE.test(String(c.stage || ''))) continue
     const cd = contract[c.customer_id] || ''
     if (cd < NEW_FROM || cd > today) continue
-    const { data: jobs } = await supabaseAdmin.from('agent_jobs').select('kind, status').eq('case_id', c.id).in('kind', allKinds)
+    const { data: jobs } = await supabaseAdmin.from('agent_jobs').select('id, kind, status, updated_at, result').eq('case_id', c.id).in('kind', allKinds)
     for (const st of DIAG_STAGE_GROUPS) {
       if ((jobs || []).some(j => st.kinds.includes(j.kind) && j.status === 'sent')) continue
+      const posted = (jobs || []).filter(j => st.kinds.includes(j.kind) && j.status === 'posted')
+      for (const p of posted) {
+        const docs = (Array.isArray(c.details?.agent_docs) ? c.details.agent_docs : []).filter((o: any) => o.kind === p.kind)
+        awaiting.push({ job_id: p.id, case_id: c.id, company: company[c.customer_id] || c.customer_name || '', stage: st.name, kind: p.kind, files: docs.map((o: any) => o.fileName || o.name || String(o.path || '').split('/').pop()), posted_at: p.result?.posted_at || p.updated_at, room: c.details?.kakao_room || '' })
+      }
       const { due, over } = overBy(st.name, cd, today)
       if (over < 0 || (st.name !== '연간 계획 및 자문' && over < 1) || (st.name === '연간 계획 및 자문' && over < 0)) continue
       overdue.push({ case_id: c.id, company: company[c.customer_id] || c.customer_name || '', stage: st.name, due, days_over: Math.max(over, 0), contract_date: cd, kinds: st.kinds, room: c.details?.kakao_room || '', ops_user: c.details?.ops_user_name || '' })
     }
   }
-  return NextResponse.json({ date: today, overdue })
+  return NextResponse.json({ date: today, overdue, awaiting_delivery: awaiting })
 }
 
 export async function POST(req: NextRequest) {
   const g = agentGuard(req); if (g) return g
-  const { case_id, stage, note } = await req.json().catch(() => ({}))
+  const { case_id, stage, note, job_id } = await req.json().catch(() => ({}))
   const st = DIAG_STAGE_GROUPS.find(s => s.name === stage)
   if (!case_id || !st) return NextResponse.json({ error: 'case_id, stage(' + DIAG_STAGE_GROUPS.map(s => s.name).join(' / ') + ') 필요' }, { status: 400 })
   const kind = st.kinds[0]
   const at = new Date().toISOString()
+  // 관리팀방에 올려 둔(posted) 자료를 고객 방에서 확인했으면 그 작업을 교부(sent)로 바꾼다 — 환불·정산이 이 시각을 쓴다
+  const pj = await supabaseAdmin.from('agent_jobs').select('id, draft, result').eq('case_id', case_id).in('kind', st.kinds).eq('status', 'posted').order('updated_at', { ascending: false })
+  const target = (pj.data || []).find((j: any) => !job_id || j.id === job_id) || null
+  if (target) {
+    const up = await supabaseAdmin.from('agent_jobs').update({ status: 'sent', updated_at: at, result: { ...(target.result || {}), sent_at: at, delivered_by: '관리팀(방 확인)', note: String(note || '').slice(0, 300) } }).eq('id', target.id)
+    if (up.error) return NextResponse.json({ error: up.error.message }, { status: 500 })
+    return NextResponse.json({ ok: true, delivered_job: target.id })
+  }
   const ex = await supabaseAdmin.from('agent_jobs').select('id').eq('case_id', case_id).eq('kind', kind).eq('status', 'sent')
   if ((ex.data || []).length) return NextResponse.json({ ok: true, skipped: '이미 기록되어 있습니다' })
   const { error } = await supabaseAdmin.from('agent_jobs').insert({ kind, case_id, company: '', room: '직접 전송', status: 'sent', requested_by: '주황이(방 확인)', draft: { manual: true, source: 'room_detected', auto_send: false, note: String(note || '').slice(0, 200) }, updated_at: at })
