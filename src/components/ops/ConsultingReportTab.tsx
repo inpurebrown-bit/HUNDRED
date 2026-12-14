@@ -135,7 +135,7 @@ export default function ConsultingReportTab({ businesses = [], caseId, companyNa
     setBusy('generate'); setErr('')
     try {
       const payload = DOC_TYPES.flatMap(d =>
-        docs[d.key]?.none || d.key === 'photo' ? [] : (docs[d.key]?.files || []).map(f => ({ type: d.key, label: d.label, path: f.path })))
+        docs[d.key]?.none ? [] : (docs[d.key]?.files || []).filter(f => d.key !== 'photo' || /\.(png|jpe?g|webp)$/i.test(f.fileName || f.path)).slice(d.key === 'photo' ? -10 : undefined).map(f => ({ type: d.key, label: d.label, path: f.path })))
       const absent = DOC_TYPES.filter(d => d.kind === 'file' && (docs[d.key]?.none || !(docs[d.key]?.files || []).length) && d.key !== 'etc' && d.key !== 'photo').map(d => d.label)
       const extras = DOC_TYPES.flatMap(d => {
         const s = docs[d.key] || {}
