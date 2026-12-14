@@ -23,13 +23,13 @@ const BROKER_TYPES: { no: string; tag: string; text: string; law: string }[] = [
 
 export function ScamBody() {
   return (
-    <div className="px-5 py-4 overflow-y-auto flex-1">
+    <div className="px-5 py-4 overflow-y-auto flex-1 flex flex-col justify-between gap-3">
       <p className="text-[12px] text-[#0b2140]/65 leading-relaxed text-center">
         최근 당사를 사칭한 연락이 늘고 있어 안내드립니다.<br />
         헌드레드컨설팅은 <b className="text-[#0b2140]">정식 상담 절차</b>를 통해서만 진행하며,<br />
         아래와 같은 요구는 저희와 무관합니다.
       </p>
-      <div className="mt-3 rounded-xl bg-[#f4f5f8] border border-[#e4e7ee] p-3.5">
+      <div className="rounded-xl bg-[#f4f5f8] border border-[#e4e7ee] p-3.5">
         <p className="text-[12px] font-bold text-[#b42b2b] mb-2">⚠ 이런 요구는 의심하세요</p>
         <ul className="space-y-1.5">
           {['정부·공공기관 소속이라며 접근해 오는 경우', '직원이라며 개인 계좌로 입금을 요구하는 경우'].map(t => (
@@ -40,7 +40,7 @@ export function ScamBody() {
         </ul>
       </div>
       <a href={COMPANY.phoneHref}
-        className="mt-3 block rounded-xl text-center py-3 bg-gradient-to-br from-[#10203a] to-[#0a1424] hover:brightness-110 transition">
+        className="block rounded-xl text-center py-3 bg-gradient-to-br from-[#10203a] to-[#0a1424] hover:brightness-110 transition">
         <span className="block text-[10.5px] text-white/55">의심스러운 연락을 받으셨다면</span>
         <span className="block text-[17px] font-black text-[#E8D080] mt-0.5 tracking-wide">대표번호 {COMPANY.phone}</span>
       </a>
