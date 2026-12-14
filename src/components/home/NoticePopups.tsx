@@ -6,7 +6,7 @@ import { COMPANY } from '@/lib/companyInfo'
 // 홈페이지 첫 화면 안내 팝업 2개 — 한 번에 닫기 / 하루 동안 보지 않기
 // 닫으면 그 브라우저를 닫을 때까지는 다시 뜨지 않는다 (들어올 때마다 뜨는 불편 방지)
 const DAY = 24 * 60 * 60 * 1000
-const KEYS = { scam: 'hc_notice_scam_until', broker: 'hc_notice_broker_until' }
+const KEYS = { scam: 'hc_notice_scam_until', broker: 'hc_notice_broker_until', fee: 'hc_notice_fee_until' }
 const SESSION_KEY = 'hc_notice_closed_session'
 // 소상공인시장진흥공단 안내문 원본 이미지 — public/images/ 에 이 이름으로 넣으면 그대로 보여준다
 const BROKER_IMAGE = '/images/semas-broker-notice.png'
@@ -37,6 +37,7 @@ export default function NoticePopups() {
   const [ready, setReady] = useState(false)
   const [openScam, setOpenScam] = useState(false)
   const [openBroker, setOpenBroker] = useState(false)
+  const [openFee, setOpenFee] = useState(false)
   const [imgOk, setImgOk] = useState(true)   // 원본 이미지가 없으면 아래 문구판으로 대신 보여 준다
 
   // 저장된 "1일 보지 않기" 확인 후, 화면이 자리 잡은 뒤 부드럽게 표시
@@ -44,16 +45,17 @@ export default function NoticePopups() {
     if (closedThisSession()) return
     const s = !hiddenNow(KEYS.scam)
     const b = !hiddenNow(KEYS.broker)
-    if (!s && !b) return
-    const t = setTimeout(() => { setOpenScam(s); setOpenBroker(b); setReady(true) }, 700)
+    const f = !hiddenNow(KEYS.fee)
+    if (!s && !b && !f) return
+    const t = setTimeout(() => { setOpenScam(s); setOpenBroker(b); setOpenFee(f); setReady(true) }, 700)
     return () => clearTimeout(t)
   }, [])
 
-  if (!(ready && (openScam || openBroker))) return null
+  if (!(ready && (openScam || openBroker || openFee))) return null
 
   // 둘 다 한 번에 닫는다 (이번 접속 동안 다시 뜨지 않음)
-  const closeAll = () => { markClosedThisSession(); setOpenScam(false); setOpenBroker(false) }
-  const hideAllOneDay = () => { hideOneDay(KEYS.scam); hideOneDay(KEYS.broker); closeAll() }
+  const closeAll = () => { markClosedThisSession(); setOpenScam(false); setOpenBroker(false); setOpenFee(false) }
+  const hideAllOneDay = () => { hideOneDay(KEYS.scam); hideOneDay(KEYS.broker); hideOneDay(KEYS.fee); closeAll() }
 
   const header = (eyebrow: string, title: React.ReactNode, onClose: () => void, sub?: React.ReactNode) => (
     <div className="relative px-5 pt-5 pb-4 text-center bg-gradient-to-br from-[#10203a] to-[#0a1424] shrink-0">
@@ -176,12 +178,24 @@ export default function NoticePopups() {
           )}
         </div>
       )}
+
+      {/* ── 3) 수수료 비율 업체 주의 (대표 지시 2026-12-14) ── */}
+      {openFee && (
+        <div className={`w-full max-w-[360px] rounded-2xl overflow-hidden bg-white shadow-[0_30px_70px_-25px_rgba(11,18,32,.6)] flex-col max-h-[78vh] ${openScam || openBroker ? 'hidden lg:flex' : 'flex'}`}
+          style={{ animation: 'hcNoticeRise .9s .2s cubic-bezier(.16,1,.3,1) both' }}>
+          {header('계약 전 확인', <>수수료 구조, <span className="text-[#E8D080]">꼭 확인</span>하세요</>, closeAll)}
+          <div className="overflow-y-auto bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/notice-fee.png" alt="대출 승인금액의 퍼센트로 수수료를 받는 업체, 계약 전 꼭 확인하세요" className="w-full h-auto block" />
+          </div>
+        </div>
+      )}
       </div>
 
       {/* 한 번에 닫기 */}
       <div className="flex gap-2 shrink-0 w-full max-w-[420px]" onClick={e => e.stopPropagation()}>
         <button type="button" onClick={hideAllOneDay} className="flex-1 py-3 rounded-xl bg-white/15 text-white/85 text-[13px] font-semibold hover:bg-white/25 border border-white/25">오늘 하루 둘 다 안 보기</button>
-        <button type="button" onClick={closeAll} className="flex-1 py-3 rounded-xl bg-white text-[#0b2140] text-[13px] font-black hover:bg-[#f4f5f8]">둘 다 닫기</button>
+        <button type="button" onClick={closeAll} className="flex-1 py-3 rounded-xl bg-white text-[#0b2140] text-[13px] font-black hover:bg-[#f4f5f8]">모두 닫기</button>
       </div>
     </div>
   )

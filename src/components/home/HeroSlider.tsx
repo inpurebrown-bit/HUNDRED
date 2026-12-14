@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import NoticeZone from './NoticeZone'
 
 const SLIDES = [
   {
@@ -96,7 +97,7 @@ export default function HeroSlider() {
       <div className="absolute inset-0 z-[3] opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(#C5A258 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
 
       {/* 문구: 왼쪽 정렬 */}
-      <div className="relative z-10 h-full max-w-6xl mx-auto px-5 md:px-8 flex items-center">
+      <div className="relative z-10 h-full max-w-6xl mx-auto px-5 md:px-8 flex items-center gap-10">
         <div key={idx} className="max-w-2xl pt-10">
           <div className="hs-up flex items-center gap-3 mb-6" style={{ animationDelay: '0.1s' }}>
             <span className="text-[#C5A258] font-black text-sm tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
@@ -114,6 +115,7 @@ export default function HeroSlider() {
             <a href="#서비스" className="border border-white/25 hover:border-white/60 text-white/90 font-medium px-7 py-3 rounded-md text-sm transition-colors">서비스 살펴보기 →</a>
           </div>
         </div>
+        <NoticeZone />
       </div>
 
       {/* 하단: 번호 탭(진행 바 포함) + 사각 화살표 */}
