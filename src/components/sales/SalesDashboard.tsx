@@ -24,6 +24,7 @@ import BalanceTab from '@/components/shared/BalanceTab'
 import HandoverDocs from '@/components/shared/HandoverDocs'
 import { qty, qtyText, cnt, isRevMonth, goalField, goalWeight, keepGoals } from '@/lib/salesUnit'
 import { isNewModel } from '@/lib/payrollV2'
+import RevenueSplit from './RevenueSplit'
 import SalesScheduleTab from './SalesScheduleTab'
 import { baseName } from '@/lib/personName'
 
@@ -1943,6 +1944,8 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
               <h2 className="text-sm font-bold text-white">매출 현황</h2>
               <p className="text-white/50 text-[11px] mt-0.5">나의 계약 · 입금 현황</p>
             </div>
+
+            <RevenueSplit customers={customers as any[]} ym={thisMonth} name={userName} />
 
             {/* ── 이번달 요약 카드 ── */}
             <div className="bg-white border border-gray-200 rounded-xl px-4 py-3">

@@ -20,10 +20,10 @@ export const V2 = {
   certRate: 0.20,              // 인증사업 고정 인센
   weeklyPromoMin: 4_000_000,   // 주 프로모션: 이 금액 이상 달성하면
   weeklyPromoAmount: 100_000,  // 추가 지급액
-  tiers: [                     // 월 선금 매출 구간 인센율 (구간에 들어가면 선금 매출 전체에 적용)
+  tiers: [                     // 월 선금 매출 구간 인센율 (2026-12-15: 30% 구간을 1,000만→800만으로 조정. 구간에 들어가면 선금 매출 전체에 적용)
     { min: 20_000_000, rate: 0.40 },
     { min: 15_000_000, rate: 0.35 },
-    { min: 10_000_000, rate: 0.30 },
+    { min: 8_000_000, rate: 0.30 },
     { min: 5_000_000, rate: 0.25 },
     { min: 0, rate: 0.20 },
   ],
@@ -85,7 +85,7 @@ export function prepayRevenue(c: any): number {
 export interface V2Entry { company: string; date: string; kind: '선금' | '잔금' | '환불차감'; fund: number; cert: number }
 export interface V2Bucket {
   prepayFund: number; prepayCert: number; balanceFund: number; balanceCert: number
-  weeklyPrepay: Record<string, number>  // 월요일 날짜 → 그 주 선금 매출(자금 자문 + 인증)
+  weeklyPrepay: Record<string, number>  // 월요일 날짜 → 그 주 선금 매출(자금 자문만, 인증 제외)
   entries: V2Entry[]
 }
 const emptyBucket = (): V2Bucket => ({ prepayFund: 0, prepayCert: 0, balanceFund: 0, balanceCert: 0, weeklyPrepay: {}, entries: [] })
@@ -121,7 +121,7 @@ export function buildSalesV2Map(customers: any[], yearMonth: string): Record<str
         const b = get(uname)
         b.prepayCert += amt
         const wk = mondayOf(String(u.date))
-        b.weeklyPrepay[wk] = (b.weeklyPrepay[wk] || 0) + amt
+        // 주 프로모션은 선금매출(자금 자문)만 센다 — 인증 업셀은 제외 (대표 지시 2026-12-15)
         b.entries.push({ company: `${c.details?.company || c.name || ''} (인증 업셀 ${u.kind || ''})`, date: String(u.date), kind: '선금', fund: 0, cert: amt })
       }
     }
@@ -149,7 +149,7 @@ export function buildSalesV2Map(customers: any[], yearMonth: string): Record<str
       const b = get(name)
       b.prepayFund += fund; b.prepayCert += cert
       const wk = mondayOf(contractDateOf(c))
-      b.weeklyPrepay[wk] = (b.weeklyPrepay[wk] || 0) + fund + cert
+      b.weeklyPrepay[wk] = (b.weeklyPrepay[wk] || 0) + fund
       b.entries.push({ company, date: contractDateOf(c), kind: '선금', fund, cert })
     }
     // 해지·정산: 그 달 반환액만큼 선금 매출에서 차감
