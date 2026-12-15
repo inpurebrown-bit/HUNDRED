@@ -7,7 +7,7 @@ import { NoticeHead, ScamBody, BrokerBody, FeeBody } from './NoticeCards'
 const KEYS = ['scam', 'broker', 'fee'] as const
 const INTERVAL = 6500
 
-export default function NoticeZone() {
+export default function NoticeZone({ mobile = false }: { mobile?: boolean }) {
   const [idx, setIdx] = useState(0)
   const [playing, setPlaying] = useState(true)
   const n = KEYS.length
@@ -23,7 +23,7 @@ export default function NoticeZone() {
   const k = KEYS[idx]
 
   return (
-    <div className="hidden lg:block w-[330px] shrink-0 ml-auto" aria-label="알림존">
+    <div className={mobile ? "lg:hidden w-full max-w-[420px] mx-auto" : "hidden lg:block w-[330px] shrink-0 ml-auto"} aria-label="알림존">
       <div className="flex items-center justify-between mb-2">
         <p className="text-white font-black text-[14px] tracking-wide">알림존</p>
         <div className="flex items-center gap-1.5">

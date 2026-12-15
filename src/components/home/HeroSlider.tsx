@@ -67,6 +67,7 @@ export default function HeroSlider() {
   const layers = prev === null ? [idx] : [prev, idx]
 
   return (
+    <>
     <section className="relative h-[100svh] min-h-[600px] max-h-[920px] overflow-hidden bg-[#05080f] text-white">
       <style>{`
         @keyframes hsZoom { from { transform: scale(1.02) } to { transform: scale(1.12) } }
@@ -142,5 +143,7 @@ export default function HeroSlider() {
         </div>
       </div>
     </section>
+    <div className="lg:hidden bg-[#05080f] px-4 pt-5 pb-7"><NoticeZone mobile /></div>
+    </>
   )
 }
