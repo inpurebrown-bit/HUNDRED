@@ -1075,6 +1075,9 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
                 <h2 className="font-black text-[#1B2A45] text-lg leading-tight">{userName}님, 안녕하세요 👋</h2>
               </div>
             </div>
+            {/* ── 이번달 매출 4종 (선금·인증·총·잔금) ── */}
+            <RevenueSplit customers={customers as any[]} ym={thisMonth} name={userName} />
+
             {/* ── 이번달 공급 현황 (분석 대시보드) ── */}
             {(() => {
               const pr = myPayrateRow
