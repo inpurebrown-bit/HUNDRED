@@ -44,7 +44,7 @@ interface SalesEmployee {
   team_no?: number          // 영업 몇 팀 (직원관리에서 지정) — 1팀 = 스타트 멤버, 잔금 매출 10% 지급 대상
   start_member?: boolean    // 1팀이면 true (자동)
   v2_total?: number         // 2026-11-16 이후 체결 건(선금·잔금 구조)의 세전 급여 — 자동 계산
-  v2?: { newHire: boolean; stipend: number; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number }
+  v2?: { newHire: boolean; stipend: number; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number; entries?: { company: string; date: string; kind: string; fund: number; cert: number }[] }
 }
 
 interface DigEmployee {
@@ -800,7 +800,7 @@ export default function PayrollTab() {
             const tn = teamOf(teams, e.name)
             const sm = tn === 1
             const r = v2PayFor(list!, yearMonth, e.name, e.join_date, sm, e.pay_mode)
-            const nv = { newHire: r.newHire, stipend: r.stipend, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total }
+            const nv = { newHire: r.newHire, stipend: r.stipend, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total, entries: r.entries }
             if (e.team_no === tn && !!e.start_member === sm && Number(e.v2_total || 0) === r.total && JSON.stringify(e.v2 || null) === JSON.stringify(r.total > 0 || r.newHire || (r.rotation && yearMonth >= '2026-12') ? nv : null)) return e
             changed = true
             return { ...e, team_no: tn, start_member: sm, v2_total: r.total, v2: r.total > 0 || r.newHire || (r.rotation && yearMonth >= '2026-12') ? nv : undefined }
@@ -1466,6 +1466,26 @@ export default function PayrollTab() {
                 <SalesCard emp={emp} idx={i} yearMonth={yearMonth}
                   onChange={updateSales} onPatch={patchSales} onRemove={removeSales}
                   onAddAward={addAward} onUpdateAward={updateAward} onRemoveAward={removeAward} />
+                {empName && (emp.v2?.entries?.length ?? 0) > 0 && (
+                  <details open className="mt-1 bg-emerald-50 border border-emerald-100 rounded-xl overflow-hidden">
+                    <summary className="px-3 py-1.5 text-[10px] font-semibold text-emerald-700 cursor-pointer select-none">
+                      새 구조 매출 내역 {emp.v2!.entries!.length}건 — 선금 {(emp.v2!.prepayFund || 0).toLocaleString('ko-KR')}원 · 구간 {Math.round((emp.v2!.rate || 0) * 100)}%
+                    </summary>
+                    <div className="px-3 pb-2">
+                      <div className="grid grid-cols-[52px_1fr_46px_70px_70px] gap-x-2 text-[9px] text-gray-400 border-b border-emerald-100 py-0.5"><span>날짜</span><span>업체</span><span>구분</span><span className="text-right">자금 매출</span><span className="text-right">인증 매출</span></div>
+                      {emp.v2!.entries!.map((e, ei) => (
+                        <div key={ei} className={`grid grid-cols-[52px_1fr_46px_70px_70px] gap-x-2 text-[10px] py-0.5 border-b last:border-0 ${e.kind === '환불차감' ? 'border-rose-100 text-rose-600' : 'border-emerald-100 text-gray-700'}`}>
+                          <span className="text-gray-400">{String(e.date).slice(5, 10)}</span>
+                          <span className="truncate font-medium">{e.company}</span>
+                          <span className={e.kind === '잔금' ? 'text-sky-600' : e.kind === '환불차감' ? 'text-rose-600' : 'text-emerald-600'}>{e.kind === '환불차감' ? '해지차감' : e.kind}</span>
+                          <span className="text-right tabular-nums">{e.fund ? e.fund.toLocaleString('ko-KR') : '—'}</span>
+                          <span className="text-right tabular-nums">{e.cert ? e.cert.toLocaleString('ko-KR') : '—'}</span>
+                        </div>
+                      ))}
+                      <p className="text-[9px] text-gray-400 mt-1">선금 = 계약일이 이 달인 건의 입금(부가세 제외), 잔금 = 이 달에 들어온 추가 입금. 구간 인센은 선금(자금)만, 인증은 고정 20%.</p>
+                    </div>
+                  </details>
+                )}
                 {empName && (
                   <details className="mt-1 bg-amber-50 border border-amber-100 rounded-xl overflow-hidden">
                     <summary className="px-3 py-1.5 text-[10px] font-semibold text-amber-700 cursor-pointer select-none">
