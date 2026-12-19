@@ -22,7 +22,7 @@ function markClosedThisSession() {
   try { sessionStorage.setItem(SESSION_KEY, '1') } catch { /* 저장 불가 */ }
 }
 
-const CARD = 'w-full max-w-[360px] h-full rounded-2xl overflow-hidden bg-white shadow-[0_30px_70px_-25px_rgba(11,18,32,.6)] flex flex-col'
+const CARD = 'w-full max-w-[340px] h-full rounded-2xl overflow-hidden bg-white shadow-[0_30px_70px_-25px_rgba(11,18,32,.6)] flex flex-col'
 
 export default function NoticePopups() {
   const [ready, setReady] = useState(false)
@@ -63,10 +63,10 @@ export default function NoticePopups() {
   const hideAllOneDay = () => { hideOneDay(KEYS.scam); hideOneDay(KEYS.broker); hideOneDay(KEYS.fee); closeAll() }
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 p-4 bg-[#0b1220]/45 backdrop-blur-[3px]"
+    <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 p-5 bg-[#0b1220]/55 backdrop-blur-[3px]"
       style={{ animation: 'hcNoticeFade .5s ease both' }}
       onMouseDown={e => { (e.currentTarget as any)._d = e.target === e.currentTarget }} onClick={e => { if (e.target === e.currentTarget && (e.currentTarget as any)._d) closeAll() }}>
-      <div className="relative flex items-stretch justify-center w-full max-w-[420px] h-[min(78vh,560px)]"
+      <div className="relative flex items-stretch justify-center w-full max-w-[340px] h-[min(58vh,430px)]"
         onTouchStart={e => setTouchX(e.touches[0].clientX)}
         onTouchEnd={e => { if (touchX !== null) { const dx = e.changedTouches[0].clientX - touchX; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1) } setTouchX(null) }}>
       <style>{`
@@ -110,9 +110,9 @@ export default function NoticePopups() {
       )}
 
       {/* 한 번에 닫기 */}
-      <div className="flex gap-2 shrink-0 w-full max-w-[420px]" onClick={e => e.stopPropagation()}>
-        <button type="button" onClick={hideAllOneDay} className="flex-1 py-3 rounded-xl bg-white/15 text-white/85 text-[13px] font-semibold hover:bg-white/25 border border-white/25">오늘 하루 안 보기</button>
-        <button type="button" onClick={closeAll} className="flex-1 py-3 rounded-xl bg-white text-[#0b2140] text-[13px] font-black hover:bg-[#f4f5f8]">모두 닫기</button>
+      <div className="flex gap-2 shrink-0 w-full max-w-[340px]" onClick={e => e.stopPropagation()}>
+        <button type="button" onClick={hideAllOneDay} className="flex-[1.5] py-3.5 rounded-xl bg-[#E8D080] text-[#0b2140] text-[15px] font-black shadow-lg ring-2 ring-[#E8D080]/60 hover:bg-[#f0dc95]">✓ 오늘 하루 안 보기</button>
+        <button type="button" onClick={closeAll} className="flex-1 py-3.5 rounded-xl bg-white/15 text-white text-[13px] font-semibold border border-white/30 hover:bg-white/25">닫기</button>
       </div>
     </div>
   )

@@ -155,18 +155,18 @@ const Office3D = dynamic(() => import('./Office3D'), {
   loading: () => <div className="absolute inset-0 grid place-items-center text-[13px] text-white/50">3D 사무실을 불러오는 중…</div>,
 })
 
-function Sky() {
+function Sky({ day }: { day?: boolean }) {
   const bl = [[0, 62, 8, 38], [7, 70, 6, 30], [14, 58, 8, 42], [86, 66, 7, 34], [92, 56, 8, 44], [98, 70, 6, 30]]
   return (
     <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
       <defs>
-        <linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#050a1c" /><stop offset="1" stopColor="#10204a" /></linearGradient>
+        <linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={day ? '#8ec5ff' : '#050a1c'} /><stop offset="1" stopColor={day ? '#e3f1ff' : '#10204a'} /></linearGradient>
         <radialGradient id="moon3"><stop offset="0" stopColor="#f6f9ff" /><stop offset=".6" stopColor="#dfe9ff" /><stop offset="1" stopColor="#9db4e6" /></radialGradient>
       </defs>
       <rect width="100" height="100" fill="url(#sky3)" />
-      {Array.from({ length: 46 }).map((_, i) => <circle key={i} cx={(i * 37) % 100} cy={(i * 17) % 58} r={i % 6 === 0 ? 0.22 : 0.12} fill="#fff" opacity={0.25 + (i % 4) * 0.14} />)}
-      <circle cx="12" cy="17" r="8.5" fill="#9db4e6" opacity=".14" /><circle cx="12" cy="17" r="4.4" fill="url(#moon3)" />
-      {bl.map(([x, y, w, h], i) => <g key={i}><rect x={x} y={y} width={w} height={h} fill="#0a1226" stroke="#16224a" strokeWidth=".15" />{Array.from({ length: 6 }).map((_, k) => <rect key={k} x={x + 1 + (k % 2) * 3} y={y + 3 + Math.floor(k / 2) * 6} width="1.2" height="1.6" fill="#ffd27a" opacity={(i + k) % 3 === 0 ? 0.8 : 0.15} />)}</g>)}
+      {!day && Array.from({ length: 46 }).map((_, i) => <circle key={i} cx={(i * 37) % 100} cy={(i * 17) % 58} r={i % 6 === 0 ? 0.22 : 0.12} fill="#fff" opacity={0.25 + (i % 4) * 0.14} />)}
+      {day ? <><circle cx="12" cy="17" r="8" fill="#fff6c2" opacity=".5" /><circle cx="12" cy="17" r="4.4" fill="#ffd84d" /></> : <><circle cx="12" cy="17" r="8.5" fill="#9db4e6" opacity=".14" /><circle cx="12" cy="17" r="4.4" fill="url(#moon3)" /></>}
+      {bl.map(([x, y, w, h], i) => <g key={i}><rect x={x} y={y} width={w} height={h} fill={day ? '#b7c6e2' : '#0a1226'} stroke={day ? '#9fb2d4' : '#16224a'} strokeWidth=".15" />{Array.from({ length: 6 }).map((_, k) => <rect key={k} x={x + 1 + (k % 2) * 3} y={y + 3 + Math.floor(k / 2) * 6} width="1.2" height="1.6" fill={day ? '#ffffff' : '#ffd27a'} opacity={(i + k) % 3 === 0 ? 0.8 : 0.35} />)}</g>)}
     </svg>
   )
 }
@@ -181,6 +181,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   const [focus, setFocus] = useState<DeptKey | null>(null)
   const [hover, setHover] = useState<{ dept: DeptKey | null; id: string | null }>({ dept: null, id: null })
   const [stageH, setStageH] = useState(640)
+  const [mobile, setMobile] = useState(false)
   const alive = useRef(true)
   const stageRef = useRef<HTMLDivElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
@@ -192,7 +193,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   useEffect(() => { const t = setInterval(() => setPatrol(p => p + 1), 6000); return () => clearInterval(t) }, [])
   // 창 안에 딱 맞게 — 아래로 스크롤할 필요가 없도록 남은 높이를 전부 쓴다
   useEffect(() => {
-    const fit = () => { const el = stageRef.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; setStageH(window.innerWidth < 640 ? Math.max(380, Math.min(520, Math.floor(window.innerHeight * 0.58))) : Math.max(460, Math.floor(window.innerHeight - (top - window.scrollY) - 14))) }
+    const fit = () => { setMobile(window.innerWidth < 640); const el = stageRef.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; setStageH(window.innerWidth < 640 ? Math.max(300, Math.min(400, Math.floor(window.innerHeight * 0.45))) : Math.max(460, Math.floor(window.innerHeight - (top - window.scrollY) - 14))) }
     fit(); window.addEventListener('resize', fit); const t = setTimeout(fit, 400)
     return () => { window.removeEventListener('resize', fit); clearTimeout(t) }
   }, [manual, data === null])
@@ -292,11 +293,11 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   }
 
   return (
-    <section ref={sectionRef} className="rounded-2xl overflow-hidden border border-[#1b2a55] shadow-[0_10px_30px_rgba(5,8,20,.45)]" style={{ background: '#070c1e' }}>
+    <section ref={sectionRef} className="of-root rounded-2xl overflow-hidden border border-[#1b2a55] shadow-[0_10px_30px_rgba(5,8,20,.45)]" style={{ background: '#070c1e' }}>
       <style>{CSS}</style>
 
       {/* ── 상단 바 ── */}
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2" style={{ background: 'linear-gradient(180deg,#101a3a,#0a1230)', borderBottom: '1px solid #1b2a55' }}>
+      <div className="of-top flex flex-wrap items-center gap-2 px-3 py-2" style={{ background: 'linear-gradient(180deg,#101a3a,#0a1230)', borderBottom: '1px solid #1b2a55' }}>
         <div className="flex items-center gap-2 mr-1"><span className="of-logo">HUNDRED</span><span className="text-[11px] font-black text-white/70 tracking-[0.3em]">OFFICE</span></div>
         <Hud icon="👥" label="직원 관리" value={`${users.length}명`} tone="#93c5fd" />
         <Hud icon="🪙" label="이번 달 매출" value={rev ? `${won(rev.thisMonth)}원` : '…'} tone="#facc15" />
@@ -325,7 +326,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
 
       {/* ── 3D 무대 (창 안에 딱 맞게) ── */}
       <div ref={stageRef} className="relative w-full overflow-hidden select-none" style={{ height: stageH }} onMouseMove={onStageMove}>
-        <Sky />
+        <Sky day={mobile} />
         <Office3D
           clusters={clusters as SceneCluster[]}
           slots={slots}
@@ -452,6 +453,6 @@ const CSS = `
 .of-mini { width: 9px; height: 9px; border-radius: 50% }
 .of-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: rgba(8,13,34,.9); border-top: 1px solid #1f2d6a }
 .of-chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #fff; padding: 3px 9px; border-radius: 999px; background: #121c4a; border: 1px solid #2a3a8a }
-@media (max-width: 640px) { .of-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-width: none; max-height: 62% } .of3-sign { min-width: 64px; padding: 3px 7px 4px } .of3-sign b { font-size: 11px } .of3-sub { font-size: 9.5px } .of-report { width: 140px; font-size: 10.5px } .of3-tip { display: none } .of-hud { padding: 3px 7px } .of-logo { font-size: 13px } }
+@media (max-width: 640px) { .of-root { background: #eaf3ff !important; border-color: #bcd2f0 !important } .of-top { background: #fff !important; border-color: #cfe0f5 !important } .of-top .text-white\\/70 { color: #475569 !important } .of-logo { color: #b45309; text-shadow: none } .of-hud, .of-clock { background: #f1f6ff; border-color: #c7d7f0; color: #1e3a8a } .of-hud p:first-child { color: #64748b !important } .of-hud p:last-child { color: #1e3a8a !important } .of-btn { background: #dbeafe; border-color: #aac4ee; color: #1e3a8a } .of-chips { background: rgba(255,255,255,.92); border-color: #cfe0f5 } .of-chip { background: #eef4ff; color: #1e3a8a; border-color: #c7d7f0 } .of3-pill { background: rgba(255,255,255,.95); color: #1e293b; border-color: #aac4ee } .of-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-width: none; max-height: 62% } .of3-sign { min-width: 64px; padding: 3px 7px 4px } .of3-sign b { font-size: 11px } .of3-sub { font-size: 9.5px } .of-report { width: 140px; font-size: 10.5px } .of3-tip { display: none } .of-hud { padding: 3px 7px } .of-logo { font-size: 13px } }
 .of-chip:hover, .of-chip.on { background: #26378f; border-color: #5b78e6 }
 `
