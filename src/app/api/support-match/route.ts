@@ -18,6 +18,9 @@ async function load() {
 }
 const SIDO_FULL: Record<string, string> = { 서울: '서울특별시', 부산: '부산광역시', 대구: '대구광역시', 인천: '인천광역시', 광주: '전남광주통합특별시', 대전: '대전광역시', 울산: '울산광역시', 세종: '세종특별자치시', 경기: '경기도', 강원: '강원특별자치도', 충북: '충청북도', 충남: '충청남도', 전북: '전북특별자치도', 전남: '전남광주통합특별시', 경북: '경상북도', 경남: '경상남도', 제주: '제주특별자치도' }
 const BT: [RegExp, string][] = [[/음식점|주점/, 'RESTAURANT'], [/숙박/, 'LODGING'], [/교육/, 'EDUCATION'], [/보건|의료|복지/, 'HEALTH'], [/개인서비스/, 'ORGANIZATION'], [/건설|인테리어/, 'CONSTRUCTION'], [/전자상거래|소매/, 'RETAIL'], [/도매|무역/, 'WHOLESALE'], [/운수|물류/, 'TRANSPORT'], [/부동산/, 'ESTATES'], [/농업|임업|어업/, 'FARMING'], [/정보통신/, 'INFORMATION'], [/컨설팅|전문서비스|법무|회계/, 'TECHNICAL'], [/사업지원/, 'BUSINESS_SUPPORT'], [/제조/, 'MANUFACTURING']]
+// 공고에 업종 제한이 없어도 제목이 특정 업종 전용이면(농수산물·제조·숙박 등) 다른 업종 고객에게는 빼기
+const BTK: Record<string, RegExp> = { FARMING: /농업|농산물|농가|농촌|어업|어촌|수산|축산|임업|양식|귀농|농식품|농수산/, MANUFACTURING: /제조|소공인|공장|뿌리산업|소재|부품/, RESTAURANT: /음식점|외식|식당|배달/, LODGING: /숙박|호텔|펜션/, HEALTH: /의료|병원|약국|요양|보건/, CONSTRUCTION: /건설|건축|토목|인테리어/, INFORMATION: /소프트웨어|SW|ICT|정보통신|게임|콘텐츠|인공지능/, TRANSPORT: /운수|물류|화물|택시|버스/, ARTS: /문화예술|공연|스포츠|예술인/, EDUCATION: /학원|교육기관|교습/, RETAIL: /전통시장|상점가|소매|마트|편의점/, WHOLESALE: /도매|유통업/ }
+const inferBt = (x: any) => { const t = `${x.title} ${(x.tag || []).join(' ')} ${x.inst || ''}`; return Object.keys(BTK).filter(k => BTK[k].test(t)) }
 const ymd = (e: string) => { const m = String(e || '').match(/(\d{2})\.(\d{2})\.(\d{2})/); return m ? `20${m[1]}-${m[2]}-${m[3]}` : '' }
 
 export async function GET(req: NextRequest) {
@@ -59,7 +62,7 @@ export async function GET(req: NextRequest) {
         else why.push(sub ? '지역 ' + sub : '지역 ' + sido)
       }
     } else why.push('전국')
-    if (x.bt?.length) { if (!bt) why.push('업종 확인 필요'); else if (!x.bt.includes(bt)) continue; else why.push('업종 해당') } else why.push('업종 무관')
+    if (x.bt?.length) { if (!bt) why.push('업종 확인 필요'); else if (!x.bt.includes(bt)) continue; else why.push('업종 해당') } else { const inf = inferBt(x); if (bt && inf.length && !inf.includes(bt)) continue; why.push('업종 무관') }
     if (x.sa?.length) { if (salesWon === null) why.push('매출 확인 필요'); else if (!inR(x.sa, salesWon)) continue; else why.push('매출 구간 해당') } else why.push('매출 무관')
     if (x.em?.length) { if (emp === null) why.push('직원수 확인 필요'); else if (!inR(x.em, emp)) continue; else why.push('직원수 해당') }
     if (x.bd?.length && yrs !== null) { const okB = yrs < 7 ? x.bd.some((b: string) => b === 'FOUND' || b === 'EXIST' || b === 'RE_FOUND') : x.bd.includes('EXIST'); if (!okB) continue }
