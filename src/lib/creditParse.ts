@@ -106,15 +106,40 @@ function parseDebtText(text: string): DebtItem[] {
 }
 
 
+/** 글자층이 깨진 채권자변동정보 PDF 를 Gemini 가 읽어, parseDebtText 가 이해하는 줄 형식 텍스트로 돌려준다 */
+async function readCreditByAI(buffer: Buffer): Promise<string | null> {
+  if (!process.env.GEMINI_API_KEY) return null
+  const { GoogleGenerativeAI } = await import('@google/generative-ai')
+  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+  const prompt = '이 PDF 는 한국신용정보원 채권자변동정보 조회서입니다. "1. 채무현황" 표의 모든 행(여러 페이지)을 빠짐없이 읽어 순수 JSON 만 출력하세요. 형식: {"name":"성명","date":"조회일자 YYYY-MM-DD","rows":[{"no":1,"type":"구분(개인대출정보 또는 개인사업자대출)","loan":"대출종류 그대로(예: 주택담보대출(220))","inst":"기관명 그대로","date":"발생일자 YYYY.MM.DD.","amt":천원단위 숫자}]}. "2. 연체채권" 표는 제외. 보이는 값만 적고 추측하지 마세요.'
+  const models = [process.env.GEMINI_AUDIO_MODEL, 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'].filter(Boolean) as string[]
+  for (const m of models) {
+    try {
+      const r = await genAI.getGenerativeModel({ model: m, generationConfig: { responseMimeType: 'application/json', temperature: 0 } }).generateContent([{ inlineData: { data: buffer.toString('base64'), mimeType: 'application/pdf' } }, prompt])
+      const j = JSON.parse(r.response.text().replace(/^```json|```$/g, '').trim())
+      const rows: any[] = Array.isArray(j.rows) ? j.rows : []
+      if (!rows.length) continue
+      const d = String(j.date || '').match(/(\d{4})-(\d{2})-(\d{2})/)
+      return '1. 채무현황\n' + rows.map(x => `${x.no}${x.type}${x.loan}${String(x.inst).replace(/\s/g, '').replace(/[()]/g, m => m === '(' ? '[' : ']')}${String(x.date).replace(/\s/g, '')}${Number(x.amt || 0).toLocaleString('en-US')}`).join('\n') + '\n2. 연체채권\n성명' + (j.name || '') + '조회일자' + (d ? `'${d[1].slice(2)}.${d[2]}.${d[3]}` : '')
+    } catch { /* 다음 모델 */ }
+  }
+  return null
+}
+
 export type CreditParse = { name: string; reportDate: string; items: DebtItem[]; summary: Record<string, { totalWan: number; count: number }>; totalDebt: number; rawText: string }
 
 /** 채권자변동정보 PDF 가 아니면 null */
 export async function parseCreditBuffer(buffer: Buffer, force = false): Promise<CreditParse | null> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const pdfParse = require('pdf-parse')
-  const text: string = (await pdfParse(buffer)).text || ''
-  if (!force && !/채권자\s*변동\s*정보|1\.\s*채무현황/.test(text)) return null
-  const items = parseDebtText(text)
+  let text: string = (await pdfParse(buffer)).text || ''
+  let items: DebtItem[] = /채권자\s*변동\s*정보|1\.\s*채무현황/.test(text) ? parseDebtText(text) : []
+  // 글자 정보가 깨진 PDF(다른 PC에서 받은 크레딧포유 등)는 글자를 못 읽으므로 AI 가 화면 그대로 읽어 채운다 (2026-12-21 미래종합 서용흔)
+  if (items.length === 0) {
+    const ai = await readCreditByAI(buffer).catch(() => null)
+    if (ai) { text = ai; items = parseDebtText(text) }
+  }
+  if (!force && items.length === 0 && !/채권자\s*변동\s*정보|1\.\s*채무현황/.test(text)) return null
   const activeItems = items.filter(i => !i.skipped)
   const summary: Record<string, { totalWan: number; count: number }> = {}
   for (const item of activeItems) {
