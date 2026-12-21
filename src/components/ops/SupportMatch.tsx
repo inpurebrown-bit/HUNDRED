@@ -8,7 +8,7 @@ export default function SupportMatch({ caseId }: { caseId: string }) {
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [n, setN] = useState(30)
-  const [kind, setKind] = useState<'all' | 'grant' | 'loan'>('all')
+  const [kind, setKind] = useState<'grant' | 'loan'>('loan')
 
   async function load() {
     setState('loading'); setErr('')
@@ -20,7 +20,7 @@ export default function SupportMatch({ caseId }: { caseId: string }) {
   }
   const all: any[] = data?.items || []
   const nGrant = all.filter(x => x.kind === 'grant').length, nLoan = all.filter(x => x.kind === 'loan').length
-  const items: any[] = all.filter((x: any) => (kind === 'all' || x.kind === kind) && (!q || (x.title + x.inst).includes(q)))
+  const items: any[] = all.filter((x: any) => x.kind === kind && (!q || (x.title + x.inst).includes(q)))
   const dday = (e: string) => e ? Math.round((Date.parse(e) - Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10))) / 864e5) : null
   const p = data?.profile
 
@@ -37,8 +37,8 @@ export default function SupportMatch({ caseId }: { caseId: string }) {
           <p className="text-[11px] text-gray-500 leading-relaxed">기준: 지역 <b>{p.region || '확인 필요'}</b> · 업종 <b>{p.industry || '확인 필요'}</b> · 연매출 <b>{p.salesMil != null ? p.salesMil + '백만원' : '확인 필요'}</b> · 직원 <b>{p.emp != null ? p.emp + '명' : '확인 필요'}</b> · 업력 <b>{p.years != null ? p.years + '년' : '확인 필요'}</b>
             {data.missing?.length > 0 && <span className="text-amber-600"> — 인콜일지에 {data.missing.join('·')}이(가) 비어 있어 그 조건은 걸러내지 않았습니다. 채우면 더 정확해집니다.</span>}</p>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-emerald-700">접수 중 해당 가능 {data.count}건</span>
-            {([['all', `전체 ${all.length}`], ['grant', `지원금 ${nGrant}`], ['loan', `정책자금(융자) ${nLoan}`]] as const).map(([k, t]) => <button key={k} type="button" onClick={() => { setKind(k); setN(30) }} className={'text-[11px] font-semibold rounded-full px-2.5 py-1 border ' + (kind === k ? 'bg-[#1B2A45] text-white border-[#1B2A45]' : 'bg-white text-gray-500 border-gray-200')}>{t}</button>)}
+            <span className="text-xs font-bold text-emerald-700">접수 중 해당 가능 {kind === 'loan' ? nLoan : nGrant}건</span>
+            {([['loan', `정책자금(융자) ${nLoan}`], ['grant', `지원금(무상) ${data.pLine ? nGrant : '🔒'}`]] as const).map(([k, t]) => <button key={k} type="button" onClick={() => { setKind(k); setN(30) }} className={'text-[11px] font-semibold rounded-full px-2.5 py-1 border ' + (kind === k ? 'bg-[#1B2A45] text-white border-[#1B2A45]' : 'bg-white text-gray-500 border-gray-200')}>{t}</button>)}
             <span className="text-[10px] text-gray-400">수집 {data.collected} · 전체 {data.total}건 중</span>
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="공고명·기관 검색" className="ml-auto text-xs border border-gray-200 rounded-lg px-2 py-1 w-40" />
           </div>
@@ -61,7 +61,8 @@ export default function SupportMatch({ caseId }: { caseId: string }) {
             )
           })}
           {items.length > n && <button type="button" onClick={() => setN(n + 30)} className="w-full text-xs border border-gray-200 rounded-lg py-2 text-gray-500">더 보기 ({items.length - n}건 남음)</button>}
-          {items.length === 0 && <p className="text-xs text-gray-400">조건에 맞는 공고가 없습니다.</p>}
+          {kind === 'grant' && !data.pLine && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">지원금(무상)은 P라인(프리미엄)을 결제한 업체에만 연결합니다. 이 업체는 계약서에 P라인이 체크돼 있지 않아 목록을 숨겼습니다{data.grantHidden ? ` (해당 가능 ${data.grantHidden}건)` : ''}.</p>}
+          {items.length === 0 && !(kind === 'grant' && !data.pLine) && <p className="text-xs text-gray-400">조건에 맞는 공고가 없습니다.</p>}
           <p className="text-[10px] text-gray-400">매출·직원수·업종은 ‘조건 없음’으로 보이는 공고도 포함한 추정입니다. 안내 전 공고 원문으로 자격을 꼭 확인하세요.</p>
         </div>
       )}

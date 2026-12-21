@@ -52,7 +52,10 @@ export async function GET(req: NextRequest) {
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 
   const inR = (rng: number[] | undefined, v: number) => !rng || rng.length === 0 || (v >= rng[0] && v <= rng[1])
+  // 지원금(무상)은 P라인(프리미엄) 결제 업체에만 연결한다 — 대표 지시 2026-12-21. 기본은 정책자금(융자)
+  const pLine = !!((oc.details as any)?.contract_draft?.pLine || (cu.details as any)?.contract_draft?.pLine)
   const hits: any[] = []
+  let grantHidden = 0
   for (const x of sup.items) {
     const end = ymd(x.end); if (end && end < today) continue
     if (NOT_MONEY.test(x.title) || SPECIAL.test(x.title)) continue
@@ -77,12 +80,13 @@ export async function GET(req: NextRequest) {
     if (/청년/.test(x.title)) why.push('청년 대상 확인 필요')
     if (x.bd?.length && yrs !== null) { const okB = yrs < 7 ? x.bd.some((b: string) => b === 'FOUND' || b === 'EXIST' || b === 'RE_FOUND') : x.bd.includes('EXIST'); if (!okB) continue }
     const score = (x.area?.length && sido && x.area.some((a: string) => a.split(' ')[0] === sido && a.split(' ').length > 1) ? 3 : x.area?.length ? 2 : 0) + (x.bt?.length ? 1 : 0) + (x.sa?.length ? 1 : 0) - why.filter(w => /확인 필요/.test(w)).length
-    hits.push({ id: x.id, kind: kindOf(x), ot: x.ot || '', src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
+    if ((x.kd || kindOf(x)) === 'grant' && !pLine) { grantHidden++; continue }
+    hits.push({ id: x.id, kind: x.kd || kindOf(x), ot: x.ot || '', src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
   }
   hits.sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999') || b.score - a.score)
   return NextResponse.json({
     profile: { region: sido ? sido + (gu ? ' ' + gu : '') : '', industry: out.industry || '', salesMil: out.sales ?? null, emp, years: yrs, addr },
     missing: [!sido && '지역', !bt && '업종', salesWon === null && '연매출', emp === null && '직원수', yrs === null && '업력'].filter(Boolean),
-    collected: sup.meta?.collected, total: sup.meta?.total, count: hits.length, items: hits.slice(0, 200),
+    pLine, grantHidden, collected: sup.meta?.collected, total: sup.meta?.total, count: hits.length, items: hits.slice(0, 200),
   })
 }
