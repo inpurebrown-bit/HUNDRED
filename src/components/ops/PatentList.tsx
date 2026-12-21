@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import type { PatentIdeas } from '@/lib/proposal/types'
 
 // 관리팀 인콜카드의 "추천 특허" 탭 — 이 업체에 맞는 특허와 사업 연결 방법
-export default function PatentList({ customerId }: { customerId: string }) {
+export default function PatentList({ customerId: cid0, caseId }: { customerId: string; caseId?: string }) {
+  // 카드에 고객 연결이 비어 있어도 서버가 관리팀 카드로 영업 인콜카드를 찾는다(전화번호·업체명)
+  const customerId = cid0 || (caseId ? 'case:' + caseId : '')
   const [data, setData] = useState<PatentIdeas | null>(null)
   const [loading, setLoading] = useState(!!customerId)
   const [making, setMaking] = useState(false)
@@ -14,7 +16,7 @@ export default function PatentList({ customerId }: { customerId: string }) {
     if (!customerId) return
     let dead = false
     setLoading(true)
-    fetch('/api/patents?customerId=' + customerId).then(r => r.json()).then(j => {
+    fetch('/api/patents?customerId=' + encodeURIComponent(customerId)).then(r => r.json()).then(j => {
       if (dead) return
       if (j.error) setErr(j.error); else setData(j.patents)
     }).catch(() => !dead && setErr('불러오지 못했습니다')).finally(() => !dead && setLoading(false))

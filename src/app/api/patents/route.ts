@@ -12,7 +12,17 @@ export const maxDuration = 120
 // 업체별 추천 특허 — customers.details.patent_ideas. 영업 제안서와 관리팀 카드가 같이 본다
 const KEYS = ['company', 'business_type', 'real_work', 'years_in_business', 'employee_count', 'patent', 'revenue_2024', 'revenue_2025', 'revenue_2026', 'solution', 'required_funds', 'call_memo', 'result_memo', 'special_note', 'machine_docs', 'corp_type']
 
-async function load(id: string) {
+async function load(id0: string) {
+  let id = id0
+  if (id0.startsWith('case:')) {   // 관리팀 카드 → 연결된 영업 인콜카드 찾기
+    const { data: oc } = await supabaseAdmin.from('ops_cases').select('customer_id, phone, customer_name').eq('id', id0.slice(5)).single()
+    id = oc?.customer_id || ''
+    if (!id && oc?.phone) {
+      const p = String(oc.phone).replace(/[^0-9]/g, '')
+      const r = await supabaseAdmin.from('customers').select('id').or(`phone.eq.${oc.phone},phone.eq.${p}`).limit(1)
+      id = r.data?.[0]?.id || ''
+    }
+  }
   const session = await getServerSession(authOptions)
   if (!session) return { error: '로그인이 필요합니다', status: 401 as const }
   const me = session.user as any

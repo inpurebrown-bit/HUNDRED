@@ -1764,7 +1764,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       )}
 
       {activeDetailTab === '추천 특허' && (
-        <PatentList customerId={String((c as any).customers?.id || '')} />
+        <PatentList customerId={String((c as any).customers?.id || (c as any).customer_id || '')} caseId={String(c.id)} />
       )}
 
       {/* ── 인콜일지 ── */}
