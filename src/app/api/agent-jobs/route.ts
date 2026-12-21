@@ -149,6 +149,8 @@ export async function PATCH(req: NextRequest) {
   } else if (job.status !== 'draft_ready' && !(adminKind && job.status === 'posted')) {
     return NextResponse.json({ error: '작성 완료 상태에서만 전송할 수 있습니다' }, { status: 409 })
   }
+  // 2026-12-21 막음: 주황이 PC 규칙은 'approved = 고객방에 보내기' 라서, 관리팀방 올리기가 고객방 전송으로 나간 사고가 있었다. 주황이 쪽이 관리팀방 올리기를 알아듣게 고치기 전까지 막는다.
+  if (action === 'approve' && adminKind) return NextResponse.json({ error: '관리팀방 올리기는 잠시 막아 두었습니다. 지금 누르면 주황이가 고객 방에 보낼 수 있습니다. 만들어진 자료를 내려받아 직접 전달해 주세요.' }, { status: 409 })
   const status = action === 'cancel' ? 'canceled' : 'approved'
   const { error } = await supabaseAdmin.from('agent_jobs').update({ status, updated_at: new Date().toISOString() }).eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
