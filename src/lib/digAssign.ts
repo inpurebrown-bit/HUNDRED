@@ -204,6 +204,18 @@ export async function autoAssignOverdue(onlyIds?: string[]): Promise<{ approved:
   if (second) out.to = `${boss.name}·${second.name}`
 
   const queued = new Set((await loadQueue()).map(i => i.prospect_id))   // 이미 예약 배정된 건은 예약 시각에 들어간다
+  // 대표 지시 2026-12-21: 반려(보완하면 인정) 건은 대표가 확인 못 해도 마감 시각이 지나면 승인 처리해 배정한다. 부결·심사 대기는 그대로 둔다.
+  {
+    const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
+    const { data: ret } = await supabaseAdmin.from('dig_prospects').select('id, created_at, recording_analysis, ceo_comment').eq('status', 'rejected').is('customer_id', null).gte('created_at', since)
+    for (const p of ret || []) {
+      const ra: any = p.recording_analysis || {}
+      if (ra?.review?.result !== 'return' || autoDeadline(p.created_at) > Date.now()) continue
+      if (onlyIds?.length && !onlyIds.includes(p.id)) continue
+      const { data: ok } = await supabaseAdmin.from('dig_prospects').update({ status: 'approved', approved_at: new Date().toISOString(), ceo_comment: ((p.ceo_comment || '') + ' [자동 승인: 반려 건 다음날 배정]').trim(), recording_analysis: { ...ra, auto_approved_from_return: new Date().toISOString() } }).eq('id', p.id).eq('status', 'rejected').select('id').maybeSingle()
+      if (ok) out.approved++
+    }
+  }
   let q = supabaseAdmin.from('dig_prospects').select('id, status, created_at, preferred_call_time').eq('status', 'approved').is('customer_id', null)
   if (onlyIds?.length) q = q.in('id', onlyIds)
   const { data: rows } = await q

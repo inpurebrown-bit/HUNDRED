@@ -94,15 +94,15 @@ function parseAnalysis(text: string): any | null {
 }
 
 /** 녹취 base64 → 분석 JSON. 모델을 차례로 갈아타며 시도한다 (parse_error 로 끝나면 유효하지 않은 결과 반환) */
-export async function analyzeAudio(base64: string, mimeType: string): Promise<any> {
+async function analyzeOnce(base64: string, mimeType: string, models: string[] = MODELS, budget = TOTAL_BUDGET): Promise<any> {
   const started = Date.now()
   let last: any = null
   let lastErr: any = null
   const seen = new Set<string>()
-  for (const name of MODELS) {
+  for (const name of models) {
     if (seen.has(name)) continue
     seen.add(name)
-    const left = TOTAL_BUDGET - (Date.now() - started)
+    const left = budget - (Date.now() - started)
     if (left < 8_000) break
     try {
       // 판정이 통화마다 흔들리지 않게 무작위성 0
@@ -123,6 +123,25 @@ export async function analyzeAudio(base64: string, mimeType: string): Promise<an
   }
   if (last) return last
   throw lastErr || new Error('AI 응답 없음')
+}
+
+/** 고지 항목은 AI 가 통화마다 한 번씩 놓치는 일이 있어(실측: 같은 녹취가 재분석에서 뒤집힘), 하나라도 false 면 다른 모델로 한 번 더 듣고 한쪽이라도 확인하면 인정한다 (대표 지시 2026-12-21, 고지했는데 반려 문제) */
+const DISCLOSURE_KEYS = ['ad_disclosed', 'identity_disclosed', 'address_disclosed', 'source_disclosed', 'optout_disclosed', 'free_disclosed', 'purpose_disclosed']
+export async function analyzeAudio(base64: string, mimeType: string): Promise<any> {
+  const t0 = Date.now()
+  const a = await analyzeOnce(base64, mimeType)
+  if (!isValidAnalysis(a) || !DISCLOSURE_KEYS.some(k => a.checklist[k] === false)) return a
+  const left = 110_000 - (Date.now() - t0)
+  if (left < 25_000) return a
+  try {
+    const b = await analyzeOnce(base64, mimeType, [...MODELS.slice(1), MODELS[0]].filter(Boolean), Math.min(60_000, left))
+    if (isValidAnalysis(b)) {
+      const merged: string[] = []
+      for (const k of DISCLOSURE_KEYS) if (a.checklist[k] === false && b.checklist[k] === true) { a.checklist[k] = true; merged.push(k) }
+      if (merged.length) { a.second_pass_confirmed = merged; if (merged.includes('identity_disclosed') || merged.includes('source_disclosed') || merged.includes('ad_disclosed')) a.checklist.notice_before_pitch = a.checklist.notice_before_pitch || b.checklist.notice_before_pitch === true }
+    }
+  } catch { /* 두 번째 분석이 안 되면 첫 결과 그대로 */ }
+  return a
 }
 
 /** 저장된 녹취 URL → 분석 (접수·재분석 때 서버가 직접 사용). 실패하면 null */
