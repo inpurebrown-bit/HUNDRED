@@ -11,7 +11,7 @@ export const maxDuration = 60
 //  POST { case_id, stage, note? } → 주황이가 고객 톡방에서 그 자료가 이미 올라간 것을 확인했을 때 '직접 보냄'으로 기록(다음부터 알리지 않는다)
 //  기한: 연간 계획 및 자문 = 계약 후 4일차(영업일) 안 · 경영현황 종합 진단 = 계약 후 2주 · 회사소개서 = 계약 후 한 달
 const NEW_FROM = '2026-11-30'
-const SKIP_STAGE = /absorbed|환불|해지|종료|완료/
+const SKIP_STAGE = /환불|해지|종료|완료|completed|refunded/   // absorbed(흡수완료)는 제외하지 않는다 — 흡수 후에도 2·3·4일차 자료가 나가야 한다 (2026-12-21)
 const kst = (t = Date.now()) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10)
 const toLocal = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d) }
 function bizSince(from: string, to: string) {

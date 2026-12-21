@@ -21,7 +21,7 @@ function bizSince(from: string, to: string) {
   return n
 }
 const NEW_ROOM_FROM = '2026-11-30'   // 그 전 계약(기존 방)에는 일차 자료를 보내지 않는다
-const SKIP_STAGE = /absorbed|환불|해지|종료|완료/
+const SKIP_STAGE = /환불|해지|종료|완료|completed|refunded/   // absorbed(흡수완료)는 제외하지 않는다 — 흡수 후에도 2·3·4일차 자료가 나가야 한다 (2026-12-21)
 
 export async function GET() {
   const today = kstDay()
