@@ -21,6 +21,12 @@ const BT: [RegExp, string][] = [[/음식점|주점/, 'RESTAURANT'], [/숙박/, '
 // 공고에 업종 제한이 없어도 제목이 특정 업종 전용이면(농수산물·제조·숙박 등) 다른 업종 고객에게는 빼기
 const BTK: Record<string, RegExp> = { FARMING: /농업|농산물|농가|농촌|어업|어촌|수산|축산|임업|양식|귀농|농식품|농수산/, MANUFACTURING: /제조|소공인|공장|뿌리산업|소재|부품/, RESTAURANT: /음식점|외식|식당|배달/, LODGING: /숙박|호텔|펜션/, HEALTH: /의료|병원|약국|요양|보건/, CONSTRUCTION: /건설|건축|토목|인테리어/, INFORMATION: /소프트웨어|SW|ICT|정보통신|게임|콘텐츠|인공지능/, TRANSPORT: /운수|물류|화물|택시|버스/, ARTS: /문화예술|공연|스포츠|예술인/, EDUCATION: /학원|교육기관|교습/, RETAIL: /전통시장|상점가|소매|마트|편의점/, WHOLESALE: /도매|유통업/ }
 const inferBt = (x: any) => { const t = `${x.title} ${(x.tag || []).join(' ')} ${x.inst || ''}`; return Object.keys(BTK).filter(k => BTK[k].test(t)) }
+// 지원금(보조금·바우처 등 갚지 않는 돈)과 정책자금(융자·대출·보증·이차보전 등 갚는 돈)을 가른다
+const LOAN = /융자|대출|보증|이차보전|이차 보전|대환|정책자금|운전자금|시설자금|특례보증|저금리|금리|상환|거치/
+const kindOf = (x: any) => (x.lo != null || x.hi != null || LOAN.test(`${x.title} ${(x.tag || []).join(' ')} ${(x.co || []).join(' ')}`) ? 'loan' : 'grant')
+// 자금이 아닌 공고(행사·교육·입주·공모·연구개발 과제 등)와 특수 신분 전용 공고는 해당 후보에서 뺀다
+const NOT_MONEY = /연구개발|R&D|기술개발|실증|개발과제|공모전|경진대회|유공|포상|입주기업|입주 모집|입주자|교육생|교육 참가|수강생|행사|박람회|전시회|세미나|설명회|컨퍼런스|포럼|워크숍|채용|인턴|멘토|서포터즈|투자유치|IR|데모데이|해외 ?(?:진출|마케팅|바이어|전시)|수출|농업인|어업인|임업인|귀농|귀어|축산|농가|농촌|어촌/
+const SPECIAL = /여성|장애인|사회적기업|협동조합|마을기업|자활|보훈|국가유공|북한이탈|다문화|한부모|결혼이민|고령|시니어|1인 가구|재난|피해|지진|산불|화재|호우|태풍/
 const ymd = (e: string) => { const m = String(e || '').match(/(\d{2})\.(\d{2})\.(\d{2})/); return m ? `20${m[1]}-${m[2]}-${m[3]}` : '' }
 
 export async function GET(req: NextRequest) {
@@ -49,6 +55,8 @@ export async function GET(req: NextRequest) {
   const hits: any[] = []
   for (const x of sup.items) {
     const end = ymd(x.end); if (end && end < today) continue
+    if (NOT_MONEY.test(x.title) || SPECIAL.test(x.title)) continue
+    const text = `${x.title} ${x.q || ''}`
     const why: string[] = []
     // 지역: 전국 공고 또는 같은 시·도. 시·군·구 공고는 그 시·군·구일 때만(알 수 있을 때)
     if (x.area?.length) {
@@ -65,9 +73,11 @@ export async function GET(req: NextRequest) {
     if (x.bt?.length) { if (!bt) why.push('업종 확인 필요'); else if (!x.bt.includes(bt)) continue; else why.push('업종 해당') } else { const inf = inferBt(x); if (bt && inf.length && !inf.includes(bt)) continue; why.push('업종 무관') }
     if (x.sa?.length) { if (salesWon === null) why.push('매출 확인 필요'); else if (!inR(x.sa, salesWon)) continue; else why.push('매출 구간 해당') } else why.push('매출 무관')
     if (x.em?.length) { if (emp === null) why.push('직원수 확인 필요'); else if (!inR(x.em, emp)) continue; else why.push('직원수 해당') }
+    if (x.bd?.length && x.bd.every((b: string) => b === 'FOUND') && yrs !== null && yrs > (/예비|3년 이내|3년 미만|창업 3년/.test(text) ? 3 : 7)) continue   // 창업 전용 공고는 업력이 길면 뺀다
+    if (/청년/.test(x.title)) why.push('청년 대상 확인 필요')
     if (x.bd?.length && yrs !== null) { const okB = yrs < 7 ? x.bd.some((b: string) => b === 'FOUND' || b === 'EXIST' || b === 'RE_FOUND') : x.bd.includes('EXIST'); if (!okB) continue }
     const score = (x.area?.length && sido && x.area.some((a: string) => a.split(' ')[0] === sido && a.split(' ').length > 1) ? 3 : x.area?.length ? 2 : 0) + (x.bt?.length ? 1 : 0) + (x.sa?.length ? 1 : 0) - why.filter(w => /확인 필요/.test(w)).length
-    hits.push({ id: x.id, src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
+    hits.push({ id: x.id, kind: kindOf(x), ot: x.ot || '', src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
   }
   hits.sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999') || b.score - a.score)
   return NextResponse.json({
