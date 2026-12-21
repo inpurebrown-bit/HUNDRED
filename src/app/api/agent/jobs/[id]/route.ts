@@ -5,6 +5,7 @@ import { agentGuard, scrub } from '@/lib/agentAuth'
 import { markConsultingSent } from '@/lib/consultingSent'
 import { getStop } from '@/lib/agentStop'
 import { AGENT_KIND_LIST, SCRIPT_KINDS, ADMIN_DELIVER_KINDS } from '@/lib/agentKinds'
+import { readBizReg } from '@/lib/bizRegParse'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
 const BUCKET = 'consulting-docs'
@@ -48,6 +49,14 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       withUrl.push({ fileName: f.fileName, path: f.path, url: s.data?.signedUrl || null, ...(biz ? { business: biz } : {}) })
     }
     docs[type] = { none: !!st?.none, amount: st?.amount, owned: st?.owned, price: st?.price, files: withUrl }
+  }
+  // 사업자등록증상 상호가 비어 있고 사업자등록증 파일이 있으면 AI로 상호를 읽어 카드에 저장한다(주황이가 문서 상호와 검사 기준을 맞추도록)
+  if (!d.biz_name && !pickBiz && !extraBiz) {
+    const f0 = (docs.biz_reg?.files || []).find((x: any) => x.url && !x.business)
+    if (f0) {
+      const r = await readBizReg(f0.url, f0.fileName || f0.path || '')
+      if (r) { d.biz_name = r.name; if (r.no && !d.biz_reg_number) d.biz_reg_number = r.no; await supabaseAdmin.from('ops_cases').update({ details: d }).eq('id', oc.id) }
+    }
   }
   const outputs = []
   for (const o of (Array.isArray(d.agent_docs) ? d.agent_docs : []).filter((x: any) => x.kind === job.kind)) {
