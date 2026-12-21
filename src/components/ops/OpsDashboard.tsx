@@ -22,6 +22,7 @@ import PatentList from './PatentList'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
 import AgentCommandPanel from './AgentCommandPanel'
+import SupportMatch from '@/components/ops/SupportMatch'
 import { ContractModal } from '@/components/sales/InCallTableView'
 import { isNewModel } from '@/lib/payrollV2'
 // ── KST Utils ──────────────────────────────────────────────────────────
@@ -2665,6 +2666,7 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
             savePatch({ details: merged })
           }}
         />
+        <SupportMatch caseId={c.id} />
         </>
       )}
 

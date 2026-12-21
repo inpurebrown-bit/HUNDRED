@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { supabaseAdmin } from '@/lib/supabase'
+import { computePrefill } from '@/lib/quotePrefill'
+
+export const runtime = 'nodejs'
+export const maxDuration = 60
+
+// 관리팀 인콜카드 [주황이 지시] 탭 — 이 대표가 해당될 수 있는 지원사업 목록 (2026-12-21 대표 지시, 내부 전용)
+// 지원사업 목록은 ismweb 가 수집해 둔 supports.json (마이비즈·기업마당·보조금24)을 읽고, 인콜일지의 지역·업종·매출·직원수·업력으로 걸러 낸다.
+const SRC = 'https://ismweb.vercel.app/supports.json'
+let cache: { at: number; data: any } | null = null
+async function load() {
+  if (cache && Date.now() - cache.at < 3600e3) return cache.data
+  const r = await fetch(SRC, { cache: 'no-store' }); if (!r.ok) throw new Error('지원사업 목록을 불러오지 못했습니다 (' + r.status + ')')
+  const data = await r.json(); cache = { at: Date.now(), data }; return data
+}
+const SIDO_FULL: Record<string, string> = { 서울: '서울특별시', 부산: '부산광역시', 대구: '대구광역시', 인천: '인천광역시', 광주: '전남광주통합특별시', 대전: '대전광역시', 울산: '울산광역시', 세종: '세종특별자치시', 경기: '경기도', 강원: '강원특별자치도', 충북: '충청북도', 충남: '충청남도', 전북: '전북특별자치도', 전남: '전남광주통합특별시', 경북: '경상북도', 경남: '경상남도', 제주: '제주특별자치도' }
+const BT: [RegExp, string][] = [[/음식점|주점/, 'RESTAURANT'], [/숙박/, 'LODGING'], [/교육/, 'EDUCATION'], [/보건|의료|복지/, 'HEALTH'], [/개인서비스/, 'ORGANIZATION'], [/건설|인테리어/, 'CONSTRUCTION'], [/전자상거래|소매/, 'RETAIL'], [/도매|무역/, 'WHOLESALE'], [/운수|물류/, 'TRANSPORT'], [/부동산/, 'ESTATES'], [/농업|임업|어업/, 'FARMING'], [/정보통신/, 'INFORMATION'], [/컨설팅|전문서비스|법무|회계/, 'TECHNICAL'], [/사업지원/, 'BUSINESS_SUPPORT'], [/제조/, 'MANUFACTURING']]
+const ymd = (e: string) => { const m = String(e || '').match(/(\d{2})\.(\d{2})\.(\d{2})/); return m ? `20${m[1]}-${m[2]}-${m[3]}` : '' }
+
+export async function GET(req: NextRequest) {
+  const session = await getServerSession(authOptions)
+  if (!session) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
+  if (!['ops', 'ceo'].includes((session.user as any).role)) return NextResponse.json({ error: '권한 없음' }, { status: 403 })
+  const caseId = new URL(req.url).searchParams.get('caseId') || ''
+  if (!caseId) return NextResponse.json({ error: 'caseId 필요' }, { status: 400 })
+  const oc = (await supabaseAdmin.from('ops_cases').select('id, customer_id, details').eq('id', caseId).maybeSingle()).data
+  if (!oc) return NextResponse.json({ error: '카드를 찾지 못했습니다' }, { status: 404 })
+  const cu = (await supabaseAdmin.from('customers').select('id, name, phone, details').eq('id', oc.customer_id).maybeSingle()).data
+  if (!cu) return NextResponse.json({ error: '고객 정보를 찾지 못했습니다' }, { status: 404 })
+  let sup: any; try { sup = await load() } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 502 }) }
+
+  const { out, d, ij, cd } = computePrefill(cu, oc)
+  const addr = String(ij.region || cd.region || d.biz_info?.address || cd.address || '')
+  const sido = out.region ? SIDO_FULL[out.region] || '' : ''
+  const gu = (addr.match(/([가-힣]{1,5}[시군구])(?=[\s,]|$)/g) || []).find((x: string) => x.length >= 2 && !/^(특별시|광역시)$/.test(x)) || ''
+  const salesWon = typeof out.sales === 'number' ? out.sales * 1_000_000 : null
+  const emp = typeof out.emp === 'number' ? out.emp : null
+  const yrs = typeof out.years === 'number' ? out.years : null
+  const bt = out.industry ? (BT.find(([re]) => re.test(String(out.industry))) || [])[1] || '' : ''
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+
+  const inR = (rng: number[] | undefined, v: number) => !rng || rng.length === 0 || (v >= rng[0] && v <= rng[1])
+  const hits: any[] = []
+  for (const x of sup.items) {
+    const end = ymd(x.end); if (end && end < today) continue
+    const why: string[] = []
+    // 지역: 전국 공고 또는 같은 시·도. 시·군·구 공고는 그 시·군·구일 때만(알 수 있을 때)
+    if (x.area?.length) {
+      if (!sido) { why.push('지역 확인 필요') }
+      else {
+        const hit = x.area.filter((a: string) => /전체|전국/.test(a) || a.split(' ')[0] === sido)
+        if (!hit.length) continue
+        const sub = hit.find((a: string) => a.split(' ').length > 1)
+        if (sub && gu && !sub.includes(gu)) continue
+        if (sub && !gu) why.push('시·군·구 확인 필요')
+        else why.push(sub ? '지역 ' + sub : '지역 ' + sido)
+      }
+    } else why.push('전국')
+    if (x.bt?.length) { if (!bt) why.push('업종 확인 필요'); else if (!x.bt.includes(bt)) continue; else why.push('업종 해당') } else why.push('업종 무관')
+    if (x.sa?.length) { if (salesWon === null) why.push('매출 확인 필요'); else if (!inR(x.sa, salesWon)) continue; else why.push('매출 구간 해당') } else why.push('매출 무관')
+    if (x.em?.length) { if (emp === null) why.push('직원수 확인 필요'); else if (!inR(x.em, emp)) continue; else why.push('직원수 해당') }
+    if (x.bd?.length && yrs !== null) { const okB = yrs < 7 ? x.bd.some((b: string) => b === 'FOUND' || b === 'EXIST' || b === 'RE_FOUND') : x.bd.includes('EXIST'); if (!okB) continue }
+    const score = (x.area?.length && sido && x.area.some((a: string) => a.split(' ')[0] === sido && a.split(' ').length > 1) ? 3 : x.area?.length ? 2 : 0) + (x.bt?.length ? 1 : 0) + (x.sa?.length ? 1 : 0) - why.filter(w => /확인 필요/.test(w)).length
+    hits.push({ id: x.id, src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
+  }
+  hits.sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999') || b.score - a.score)
+  return NextResponse.json({
+    profile: { region: sido ? sido + (gu ? ' ' + gu : '') : '', industry: out.industry || '', salesMil: out.sales ?? null, emp, years: yrs, addr },
+    missing: [!sido && '지역', !bt && '업종', salesWon === null && '연매출', emp === null && '직원수', yrs === null && '업력'].filter(Boolean),
+    collected: sup.meta?.collected, total: sup.meta?.total, count: hits.length, items: hits.slice(0, 200),
+  })
+}
