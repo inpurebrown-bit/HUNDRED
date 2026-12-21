@@ -3160,6 +3160,7 @@ function InstitutionGroupedView({ cases, openPanelIds, onToggle, onScriptToggle,
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [searchQuery, setSearchQuery] = useState('')
+  const [viewMode, setViewMode] = useState<'inst' | 'inflow'>('inst')   // 기관별 / 유입순(날짜별) — 대표 지시 2026-12-21
 
   // 플래그 분류 헬퍼
   const isHolding  = (c: OpsCase) => !!(c.details?.is_holding)
@@ -3279,6 +3280,10 @@ function InstitutionGroupedView({ cases, openPanelIds, onToggle, onScriptToggle,
           </span>
         )}
         <div className="ml-auto flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden text-[11px] font-semibold">
+            <button onClick={() => setViewMode('inst')} className={'px-2.5 py-1.5 ' + (viewMode === 'inst' ? 'bg-[#1B2A45] text-white' : 'bg-white text-gray-500 hover:bg-gray-50')}>기관별</button>
+            <button onClick={() => setViewMode('inflow')} className={'px-2.5 py-1.5 ' + (viewMode === 'inflow' ? 'bg-[#1B2A45] text-white' : 'bg-white text-gray-500 hover:bg-gray-50')}>유입순(날짜별)</button>
+          </div>
           <input
             type="text"
             placeholder="업체명 검색..."
@@ -3301,8 +3306,35 @@ function InstitutionGroupedView({ cases, openPanelIds, onToggle, onScriptToggle,
         </div>
       </div>
 
+      {viewMode === 'inflow' && (() => {
+        const ymd = (t: string) => { const d = new Date(new Date(t).getTime() + 9 * 3600 * 1000); return isNaN(d.getTime()) ? '날짜 없음' : d.toISOString().slice(0, 10) }
+        const byDay = new Map<string, OpsCase[]>()
+        for (const c of [...cases].filter(matchesSearch).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))) {
+          const k = ymd(c.created_at); byDay.set(k, [...(byDay.get(k) || []), c])
+        }
+        const wd = ['일','월','화','수','목','금','토']
+        const today = ymd(new Date().toISOString())
+        return (
+          <div className="space-y-3">
+            {[...byDay.entries()].map(([day, list]) => (
+              <div key={day}>
+                <div className="flex items-center gap-2 py-2 px-4 rounded-xl mb-2 bg-[#1B2A45]">
+                  <span className="text-white font-bold text-sm">{day === '날짜 없음' ? day : day.slice(5).replace('-', '/') + ' (' + wd[new Date(day + 'T00:00:00+09:00').getDay()] + ')'}{day === today ? ' · 오늘' : ''}</span>
+                  <span className="bg-[#C5A258] text-white text-xs font-bold px-2 py-0.5 rounded-full">{list.length}건 유입</span>
+                </div>
+                <div className="hc-cardgrid">
+                  {list.map(c => (
+                    <OpsCard key={'inflow-' + c.id} c={c} isOpen={openPanelIds.includes(c.id)} onToggle={onToggle} onScriptToggle={onScriptToggle} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
+
       <div className="space-y-4">
-      {instGroups.map(({ inst, items: rawItems }) => {
+      {viewMode === 'inst' && instGroups.map(({ inst, items: rawItems }) => {
         const items = rawItems.filter(matchesSearch)
         if (q && items.length === 0) return null
         const isIndirect = INDIRECT_SET.has(inst)
