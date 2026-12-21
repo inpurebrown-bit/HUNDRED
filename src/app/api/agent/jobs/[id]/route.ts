@@ -11,6 +11,11 @@ const BUCKET = 'consulting-docs'
 const now = () => new Date().toISOString()
 
 // 주황이 전용: 작업 1건의 상세 — 업체 정보·인콜일지·여신구분·고객서류(다운로드 주소 포함)·이미 만든 결과물
+// 상호와 CRM 업체명이 띄어쓰기·뒤쪽 괄호 설명만 다르면("고은손 힐링테라피"/"고은손힐링테라피", "수홍상사(비치움)"/"수홍상사") CRM 업체명으로 맞춘다 —
+// 문서 검사가 "문서에 업체명이 없음"으로 연간 계획 등을 계속 실패시키던 원인 (2026-12-21)
+const bizKey = (t: string) => String(t || '').replace(/\s*[(（][^)）]*[)）]\s*$/, '').replace(/\s+/g, '')
+function sameBizName(doc: string, crm: string) { return doc && crm && doc !== crm && bizKey(doc) === bizKey(crm) ? crm : doc }
+
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const g = agentGuard(req); if (g) return g
   const { id } = await context.params
@@ -108,7 +113,8 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
     company: extraBiz ? { doc_name: extraBiz.name || '', business_name: extraBiz.name || '', name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: extraBiz.ceo || '', phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '' } : {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)
-      doc_name: d.biz_name || '',
+      // 사업자등록증을 아직 못 읽어 biz_name 이 비어도 문서 검사("문서에 업체명이 없음")에서 막히지 않게 인콜일지·고객 카드의 업체명으로 채운다 (2026-12-21)
+      doc_name: sameBizName(d.biz_name || cu?.details?.biz_info?.company || mainBusiness(d, cu?.details, cu?.name || oc.customer_name || job.company).name || '', cu?.details?.company || cu?.name || oc.customer_name || job.company),
       name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: oc.details?.incall_journal?.representative || cu?.name || '',
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
