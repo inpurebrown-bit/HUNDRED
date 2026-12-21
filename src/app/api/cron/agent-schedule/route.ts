@@ -49,7 +49,8 @@ export async function GET() {
     const jobs = (ex.data || []).filter(j => !j.draft?.rescheduled)
     const next = AUTO_KINDS.find(a => !jobs.some(j => j.kind === a.key))
     if (!next || bizSince(cd, today) < next.day - 1) continue
-    if (jobs.some(j => !['sent', 'canceled'].includes(j.status))) continue   // 앞 자료가 아직 안 나감
+    // 앞 자료가 아직 안 나감 — 단, 같은 자료가 이미 나갔으면(재시도로 전송 완료) 예전 실패·취소 기록은 막지 않는다 (12/21 또래오래 4일차가 2일차 실패 기록 때문에 계속 안 나가던 문제)
+    if (jobs.some(j => !['sent', 'canceled'].includes(j.status) && !jobs.some(o => o.kind === j.kind && o.status === 'sent'))) continue
     if (jobs.some(j => j.status === 'sent' && kstDay(Date.parse(j.result?.sent_at || j.updated_at)) === today)) continue   // 하루 하나
     const kind = next.key
     const { error } = await supabaseAdmin.from('agent_jobs').insert({ kind, case_id: c.id, company: company[c.customer_id] || c.customer_name || '', room: '', requested_by: '자동 발송(계약 후)', draft: { comment: AUTO_COMMENTS[kind], auto_send: true, source: 'schedule' } })
