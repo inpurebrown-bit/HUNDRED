@@ -353,7 +353,7 @@ ${body}`)) return
                       <p className="text-[10px] text-gray-400">만든 시각 {kstMDHM(o.at)}</p>
                     </div>
                     <span className="flex gap-1 shrink-0">
-                      {(SCRIPT_KINDS.includes(o.kind) || o.kind === 'annual' || o.kind === 'mgmt') && pdf && <button type="button" disabled={!!busy} onClick={() => setEditing(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-1 disabled:opacity-50">내용 수정</button>}
+                      {(SCRIPT_KINDS.includes(o.kind) || ['annual', 'mgmt', 'report', 'bizplan'].includes(o.kind)) && pdf && <button type="button" disabled={!!busy} onClick={() => setEditing(o)} className="text-[10px] font-bold text-white bg-orange-500 rounded px-2 py-1 disabled:opacity-50">내용 수정</button>}
                       <button type="button" onClick={() => download(o.path, niceName(o))} className="text-[10px] font-bold text-orange-600 border border-orange-200 rounded px-2 py-1">열기</button>
                       <button type="button" disabled={!!busy} onClick={() => removePaths([o.path], o.label)} className="text-[10px] font-bold text-gray-600 border border-gray-300 rounded px-2 py-1 disabled:opacity-35">삭제</button>
                     </span>
