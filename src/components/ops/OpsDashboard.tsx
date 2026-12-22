@@ -2798,9 +2798,7 @@ function OpsCard({ c, isOpen, onToggle, onScriptToggle }: {
         {needsAbsorb && (
           <span className="text-[7px] font-bold bg-indigo-500 text-white px-1 rounded leading-tight shrink-0">흡수</span>
         )}
-        {needsTaxInvoiceBadge && (
-          <span className="text-[7px] font-bold bg-red-500 text-white px-1 rounded leading-tight shrink-0">계산서</span>
-        )}
+        {/* 계산서 빨간 배지는 없앰 — 세금계산서는 대표가 카톡방에서 한 번에 처리 (2026-12-22 대표 지시) */}
         {needsConsulting && (
           <span className="text-[7px] font-bold bg-amber-500 text-white px-1 rounded leading-tight shrink-0">자료</span>
         )}
