@@ -7,7 +7,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { kstMDHM, kstMD } from '@/lib/kstTime'
 import AgentStopButton from './AgentStopButton'
-import { ADMIN_DELIVER_KINDS, AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS } from '@/lib/agentKinds'
+import { ADMIN_DELIVER_KINDS, AGENT_KIND_LIST, AUTO_KINDS, AUTO_COMMENTS, SCRIPT_KINDS, BATCH_KINDS, DIAG_STAGE_GROUPS, VERSIONED_KINDS, MATERIAL_NO } from '@/lib/agentKinds'
 import { docFileName } from '@/lib/docName'
 import ScriptEditModal from './ScriptEditModal'
 
@@ -28,7 +28,7 @@ interface Job { id: string; updated_at?: string; kind: string; status: string; e
 type BizPick = { id: string; name: string }
 interface Output { kind: string; label: string; path: string; fileName: string; at: string }
 
-const label = (k: string) => AGENT_KIND_LIST.find(x => x.key === k)?.label || k
+const label = (k: string) => (MATERIAL_NO[k] ? `${MATERIAL_NO[k]}번 자료 · ` : '') + (AGENT_KIND_LIST.find(x => x.key === k)?.label || k)
 const addDays = (ymd: string, n: number) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(5, 10).replace('-', '/') }
 
 const niceNameOf = (rep: string, o: { label: string; fileName: string }) => docFileName(o.label, rep, (o.fileName.split('.').pop() || 'pdf').toLowerCase())
@@ -204,7 +204,7 @@ ${body}`)) return
     return (
       <div className={'rounded-lg border px-2.5 py-2 ' + (isManual(k) ? 'border-gray-200 bg-gray-100 [&_p]:text-gray-400 [&_button]:grayscale' : 'border-orange-100 bg-white')}>
         <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
+          <p className="text-[11.5px] font-bold text-[#1B2A45] flex-1 min-w-[140px]">{no && !MATERIAL_NO[k] ? <span className="text-orange-500 mr-1">{no}.</span> : null}{label(k)}</p>
           {VERSIONED_KINDS.includes(k) && (
             <select value={vers[k] || ''} onChange={e => setVers(v => ({ ...v, [k]: e.target.value }))} disabled={!!busy || live}
               className="text-[10.5px] font-bold rounded-md border border-violet-300 text-violet-700 bg-white px-1 py-1" title="비우면 서류·인콜 내용으로 자동 판별합니다">

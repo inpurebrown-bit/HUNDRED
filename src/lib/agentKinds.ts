@@ -25,6 +25,9 @@ export const AGENT_KIND_LIST: AgentKind[] = [
 ]
 export const AGENT_KIND_KEYS = AGENT_KIND_LIST.map(k => k.key)
 
+// 내부 호칭: 1~6번 자료 (대표 지시 2026-12-22). 화면 표시 전용 — label 은 고객용 파일명에도 쓰이므로 바꾸지 않는다.
+export const MATERIAL_NO: Record<string, number> = { g9: 1, g10: 2, g11: 3, annual: 4, mgmt: 5, report: 6, bizplan: 6 }
+
 // 고객이 카톡방에 올린 서류를 CRM 고객서류 탭(consulting_docs)에 넣을 때의 분류
 export const CUSTOMER_DOC_TYPES = [
   'biz_reg', 'contract', 'id_card', 'biz_lease', 'home_lease', 'vehicle', 'tax_paid', 'financials', 'vat_cert',
