@@ -6,9 +6,15 @@ import { useEffect, useState } from 'react'
 export default function AgentStopButton({ compact }: { compact?: boolean }) {
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const [since, setSince] = useState('')
   useEffect(() => {
     let alive = true
-    const load = () => fetch('/api/agent-stop').then(r => r.json()).then(j => { if (alive && typeof j.on === 'boolean') setOn(j.on) }).catch(() => {})
+    const load = () => fetch('/api/agent-stop').then(r => r.json()).then(j => {
+      if (alive && typeof j.on === 'boolean') {
+        setOn(j.on)
+        setSince(j.on && j.at ? new Date(j.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '')
+      }
+    }).catch(() => {})
     load(); const t = setInterval(load, 20000)
     return () => { alive = false; clearInterval(t) }
   }, [])
@@ -27,7 +33,7 @@ export default function AgentStopButton({ compact }: { compact?: boolean }) {
   return (
     <button type="button" onClick={toggle} disabled={busy}
       className={'font-black rounded-lg border disabled:opacity-50 whitespace-nowrap shrink-0 ' + (compact ? 'text-[10.5px] px-2 py-1 ' : 'text-[12px] px-3 py-1.5 ') + (on ? 'bg-rose-600 text-white border-rose-700 animate-pulse' : 'bg-white text-rose-600 border-rose-300 hover:bg-rose-50')}>
-      {on ? <>⏸ 정지 중<span className="hidden sm:inline"> · 누르면 재개</span></> : <>🛑<span className="hidden sm:inline"> 주황이 비상정지</span><span className="sm:hidden"> 정지</span></>}
+      {on ? <>🔓 비상정지 해제<span className="hidden sm:inline"> · 지금 정지 중{since ? ` (${since}~)` : ''}</span></> : <>🛑<span className="hidden sm:inline"> 주황이 비상정지</span><span className="sm:hidden"> 정지</span></>}
     </button>
   )
 }
