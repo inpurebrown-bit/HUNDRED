@@ -77,11 +77,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   if (cardOwnerDiffers) for (const k of INCALL_KEYS) if (!filled((d.incall_journal || {})[k])) delete journal[k]
   const lines = (list: any) => (Array.isArray(list) ? list : []).map((e: any) => String(e?.content || '').trim()).filter(Boolean).slice(-25)
   const extra: Record<string, any> = {
-    영업_통화메모: [cd.call_memo, cd.result_memo, cd.handover_memo, cd.notes].filter(filled).join(' / '),
-    영업_통화기록: lines(cu?.call_timeline),
+    영업_통화메모: cardOwnerDiffers ? '' : [cd.call_memo, cd.result_memo, cd.handover_memo, cd.notes].filter(filled).join(' / '),
+    영업_통화기록: cardOwnerDiffers ? [] : lines(cu?.call_timeline),
     관리팀_진행기록: lines(oc.timeline),
     관리팀_메모: [oc.memo, d.handling_memo, oc.contract_notes].filter(filled).join(' / '),
-    상담녹취_정리: cd.proposal?.summary || null,
+    상담녹취_정리: cardOwnerDiffers ? null : (cd.proposal?.summary || null),
   }
   for (const [k, v] of Object.entries(extra)) if (Array.isArray(v) ? v.length : v) journal[k] = v
 
@@ -150,9 +150,10 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: oc.details?.incall_journal?.representative || cu?.name || '',
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
-    customer_details: extraBiz ? {} : scrub(cu?.details || {}),
+    // 영업 인콜카드(고객 정보)의 주인이 이 사업장 대표자가 아니면(부부 별도 사업장) 통째로 넘기지 않는다
+    customer_details: extraBiz || cardOwnerDiffers ? {} : scrub(cu?.details || {}),
     incall_journal: scrub(journal),
-    sales_call_timeline: scrub(cu?.call_timeline || []),
+    sales_call_timeline: cardOwnerDiffers ? [] : scrub(cu?.call_timeline || []),
     credit_report: creditMine ? scrub(d.credit_report || null) : null,
     customer_docs: docs,
     existing_outputs: outputs,
