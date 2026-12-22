@@ -80,6 +80,22 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   }
   for (const [k, v] of Object.entries(extra)) if (Array.isArray(v) ? v.length : v) journal[k] = v
 
+  // 자료 우선, 자료가 없을 때만 인콜일지 (대표 지시 2026-12-22)
+  // 기대출·신용·매출은 서류(크레딧포유·재무제표·매출자료)가 있으면 그것이 기준이다. 관리팀 인콜일지 칸이 비었다고 영업 인콜카드(고객 정보) 값으로 채우지 않는다 —
+  // 사업장이 여러 개인 업체의 영업 카드 값은 다른 사업장 것일 수 있다(선데이아보 혜화 문서에 용산 기대출이 섞인 사고).
+  const FIN_KEYS = INCALL_KEYS.filter(k => /^loan_|^credit_|^revenue_|^annual_revenue$/.test(k))
+  const hasCreditDoc = !!d.credit_report && !extraBiz
+  const manyBiz = (Array.isArray(d.businesses) ? d.businesses.length : 0) > 0
+  const priorityNotes: string[] = []
+  if (hasCreditDoc) {
+    for (const k of FIN_KEYS.filter(k => /^loan_|^credit_/.test(k))) delete journal[k]
+    priorityNotes.push('기대출·신용은 크레딧포유(credit_report) 자료가 기준입니다. 인콜일지·영업 인콜카드의 기대출·신용 칸은 자료가 있어 제외했습니다. 크레딧포유에 없는 내용은 만들지 말고 확인 필요로 두세요.')
+  } else if (manyBiz && !extraBiz) {
+    for (const k of FIN_KEYS) { const mine = (d.incall_journal || {})[k]; if (filled(mine)) journal[k] = mine; else delete journal[k] }
+    priorityNotes.push('사업장이 여러 개인 업체라 영업 인콜카드(고객 정보)의 기대출·신용·매출 칸은 다른 사업장 값일 수 있어 뺐습니다. 이 사업장의 서류와 관리팀 인콜일지 값만 쓰세요.')
+  }
+  journal.자료_우선_원칙 = ['① 업로드된 서류(크레딧포유·재무제표·매출자료·사업자등록증·납세증명 등)가 있으면 그것을 기준으로 쓴다.', '② 서류가 없는 항목만 인콜일지를 믿고 쓴다. 서류와 인콜일지가 다르면 서류를 쓴다.', '③ 이 작업의 사업장과 다른 사업장의 수치를 섞지 않는다.', ...priorityNotes]
+
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
   // 사업장이 여러 개인 업체: 본 사업장 + 추가 사업장 + 합산 (사업장 간 거래를 빼지 않은 단순 합계)
   let multi: Record<string, any> = {}
