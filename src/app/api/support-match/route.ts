@@ -80,8 +80,9 @@ export async function GET(req: NextRequest) {
     if (/청년/.test(x.title)) why.push('청년 대상 확인 필요')
     if (x.bd?.length && yrs !== null) { const okB = yrs < 7 ? x.bd.some((b: string) => b === 'FOUND' || b === 'EXIST' || b === 'RE_FOUND') : x.bd.includes('EXIST'); if (!okB) continue }
     const score = (x.area?.length && sido && x.area.some((a: string) => a.split(' ')[0] === sido && a.split(' ').length > 1) ? 3 : x.area?.length ? 2 : 0) + (x.bt?.length ? 1 : 0) + (x.sa?.length ? 1 : 0) - why.filter(w => /확인 필요/.test(w)).length
-    if ((x.kd || kindOf(x)) === 'grant' && !pLine) { grantHidden++; continue }
-    hits.push({ id: x.id, kind: x.kd || kindOf(x), ot: x.ot || '', src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score })
+    const locked = (x.kd || kindOf(x)) === 'grant' && !pLine   // 무상 지원금은 P라인 미결제면 잠금 — 목록에는 참고용으로만 띄운다
+    if (locked) grantHidden++
+    hits.push({ id: x.id, kind: x.kd || kindOf(x), ot: x.ot || '', src: x.src, inst: x.inst, title: x.title, end: end || '', area: x.area, tag: (x.tag || []).slice(0, 4), co: x.co, amt: x.amt, q: x.q || x.ov || '', url: x.url, files: x.files || [], tel: x.tel, why, score, locked })
   }
   hits.sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999') || b.score - a.score)
   return NextResponse.json({
