@@ -106,6 +106,7 @@ export default function DigManageTab() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { setPChecked(new Set()) }, [viewTab])   // 탭을 옮기면 일괄 승인 선택을 비운다
 
   // 긴급배정 건 도착 시 브라우저 알림
   useEffect(() => {
@@ -304,20 +305,22 @@ export default function DigManageTab() {
     setBulkBusy(false)
   }
 
-  async function bulkApprove() {
-    if (pChecked.size === 0) { showToast('승인할 건을 체크해주세요', 'error'); return }
-    if (!confirm(`체크한 ${pChecked.size}건을 일괄 승인할까요?`)) return
+  async function bulkApprove(all?: string[]) {
+    const ids = all ?? [...pChecked]
+    if (ids.length === 0) { showToast('승인할 건을 체크해주세요', 'error'); return }
+    const isRet = viewTab === 'rejected'
+    if (!confirm(isRet ? `반려 ${ids.length}건을 모두 승인으로 바꿀까요?\n(대표가 직접 승인하는 것이라 반려 사유는 기록에 남고, 승인 후 배정은 평소처럼 진행됩니다)` : `체크한 ${ids.length}건을 일괄 승인할까요?`)) return
     setBulkBusy(true)
     let ok = 0
-    for (const id of pChecked) {
+    for (const id of ids) {
       const res = await fetch(`/api/dig-prospects/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'approve', ceo_comment: commentMap[id] || '' }),
+        body: JSON.stringify({ action: 'approve', ceo_comment: commentMap[id] || (isRet ? '[대표 일괄 승인: 반려 건]' : '') }),
       })
       if (res.ok) ok++
     }
-    const fail = pChecked.size - ok
+    const fail = ids.length - ok
     showToast(fail ? `${ok}건 승인, ${fail}건 실패` : `${ok}건 승인 완료`, fail ? 'error' : undefined)
     setPChecked(new Set())
     await load()
@@ -374,7 +377,7 @@ export default function DigManageTab() {
           </div>
         )}
 
-        {p.status === 'pending' && (
+        {(p.status === 'pending' || (p.status === 'rejected' && !isDead(p))) && (
           <label className="flex items-center gap-2 px-4 pt-2 text-[11px] text-gray-400 cursor-pointer select-none">
             <input type="checkbox" checked={pChecked.has(p.id)} onChange={e => setPChecked(prev => { const n = new Set(prev); if (e.target.checked) n.add(p.id); else n.delete(p.id); return n })} className="w-3.5 h-3.5 accent-emerald-600" />
             일괄 승인에 선택
@@ -981,15 +984,19 @@ export default function DigManageTab() {
         </div>
       ) : (
         <div className="space-y-3">
-          {viewTab === 'pending' && (
+          {(viewTab === 'pending' || viewTab === 'rejected') && (
             <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5 flex flex-wrap items-center gap-2">
               <button type="button" className="text-[11px] px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600 font-semibold"
-                onClick={() => setPChecked(prev => prev.size >= pendingList.length ? new Set() : new Set(pendingList.map(p => p.id)))}>
+                onClick={() => { const L = viewTab === 'rejected' ? rejectedList : pendingList; setPChecked(prev => prev.size >= L.length ? new Set() : new Set(L.map(p => p.id))) }}>
                 전체 선택/해제
               </button>
               <span className="text-[11px] text-gray-500">선택 <b className="text-[#1B2A45]">{pChecked.size}</b>건</span>
-              <button type="button" disabled={bulkBusy || pChecked.size === 0} onClick={bulkApprove}
+              <button type="button" disabled={bulkBusy || pChecked.size === 0} onClick={() => bulkApprove()}
                 className="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 text-white disabled:opacity-40">✅ 선택 건 일괄 승인</button>
+              {viewTab === 'rejected' && (
+                <button type="button" disabled={bulkBusy || rejectedList.length === 0} onClick={() => bulkApprove(rejectedList.map(p => p.id))}
+                  className="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#0b2140] text-white disabled:opacity-40 ml-auto">↩ 반려 {rejectedList.length}건 전체 일괄 승인</button>
+              )}
             </div>
           )}
           {filtered.map(p => renderCard(p))}
