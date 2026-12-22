@@ -70,6 +70,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   const filled = (v: any) => v !== undefined && v !== null && String(v).trim() !== ''
   const journal: Record<string, any> = Object.fromEntries(INCALL_KEYS.filter(k => filled(cd[k])).map(k => [k, cd[k]]))
   for (const [k, v] of Object.entries<any>(d.incall_journal || {})) if (filled(v)) journal[k] = v
+  // 부부가 사업장을 따로 운영하는 업체(대표자가 다름): 이 작업 사업장의 대표자 것만 쓴다 (대표 지시 2026-12-22, 선데이아보 혜화/용산)
+  const normName = (t: any) => String(t || '').replace(/\s|대표님|대표|님/g, '')
+  const targetRep = extraBiz ? String(extraBiz.ceo || '') : String(d.incall_journal?.representative || '')
+  const cardOwnerDiffers = !!targetRep && !!cu?.name && !(normName(targetRep).includes(normName(cu.name)) || normName(cu.name).includes(normName(targetRep)))   // 영업 인콜카드(고객 정보)의 주인이 이 사업장 대표자가 아님
+  if (cardOwnerDiffers) for (const k of INCALL_KEYS) if (!filled((d.incall_journal || {})[k])) delete journal[k]
   const lines = (list: any) => (Array.isArray(list) ? list : []).map((e: any) => String(e?.content || '').trim()).filter(Boolean).slice(-25)
   const extra: Record<string, any> = {
     영업_통화메모: [cd.call_memo, cd.result_memo, cd.handover_memo, cd.notes].filter(filled).join(' / '),
@@ -84,7 +89,8 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   // 기대출·신용·매출은 서류(크레딧포유·재무제표·매출자료)가 있으면 그것이 기준이다. 관리팀 인콜일지 칸이 비었다고 영업 인콜카드(고객 정보) 값으로 채우지 않는다 —
   // 사업장이 여러 개인 업체의 영업 카드 값은 다른 사업장 것일 수 있다(선데이아보 혜화 문서에 용산 기대출이 섞인 사고).
   const FIN_KEYS = INCALL_KEYS.filter(k => /^loan_|^credit_|^revenue_|^annual_revenue$/.test(k))
-  const hasCreditDoc = !!d.credit_report && !extraBiz
+  const creditMine = !!d.credit_report && !extraBiz && (!targetRep || !d.credit_report.name || (normName(d.credit_report.name).includes(normName(targetRep)) || normName(targetRep).includes(normName(d.credit_report.name))))   // 크레딧포유 명의가 이 사업장 대표자일 때만
+  const hasCreditDoc = creditMine
   const manyBiz = (Array.isArray(d.businesses) ? d.businesses.length : 0) > 0
   const priorityNotes: string[] = []
   if (hasCreditDoc) {
@@ -94,6 +100,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     for (const k of FIN_KEYS) { const mine = (d.incall_journal || {})[k]; if (filled(mine)) journal[k] = mine; else delete journal[k] }
     priorityNotes.push('사업장이 여러 개인 업체라 영업 인콜카드(고객 정보)의 기대출·신용·매출 칸은 다른 사업장 값일 수 있어 뺐습니다. 이 사업장의 서류와 관리팀 인콜일지 값만 쓰세요.')
   }
+  if (targetRep) priorityNotes.push(`이 작업의 사업장 대표자는 "${targetRep}"입니다. 서류·인콜일지에서 이 대표자 것만 쓰고, 배우자 등 다른 대표자(다른 사업장) 이름·기대출·신용·매출은 쓰지 않습니다.${cardOwnerDiffers ? ' 영업 인콜카드(고객 정보)는 다른 대표자(' + cu.name + ') 것이라 값을 뺐습니다.' : ''}`)
   journal.자료_우선_원칙 = ['① 업로드된 서류(크레딧포유·재무제표·매출자료·사업자등록증·납세증명 등)가 있으면 그것을 기준으로 쓴다.', '② 서류가 없는 항목만 인콜일지를 믿고 쓴다. 서류와 인콜일지가 다르면 서류를 쓴다.', '③ 이 작업의 사업장과 다른 사업장의 수치를 섞지 않는다.', ...priorityNotes]
 
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
@@ -146,7 +153,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     customer_details: extraBiz ? {} : scrub(cu?.details || {}),
     incall_journal: scrub(journal),
     sales_call_timeline: scrub(cu?.call_timeline || []),
-    credit_report: extraBiz ? null : scrub(d.credit_report || null),
+    credit_report: creditMine ? scrub(d.credit_report || null) : null,
     customer_docs: docs,
     existing_outputs: outputs,
   })
