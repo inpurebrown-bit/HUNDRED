@@ -101,6 +101,18 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     priorityNotes.push('사업장이 여러 개인 업체라 영업 인콜카드(고객 정보)의 기대출·신용·매출 칸은 다른 사업장 값일 수 있어 뺐습니다. 이 사업장의 서류와 관리팀 인콜일지 값만 쓰세요.')
   }
   if (targetRep) priorityNotes.push(`이 작업의 사업장 대표자는 "${targetRep}"입니다. 서류·인콜일지에서 이 대표자 것만 쓰고, 배우자 등 다른 대표자(다른 사업장) 이름·기대출·신용·매출은 쓰지 않습니다.${cardOwnerDiffers ? ' 영업 인콜카드(고객 정보)는 다른 대표자(' + cu.name + ') 것이라 값을 뺐습니다.' : ''}`)
+  // 영업 고객정보(customer_details)에도 진술 금액이 있어 문서에 들어갔다(네스트홈플랜, 12/23) — 크레딧포유가 있거나 다중 사업장이면 거기서도 뺀다
+  const cdOut: Record<string, any> = { ...(cu?.details || {}) }
+  if (hasCreditDoc || (manyBiz && !extraBiz)) for (const k of Object.keys(cdOut)) if (/^loan_|^credit_/.test(k) || (!hasCreditDoc && /^revenue_|^annual_revenue$/.test(k))) delete cdOut[k]
+  if (hasCreditDoc && Array.isArray(d.credit_report.items)) {
+    // 저장값 amountWan 은 이름과 달리 '원' 단위라 헷갈리지 않게 만원 문장으로 풀어서 넘긴다
+    const man = (won: any) => (Math.round(Number(won || 0) / 1000) / 10).toLocaleString('ko-KR') + '만원'
+    journal.기대출_현황_크레딧포유 = {
+      조회일: d.credit_report.reportDate || '', 합계: man(d.credit_report.totalDebt), 건수: d.credit_report.items.length,
+      내역: d.credit_report.items.map((x: any) => `${x.institution} · ${x.loanType} · ${man(x.amountWan)} · ${x.date}`),
+    }
+    priorityNotes.push('기대출 표·본문은 기대출_현황_크레딧포유 를 그대로 씁니다. 통화메모·녹취·기록에 있는 대출 금액 진술(예: 햇살론·차담보·대부 얼마)은 문서에 쓰지 않습니다. 크레딧포유 PDF(customer_docs.credit)의 "연체채권의 채권자 변동 현황"도 열어 보고, 연체 등록 이력이 있으면 관리팀 코멘트에 알리세요.')
+  }
   journal.자료_우선_원칙 = ['① 업로드된 서류(크레딧포유·재무제표·매출자료·사업자등록증·납세증명 등)가 있으면 그것을 기준으로 쓴다.', '② 서류가 없는 항목만 인콜일지를 믿고 쓴다. 서류와 인콜일지가 다르면 서류를 쓴다.', '③ 이 작업의 사업장과 다른 사업장의 수치를 섞지 않는다.', ...priorityNotes]
 
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
@@ -151,7 +163,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
     // 영업 인콜카드(고객 정보)의 주인이 이 사업장 대표자가 아니면(부부 별도 사업장) 통째로 넘기지 않는다
-    customer_details: extraBiz || cardOwnerDiffers ? {} : scrub(cu?.details || {}),
+    customer_details: extraBiz || cardOwnerDiffers ? {} : scrub(cdOut),
     incall_journal: scrub(journal),
     sales_call_timeline: cardOwnerDiffers ? [] : scrub(cu?.call_timeline || []),
     credit_report: creditMine ? scrub(d.credit_report || null) : null,
