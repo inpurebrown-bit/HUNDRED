@@ -1,3 +1,4 @@
+import { pairGuarantees } from './creditPairs'
 // 채권자변동정보 조회서(크레딧포유 등) PDF 읽기 — 여신구분 탭·고객서류 탭·주황이 등록이 모두 이 한 곳을 쓴다 (12/10 대표 지시: 어디에 넣든 같이 보이게)
 
 // 대출 분류 코드
@@ -88,21 +89,8 @@ function parseDebtText(text: string): DebtItem[] {
     }
   }
 
-  // 지급보증+은행대출 중복 제거: 같은 날 지급보증(재단)이 있으면 은행대출 스킵
-  const guaranteeDates = new Set<string>()
-  items.forEach(item => {
-    if (item.isGuarantee) guaranteeDates.add(item.date)
-  })
-
-  items.forEach(item => {
-    if (!item.isGuarantee && guaranteeDates.has(item.date) &&
-        (item.category === '정책자금' || item.loanType.includes('운전자금(일반)'))) {
-      // 같은 날 보증+실행대출인 경우 실행대출 스킵
-      item.skipped = true
-    }
-  })
-
-  return items
+  // 보증서는 은행 대출과 같은 돈이라 합계에서 보증서 쪽을 뺀다 (은행 대출은 남긴다)
+  return pairGuarantees(items)
 }
 
 

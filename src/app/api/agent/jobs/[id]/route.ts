@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { creditTotals } from '@/lib/creditPairs'
 import { SCRIPT_RULES, readEdits } from '@/lib/scriptLessons'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
@@ -107,16 +108,16 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   if (hasCreditDoc && Array.isArray(d.credit_report.items)) {
     // 저장값 amountWan 은 이름과 달리 '원' 단위라 헷갈리지 않게 만원 문장으로 풀어서 넘긴다
     const man = (won: any) => (Math.round(Number(won || 0) / 1000) / 10).toLocaleString('ko-KR') + '만원'
-    // 보증기관의 지급보증은 같은 날 은행 대출에 딸린 보증이라 합계에 두 번 더하면 안 된다 (12/23 새마을마트 대조)
-    const isG = (x: any) => /지급보증\(3021\)|지보\(3011\)/.test(String(x.loanType || ''))
-    const row = (x: any) => `${x.institution} · ${x.loanType} · ${man(x.amountWan)} · ${x.date}`
-    const loans = d.credit_report.items.filter((x: any) => !isG(x)), guars = d.credit_report.items.filter(isG)
+    // 보증서는 은행 대출에 딸린 것이라 합계에 더하지 않고 "어느 은행 대출의 몇 % 보증"으로 표시한다 (12/23 대표 지시)
+    const c = creditTotals(d.credit_report.items as any[])
+    const row = (x: any) => `${x.institution} · ${x.loanType} · ${man(x.amountWan)} · ${x.date}${x.pairNote ? ' · ' + x.pairNote : ''}`
     journal.기대출_현황_크레딧포유 = {
-      조회일: d.credit_report.reportDate || '', 대출_합계: man(loans.reduce((a: number, x: any) => a + Number(x.amountWan || 0), 0)), 대출_건수: loans.length,
-      거래_금융기관_수: new Set(loans.map((x: any) => String(x.institution).split('[')[0].trim())).size,
-      대출_내역: loans.map(row),
-      ...(guars.length ? { 보증_내역_대출합계에_더하지_않음: guars.map(row) } : {}),
+      조회일: d.credit_report.reportDate || '', 대출_합계: man(c.totalDebt), 대출_건수: c.loans.length,
+      거래_금융기관_수: new Set(c.loans.map((x: any) => String(x.institution).split('[')[0].trim())).size,
+      대출_내역: c.loans.map(row),
+      ...(c.guarantees.length ? { 보증서_대출합계에_더하지_않음: c.guarantees.map(row) } : {}),
     }
+    priorityNotes.push('보증서(지급보증)는 은행 대출에 딸린 것입니다. 대출 표의 금액·합계에 더하거나 "은행/재단"으로 합쳐 적지 말고, 은행 대출 금액을 쓰고 비고에 "○○보증재단 ○○% 보증"으로 표시합니다.')
     priorityNotes.push('기대출 표·본문은 기대출_현황_크레딧포유 를 그대로 씁니다. 통화메모·녹취·기록에 있는 대출 금액 진술(예: 햇살론·차담보·대부 얼마)은 문서에 쓰지 않습니다. 크레딧포유 PDF(customer_docs.credit)의 "연체채권의 채권자 변동 현황"도 열어 보고, 연체 등록 이력이 있으면 관리팀 코멘트에 알리세요.')
   }
   if (hasCreditDoc || cardOwnerDiffers) priorityNotes.push('신용점수·금리·기대출은 서류나 관리팀 인콜일지에 있는 값만 쓰고, 없으면 "확인 필요"로 둡니다. 전에 만든 문서의 값을 옮겨 쓰지 않습니다. 큰 대출(정책자금·은행)을 빼고 일부만 적지 않습니다.')
@@ -173,7 +174,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     customer_details: extraBiz || cardOwnerDiffers ? {} : scrub(cdOut),
     incall_journal: scrub(journal),
     sales_call_timeline: cardOwnerDiffers ? [] : scrub(cu?.call_timeline || []),
-    credit_report: creditMine ? scrub(d.credit_report || null) : null,
+    credit_report: creditMine ? scrub(d.credit_report ? { ...d.credit_report, ...(() => { const c = creditTotals((d.credit_report.items || []) as any[]); return { items: c.items, totalDebt: c.totalDebt, summary: c.summary } })() } : null) : null,
     customer_docs: docs,
     // 전에 만든 문서에 섞인 값(다른 대표자 점수 등)을 다시 베끼지 않도록, 서류 기준으로 다시 만드는 연간·진단은 이전 결과물을 넘기지 않는다
     existing_outputs: ['annual', 'mgmt'].includes(job.kind) && (hasCreditDoc || cardOwnerDiffers) ? [] : outputs,

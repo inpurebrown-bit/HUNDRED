@@ -1,4 +1,5 @@
 'use client'
+import { creditTotals } from '@/lib/creditPairs'
 import { supabase } from '@/lib/supabase'
 import ActivityStamps from '@/components/shared/ActivityStamps'
 import ContractWizard from '@/components/shared/ContractWizard'
@@ -481,7 +482,9 @@ function CreditReportTab({ savedReport, onSaveReport, caseId, pdfs = [] }: {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const annualRevWan = parseInt(revenue.replace(/[^0-9]/g, ''), 10) * 10_000 || 0
-  const totalDebt = report ? report.items.filter(i => !i.skipped).reduce((s, i) => s + i.amountWan, 0) : 0
+  // 예전에 저장된 결과도 새 기준(은행 대출만 합산, 보증서는 따로 표시)으로 다시 계산한다
+  const credit = report ? creditTotals(report.items) : null
+  const totalDebt = credit?.totalDebt || 0
   const debtRatio = annualRevWan > 0 ? Math.round((totalDebt / annualRevWan) * 100) : null
 
   async function handleFile(file: File) {
@@ -628,7 +631,7 @@ function CreditReportTab({ savedReport, onSaveReport, caseId, pdfs = [] }: {
           {/* 카테고리 요약 */}
           <div className="grid grid-cols-3 gap-2">
             {categories.map(cat => {
-              const s = report.summary?.[cat]
+              const s = credit?.summary[cat]
               if (!s) return null
               return (
                 <div key={cat} className={`rounded-lg border p-2 ${CATEGORY_COLOR[cat] || 'bg-gray-50 text-gray-600 border-gray-200'}`}>
@@ -661,8 +664,9 @@ function CreditReportTab({ savedReport, onSaveReport, caseId, pdfs = [] }: {
                 <div className="flex-1 min-w-0">
                   <span className="text-gray-700 font-medium truncate block">{item.institution}</span>
                   <span className="text-gray-400 text-[9px]">{item.loanType} · {item.date}</span>
+                  {(item as any).pairNote && <span className="text-indigo-600 text-[9px] font-semibold block">{(item as any).pairNote}</span>}
                 </div>
-                <span className="shrink-0 font-semibold text-gray-700">{won(item.amountWan)}</span>
+                <span className={`shrink-0 font-semibold ${(item as any).skipped ? 'text-gray-300 line-through' : 'text-gray-700'}`}>{won(item.amountWan)}</span>
               </div>
             ))}
             {filtered.length === 0 && (
