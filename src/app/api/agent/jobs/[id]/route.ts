@@ -163,6 +163,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     } catch { /* 없이 진행 */ }
   }
   const toAdmin = ADMIN_DELIVER_KINDS.includes(job.kind)
+  // 고객 문서 재료에서 광고 계약 메모 줄은 뺀다 — 규칙만으로는 분쟁·보완점으로 계속 들어갔다(고은손, 12/23)
+  const noAd = (v: any): any => SCRIPT_KINDS.includes(job.kind) ? v
+    : typeof v === 'string' ? v.replace(/[^\n\/]*광고[^\n\/]*(끊|계약|관리비|해지|환불)[^\n\/]*/g, '')
+    : Array.isArray(v) ? v.map(noAd)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, noAd(w)])) : v
   return NextResponse.json({
     ...multi,
     deliver_to: toAdmin ? 'admin' : 'customer',
@@ -178,9 +183,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '',
     },
     // 영업 인콜카드(고객 정보)의 주인이 이 사업장 대표자가 아니면(부부 별도 사업장) 통째로 넘기지 않는다
-    customer_details: extraBiz || cardOwnerDiffers ? {} : scrub(cdOut),
-    incall_journal: scrub(journal),
-    sales_call_timeline: cardOwnerDiffers ? [] : scrub(cu?.call_timeline || []),
+    customer_details: extraBiz || cardOwnerDiffers ? {} : noAd(scrub(cdOut)),
+    incall_journal: noAd(scrub(journal)),
+    sales_call_timeline: cardOwnerDiffers ? [] : noAd(scrub(cu?.call_timeline || [])),
     credit_report: creditMine ? scrub(d.credit_report ? { ...d.credit_report, ...(() => { const c = creditTotals((d.credit_report.items || []) as any[]); return { items: c.items, totalDebt: c.totalDebt, summary: c.summary } })() } : null) : null,
     customer_docs: docs,
     // 전에 만든 문서에 섞인 값(다른 대표자 점수 등)을 다시 베끼지 않도록, 서류 기준으로 다시 만드는 연간·진단은 이전 결과물을 넘기지 않는다
