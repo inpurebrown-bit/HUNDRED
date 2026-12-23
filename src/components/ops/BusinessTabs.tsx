@@ -20,7 +20,7 @@ export default function BusinessTabs({ caseId, details, customerDetails, fallbac
   const main = mainBusiness(details, customerDetails, fallbackName)
   const cur = extras.find(b => b.id === sel)
   const view = sel === 'sum' && extras.length ? 'sum' : cur ? 'extra' : 'main'
-  const label = (b: Biz, i: number) => `${i + 1}. ${b.name || (i ? '새 사업장' : '본 사업장')}`
+  const label = (b: Biz, i: number) => `${i + 1}. ${b.name || (i ? '새 사업장' : '사업장 1')}`
 
   function add() {
     const b: Biz = { id: 'b' + Date.now().toString(36), name: '' }
@@ -28,7 +28,7 @@ export default function BusinessTabs({ caseId, details, customerDetails, fallbac
   }
   const patch = (key: string, val: string) => onChange({ businesses: extras.map(b => (b.id === sel ? { ...b, [key]: val } : b)) })
   function remove() {
-    if (!cur || !confirm(`"${cur.name || '새 사업장'}"의 인콜카드를 삭제할까요? 올려 둔 서류는 남고 본 사업장으로 표시됩니다.`)) return
+    if (!cur || !confirm(`"${cur.name || '새 사업장'}"의 인콜카드를 삭제할까요? 올려 둔 서류는 남고 첫 번째 사업장 서류로 표시됩니다.`)) return
     onChange({ businesses: extras.filter(b => b.id !== cur.id) }); setSel('main')
   }
 

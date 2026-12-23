@@ -52,7 +52,7 @@ export default function ConsultingReportTab({ businesses = [], caseId, companyNa
   const [docs, setDocs] = useState<Record<string, DocState>>(() => normalizeDocs(savedDocs))
   const [dragKey, setDragKey] = useState('')
   const [uploadBiz, setUploadBiz] = useState('main')
-  const bizOptions = [{ id: 'main', name: '본 사업장' }, ...businesses.map((b, i) => ({ id: b.id, name: b.name || `사업장 ${i + 2}` }))]
+  const bizOptions = [{ id: 'main', name: String(incall?.company || companyName || '사업장 1') }, ...businesses.map((b, i) => ({ id: b.id, name: b.name || `사업장 ${i + 2}` }))]
   const wrapRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.6)
