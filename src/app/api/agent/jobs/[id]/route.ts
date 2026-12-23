@@ -115,12 +115,15 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       조회일: d.credit_report.reportDate || '', 대출_합계: man(c.totalDebt), 대출_건수: c.loans.length,
       거래_금융기관_수: new Set(c.loans.map((x: any) => String(x.institution).split('[')[0].trim())).size,
       대출_내역: c.loans.map(row),
+      유형별_합계: Object.entries(c.summary).map(([k, v]) => `${k} ${v.count}건 ${man(v.totalWan)}`),
       ...(c.guarantees.length ? { 보증서_대출합계에_더하지_않음: c.guarantees.map(row) } : {}),
     }
     priorityNotes.push('보증서(지급보증)는 은행 대출에 딸린 것입니다. 대출 표의 금액·합계에 더하거나 "은행/재단"으로 합쳐 적지 말고, 은행 대출 금액을 쓰고 비고에 "○○보증재단 ○○% 보증"으로 표시합니다.')
-    priorityNotes.push('기대출 표·본문은 기대출_현황_크레딧포유 를 그대로 씁니다. 통화메모·녹취·기록에 있는 대출 금액 진술(예: 햇살론·차담보·대부 얼마)은 문서에 쓰지 않습니다. 크레딧포유 PDF(customer_docs.credit)의 "연체채권의 채권자 변동 현황"도 열어 보고, 연체 등록 이력이 있으면 관리팀 코멘트에 알리세요.')
+    priorityNotes.push('기대출 표·본문은 기대출_현황_크레딧포유 를 그대로 씁니다. 건수·소계를 직접 계산하지 말고 유형별_합계 를 옮겨 씁니다. 통화메모·녹취·기록에 있는 대출 금액 진술(예: 햇살론·차담보·대부 얼마)은 문서에 쓰지 않습니다. 크레딧포유 PDF(customer_docs.credit)의 "연체채권의 채권자 변동 현황"도 열어 보고, 연체 등록 이력이 있으면 관리팀 코멘트에 알리세요.')
   }
   if (hasCreditDoc || cardOwnerDiffers) priorityNotes.push('신용점수·금리·기대출은 서류나 관리팀 인콜일지에 있는 값만 쓰고, 없으면 "확인 필요"로 둡니다. 전에 만든 문서의 값을 옮겨 쓰지 않습니다. 큰 대출(정책자금·은행)을 빼고 일부만 적지 않습니다.')
+  // 분쟁은 적힌 상대방만, 한 줄로 (12/23 대표 지시: 광고 계약을 분쟁에 끼워 넣고 STEP 하나를 통째로 썼다)
+  priorityNotes.push('분쟁·환불·법률 이슈는 상대방이 분명히 적힌 것만 씁니다. 광고대행·렌탈·월 관리비 계약처럼 분쟁이라고 적혀 있지 않은 거래를 분쟁에 끼워 넣지 않습니다. 언급은 "이전 컨설팅 업체와의 분쟁 건은 참고하고 있습니다" 정도의 짧은 한 문장만 하고, 별도 항목·카드·STEP·솔루션으로 만들지 않습니다. 해결·대응·법적 정비·환불을 도와주겠다는 표현은 쓰지 않습니다.')
   journal.자료_우선_원칙 = ['① 업로드된 서류(크레딧포유·재무제표·매출자료·사업자등록증·납세증명 등)가 있으면 그것을 기준으로 쓴다.', '② 서류가 없는 항목만 인콜일지를 믿고 쓴다. 서류와 인콜일지가 다르면 서류를 쓴다.', '③ 이 작업의 사업장과 다른 사업장의 수치를 섞지 않는다.', ...priorityNotes]
 
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
