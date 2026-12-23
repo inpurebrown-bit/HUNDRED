@@ -128,6 +128,13 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   priorityNotes.push('보증서가 붙은 대출은 본문·요약에서도 "○○은행 대출 ○○만원(○○보증재단 ○○만원 보증)"으로 씁니다. 재단이 그 대출 금액을 빌려준 것처럼 쓰지 않습니다.')
   priorityNotes.push('통화메모에 적힌 대출 금리(예: 고정 2.6%)는 문서에 쓰지 않습니다. 특히 우대금리라고 적지 않습니다.')
   priorityNotes.push('매출·실적의 시점은 개업일 이후여야 합니다. 메모에 "10월까지"처럼 연도가 없거나 개업 전 연도 칸에 적혀 있으면 개업 이후의 가장 가까운 연도로 씁니다. 본문은 우리말로 쓰고 high-risk 같은 영어 단어를 섞지 않습니다.')
+  // 대표자가 청년이면 그 자격만으로 청년고용연계자금이 된다 — 직원 이전이 선행 요건인 것처럼 썼다(선데이아보, 12/23). 주민번호는 넘기지 않고 나이만 계산
+  const rrn = String(extraBiz ? '' : d.ceo_resident_number || '').replace(/\D/g, '')
+  if (rrn.length >= 7) {
+    const born = new Date(Number(('12569'.includes(rrn[6]) ? '19' : '20') + rrn.slice(0, 2)), Number(rrn.slice(2, 4)) - 1, Number(rrn.slice(4, 6))), now = new Date()
+    const age = now.getFullYear() - born.getFullYear() - (now < new Date(now.getFullYear(), born.getMonth(), born.getDate()) ? 1 : 0)
+    if (age > 18 && age < 100) priorityNotes.push(`대표자는 만 ${age}세입니다.` + (age <= 39 ? ' 청년(만 39세 이하)이라 청년고용연계자금을 대표자 자격으로 바로 신청할 수 있습니다. 직원 고용이나 4대보험 이전이 선행 요건인 것처럼 쓰지 않습니다.' : ' 청년 대표자 자격은 해당하지 않습니다.'))
+  }
   journal.자료_우선_원칙 = ['① 업로드된 서류(크레딧포유·재무제표·매출자료·사업자등록증·납세증명 등)가 있으면 그것을 기준으로 쓴다.', '② 서류가 없는 항목만 인콜일지를 믿고 쓴다. 서류와 인콜일지가 다르면 서류를 쓴다.', '③ 이 작업의 사업장과 다른 사업장의 수치를 섞지 않는다.', ...priorityNotes]
 
   const kind = AGENT_KIND_LIST.find(k => k.key === job.kind)
