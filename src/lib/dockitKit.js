@@ -1000,9 +1000,11 @@ b{font-weight:800}.ph{font-style:normal;color:#c0392b;font-weight:700}
       + '<style>' + PB_CSS + '</style></head><body class="dkdoc playbook">' + cov + pbIntro() + pbBoard(d, secs) + parts + end + '</body></html>';
   }
 
+  // 표지의 담당 컨설턴트 칸은 모든 문서에서 뺀다 (2026-12-23 대표 지시)
+  const noManager = d => { const c = d && d.cover; if (c) ['meta', 'stats'].forEach(k => { if (Array.isArray(c[k])) c[k] = c[k].filter(x => !/담당|컨설턴트/.test(String(Array.isArray(x) ? x[0] : (x && x.label) || ''))); }); return d; };
   const CSS_ID = 'dockit-css';
   function html(d, o) {
-    o = o || {}; if (d.theme === 'script') return deck(arrangeScript(d));
+    o = o || {}; noManager(d); if (d.theme === 'script') return deck(arrangeScript(d));
     const br = d.brand || {}, th = d.theme || 'diag';
     return '<!doctype html><html lang="ko" class="th-' + th + (d.accent ? ' ac-' + d.accent : '') + '"><head><meta charset="utf-8"><title>' + esc(d.fileTitle || d.docName || '') + '</title>'
       + '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1011,6 +1013,6 @@ b{font-weight:800}.ph{font-style:normal;color:#c0392b;font-weight:700}
       + '<style>@page{background:' + ({ script: '#fbfaf7', road: '#fbfefd', guide: '#fff', plan: '#fff' }[th] || '#fdfaf2') + ';@bottom-left{content:"' + esc((br.en || 'HUNDRED CONSULTANCY') + ' · ' + (d.docName || '')).replace(/"/g, '') + '"}}</style>'
       + '</head><body class="dkdoc th-' + th + '">' + cover(d) + toc(d) + A(d.sections).map((s, i) => section(s, i, d)).join('') + (d.closing ? '<section class="sec">' + '<div class="sec-h"><div class="no">★</div><div><h2>' + fm(d.closing.title) + '</h2>' + (d.closing.sub ? '<p>' + fm(d.closing.sub) + '</p>' : '') + '</div></div>' + blocks(d.closing.blocks) + '</section>' : '') + back(d) + '</body></html>';
   }
-  const api = { html, esc, fm, deck: { arrangeScript, dkKind, DK_THEME, dkArt, dkMini, bare, unq, sentences, pad, A, sayLabel, mixHex, PB_TALK, PB_ATTACK } };
+  const api = { html, noManager, esc, fm, deck: { arrangeScript, dkKind, DK_THEME, dkArt, dkMini, bare, unq, sentences, pad, A, sayLabel, mixHex, PB_TALK, PB_ATTACK } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QWDoc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

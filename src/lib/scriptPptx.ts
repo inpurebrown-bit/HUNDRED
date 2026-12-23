@@ -75,6 +75,7 @@ export async function buildScriptPptx(rawDoc: any): Promise<Buffer> {
   pres.title = plain((d.cover || {}).title || d.docName || '기관 스크립트')
   pres.company = '헌드레드컨설팅'
 
+  kit.noManager(d)
   const cover = d.cover || {}, br = d.brand || {}, back = d.back || {}
   const meta = (k: string) => (A(cover.meta).find((m: any) => new RegExp(k).test(m[0])) || [])[1] || ''
   const who = [meta('상호'), meta('대표')].filter(Boolean).join(' · ')
