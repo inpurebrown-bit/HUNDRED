@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { isTester } from '@/lib/tester'
+import AdvanceBox from './AdvanceBox'
+import type { AdvanceItem } from './advance'
 import { bizDays } from '@/lib/digStats'
 import { calcWithholding, calcSalesStructure, resignBizProration, SALES_BASE_PAY, SALES_BASE_RATE, SALES_PAY_MONTH_DAYS, type SalesPayMode, getPromo, PERF_BONUS_MIN_COUNT, OPS_FEE_RATE, OPS_PUTO_RATE, NET_RATE, currentYearMonth, buildSalesContractMap, NEW_PAY_FROM, baseSalesName, calcMonthlySubBonus, calcRefundDeductions, calcDigSalary, calcDigMonth, digLeaveDays, digUnpaidLeaveCount, DIG_BASE_SALARY, DIG_HOURLY_BASE, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
 import { v2PayFor, v2PayrollOn, V2_START, PAYROLL_V2_MONTH, V2, teamOf, OPS_V2_FROM, OPS_V2 } from '@/lib/payrollV2'
@@ -25,6 +27,7 @@ interface OpsEmployee {
   v2_total?: number          // 새 보수 세전 합계(기본급·성과급·시상금 포함) — 명세서·손익이 읽는다
   fee_details?: OpsFeeDetail[]
   awards: AwardItem[]
+  advances?: AdvanceItem[]   // 가불 — 실지급액에서만 뺀다
 }
 
 interface AwardItem { reason: string; amount: number }
@@ -35,6 +38,7 @@ interface SalesEmployee {
   contract_count: number
   performance_bonus: number
   awards: AwardItem[]
+  advances?: AdvanceItem[]   // 가불 — 실지급액에서만 뺀다
   pay_mode?: SalesPayMode   // 이번 달 지급 방식: 'base7'(160만+7%) | 'all'(올인센) — 매달 직접 선택
   base_pay?: number         // 기본급(기본 160만원)
   work_days?: number        // 일할 근무일수(1~30, 비우면 30일)
@@ -54,6 +58,7 @@ interface DigEmployee {
   resign_date?: string    // 퇴사일 (일할계산용)
   leave_days?: string[]   // 휴무일 (그 달 가장 이른 하루는 유급, 나머지는 무급 → 일할 공제)
   awards: AwardItem[]
+  advances?: AdvanceItem[]   // 가불 — 실지급액에서만 뺀다
 }
 
 interface OtherCostItem { label: string; amount: number }
@@ -229,7 +234,7 @@ function PayRow({
 // ─── 관리팀 직원 카드 ─────────────────────────────────────
 
 function OpsCard({
-  emp, idx, ym, totalRev, onChange, onRemove, onAddAward, onUpdateAward, onRemoveAward,
+  emp, idx, ym, totalRev, onChange, onRemove, onAddAward, onUpdateAward, onRemoveAward, onAdvance,
 }: {
   emp: OpsEmployee; idx: number; ym: string; totalRev: number
   onChange: (i: number, f: keyof OpsEmployee, v: string) => void
@@ -237,6 +242,7 @@ function OpsCard({
   onAddAward: (i: number) => void
   onUpdateAward: (ei: number, ai: number, f: keyof AwardItem, v: string) => void
   onRemoveAward: (ei: number, ai: number) => void
+  onAdvance: (i: number, v: AdvanceItem[]) => void
 }) {
   const c = calcOps(emp, ym, totalRev)
   return (
@@ -316,6 +322,7 @@ function OpsCard({
             </div>
           ))}
         </div>
+        <AdvanceBox list={emp.advances} after={c.after} yearMonth={ym || ''} onChange={v => onAdvance(idx, v)} />
       </div>
     </div>
   )
@@ -324,7 +331,7 @@ function OpsCard({
 // ─── 영업팀 직원 카드 ─────────────────────────────────────
 
 function SalesCard({
-  emp, idx, yearMonth, onChange, onPatch, onRemove, onAddAward, onUpdateAward, onRemoveAward,
+  emp, idx, yearMonth, onChange, onPatch, onRemove, onAddAward, onUpdateAward, onRemoveAward, onAdvance,
 }: {
   emp: SalesEmployee; idx: number; yearMonth: string
   onChange: (i: number, f: keyof Omit<SalesEmployee, 'awards'>, v: string) => void
@@ -333,6 +340,7 @@ function SalesCard({
   onAddAward: (i: number) => void
   onUpdateAward: (ei: number, ai: number, f: keyof AwardItem, v: string) => void
   onRemoveAward: (ei: number, ai: number) => void
+  onAdvance: (i: number, v: AdvanceItem[]) => void
 }) {
   const c = calcSales(emp, yearMonth)
   const resignedNow = !!emp.resign_date && emp.resign_date.slice(0, 7) === yearMonth
@@ -483,6 +491,7 @@ function SalesCard({
             </div>
           ))}
         </div>
+        <AdvanceBox list={emp.advances} after={c.after} yearMonth={yearMonth} onChange={v => onAdvance(idx, v)} />
 
         {/* 비고: 이렇게 계산된 이유 */}
         <div className="pt-2">
@@ -539,7 +548,7 @@ function DigLeaveRow({ emp, idx, yearMonth, onLeave }: { emp: DigEmployee; idx: 
 }
 
 function DigCard({
-  emp, idx, yearMonth, onChange, onLeave, onRemove, onAddAward, onUpdateAward, onRemoveAward,
+  emp, idx, yearMonth, onChange, onLeave, onRemove, onAddAward, onUpdateAward, onRemoveAward, onAdvance,
 }: {
   emp: DigEmployee; idx: number; yearMonth: string
   onLeave: (i: number, days: string[]) => void
@@ -548,6 +557,7 @@ function DigCard({
   onAddAward: (i: number) => void
   onUpdateAward: (ei: number, ai: number, f: keyof AwardItem, v: string) => void
   onRemoveAward: (ei: number, ai: number) => void
+  onAdvance: (i: number, v: AdvanceItem[]) => void
 }) {
   const c = calcDig(emp, yearMonth)
   return (
@@ -616,6 +626,7 @@ function DigCard({
             </div>
           ))}
         </div>
+        <AdvanceBox list={emp.advances} after={c.after} yearMonth={yearMonth} onChange={v => onAdvance(idx, v)} />
       </div>
     </div>
   )
@@ -1243,9 +1254,9 @@ export default function PayrollTab() {
       }
     } else {
       // 새 달: 직원 명단·기본급만 이어받고 매출·시상금·성과급은 비운 상태로 시작
-      const rOps   = opsEmps.map(e => ({ ...e, fee_revenue: 0, puto_revenue: 0, performance_bonus: 0, monthly_sub_bonus: 0, awards: [], fee_details: [] }))
-      const rSales = salesEmps.map(e => ({ ...e, contract_revenue: 0, contract_count: 0, performance_bonus: 0, awards: [], pay_mode: undefined, work_days: undefined, memo: '' }))
-      const rDig   = digEmps.map(e => ({ ...e, approved_count: 0, awards: [], leave_days: [] }))
+      const rOps   = opsEmps.map(e => ({ ...e, fee_revenue: 0, puto_revenue: 0, performance_bonus: 0, monthly_sub_bonus: 0, awards: [], advances: [], fee_details: [] }))
+      const rSales = salesEmps.map(e => ({ ...e, contract_revenue: 0, contract_count: 0, performance_bonus: 0, awards: [], advances: [], pay_mode: undefined, work_days: undefined, memo: '' }))
+      const rDig   = digEmps.map(e => ({ ...e, approved_count: 0, awards: [], advances: [], leave_days: [] }))
       setOpsEmps(rOps); setSalesEmps(rSales); setDigEmps(rDig)
       if (yearMonth === thisMonth()) await autoLoad(rOps, rSales, costs, rDig)
       else {
@@ -1463,7 +1474,8 @@ export default function PayrollTab() {
             const contracts: Array<{ company: string; amount: number; weight: number; date: string }> = matched ? salesContractMap[matched] : []
             return (
               <div key={i}>
-                <SalesCard emp={emp} idx={i} yearMonth={yearMonth}
+                <SalesCard onAdvance={(i, v) => { editedRef.current = true; setSalesEmps(prev => prev.map((x, j) => (j === i ? { ...x, advances: v } : x))) }}
+              emp={emp} idx={i} yearMonth={yearMonth}
                   onChange={updateSales} onPatch={patchSales} onRemove={removeSales}
                   onAddAward={addAward} onUpdateAward={updateAward} onRemoveAward={removeAward} />
                 {empName && (emp.v2?.entries?.length ?? 0) > 0 && (
@@ -1534,7 +1546,8 @@ export default function PayrollTab() {
           </div>
 
           {opsEmps.map((emp, i) => (
-            <OpsCard key={i} emp={emp} idx={i} ym={yearMonth} totalRev={(revTotals?.sales || 0) + (revTotals?.ops || 0) + (revTotals?.opsContract || 0)} onChange={updateOps} onRemove={removeOps}
+            <OpsCard onAdvance={(i, v) => { editedRef.current = true; setOpsEmps(prev => prev.map((x, j) => (j === i ? { ...x, advances: v } : x))) }}
+              key={i} emp={emp} idx={i} ym={yearMonth} totalRev={(revTotals?.sales || 0) + (revTotals?.ops || 0) + (revTotals?.opsContract || 0)} onChange={updateOps} onRemove={removeOps}
               onAddAward={addOpsAward} onUpdateAward={updateOpsAward} onRemoveAward={removeOpsAward} />
           ))}
 
@@ -1595,7 +1608,8 @@ export default function PayrollTab() {
           </div>
 
           {digEmps.map((emp, i) => (
-            <DigCard key={i} emp={emp} idx={i} yearMonth={yearMonth} onChange={updateDig} onLeave={updateDigLeave} onRemove={removeDig}
+            <DigCard onAdvance={(i, v) => { editedRef.current = true; setDigEmps(prev => prev.map((x, j) => (j === i ? { ...x, advances: v } : x))) }}
+              key={i} emp={emp} idx={i} yearMonth={yearMonth} onChange={updateDig} onLeave={updateDigLeave} onRemove={removeDig}
               onAddAward={addDigAward} onUpdateAward={updateDigAward} onRemoveAward={removeDigAward} />
           ))}
 

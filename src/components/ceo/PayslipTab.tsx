@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { bizDays } from '@/lib/digStats'
+import { advanceSum, type AdvanceItem } from './advance'
 import { calcSalesStructure, SALES_PAY_MONTH_DAYS, type SalesPayMode, getPromo, PROMO_TIERS, PERF_BONUS_MIN_COUNT, PERF_BONUS_RATE, INCOME_TAX_RATE, LOCAL_TAX_RATE, calcWithholding, calcDigMonth, digLeaveDays, OPS_FEE_RATE, OPS_PUTO_RATE, currentYearMonth, buildSalesContractMap, calcRefundDeductions, DIG_BASE_SALARY, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
 import { v2PayFor, V2, isStartMember } from '@/lib/payrollV2'
 
@@ -55,6 +56,7 @@ interface EmpFinancial {
   allowance_details: AllowanceDetail[]
   deduction: number
   refund_companies: string
+  advances?: AdvanceItem[]   // 가불 — 실지급액에서만 뺀다
   memo?: string              // 비고(계산 사유)
 }
 
@@ -166,6 +168,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
   const isSales = emp.team === 'sales'
   const isDig   = emp.team === 'dig'
   const { beforeTax, incomeTax, localTax, actualPay } = isSales ? salesCalc : isDig ? digCalc : opsCalc
+  const advances = advanceSum(financial.advances)
 
   return (
     <div
@@ -228,7 +231,8 @@ function PayslipDocument({ emp, financial, yearMonth }: {
           </div>
           <div className="rounded-2xl px-4 py-3.5 text-white" style={{ background: 'linear-gradient(135deg,#0e2446,#0a1b36)' }}>
             <p className="text-[11.5px] text-white/65 font-semibold">실지급액</p>
-            <p className="text-[21px] font-black tabular-nums mt-0.5" style={{ color: '#E8D080' }}>{fmt(actualPay)}원</p>
+            <p className="text-[21px] font-black tabular-nums mt-0.5" style={{ color: '#E8D080' }}>{fmt(actualPay - advances)}원</p>
+            {advances > 0 && <p className="text-[10.5px] text-white/60">가불 {fmt(advances)}원 뺀 금액</p>}
           </div>
         </div>
 
@@ -463,10 +467,23 @@ function PayslipDocument({ emp, financial, yearMonth }: {
             <td className={tdN + ' text-red-600 font-black'}>-{fmt(incomeTax + localTax)}</td>
           </tr>
 
+          {/* 가불 */}
+          {advances > 0 && (
+            <tr>
+              <td className={tdL + ' text-red-700'}>가불 공제</td>
+              <td className={tdV + ' text-red-600'}>
+                {(financial.advances || []).filter(a => a.amount > 0).map((a, i) => (
+                  <div key={i}>{a.date.slice(5).replace('-', '/')} {a.memo || '가불'} {fmt(a.amount)}원</div>
+                ))}
+              </td>
+              <td className={tdN + ' text-red-700 font-semibold'}>-{fmt(advances)}</td>
+            </tr>
+          )}
+
           {/* 실지급액 */}
           <tr style={{ background: 'linear-gradient(135deg,#0e2446,#0a1b36)' }}>
             <td colSpan={2} className="px-4 py-3.5 text-[14px] font-black text-white">실지급액</td>
-            <td className="px-4 py-3.5 text-[18px] font-black text-right tabular-nums" style={{ color: '#E8D080' }}>{fmt(actualPay)}원</td>
+            <td className="px-4 py-3.5 text-[18px] font-black text-right tabular-nums" style={{ color: '#E8D080' }}>{fmt(actualPay - advances)}원</td>
           </tr>
         </tbody>
       </table>
@@ -756,6 +773,13 @@ export default function PayslipTab() {
             }
           }
         }
+      }
+
+      // 가불은 월 정산 카드에 적은 그대로 가져온다
+      for (const emp of employees) {
+        const list: any[] = (emp.team === 'sales' ? emps?.sales_employees : emp.team === 'dig' ? emps?.dig_employees : opsList) || []
+        const m = list.find((e: any) => e.name && (emp.name === e.name || emp.name.includes(e.name) || e.name.includes(emp.name)))
+        updates[emp.id] = { ...(updates[emp.id] || {}), advances: m?.advances || [] }
       }
 
       // ── 환불 공제 자동 집계 ──────────────────────────────────

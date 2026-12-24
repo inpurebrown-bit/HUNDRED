@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
           if (!hit) incList.push({ ...o })
           else {
             if (!(hit.awards || []).length && (o.awards || []).length) hit.awards = o.awards
+            if (!(hit.advances || []).length && (o.advances || []).length) hit.advances = o.advances
             if (!(hit.leave_days || []).length && (o.leave_days || []).length) hit.leave_days = o.leave_days
           }
         }
