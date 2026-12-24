@@ -18,7 +18,7 @@ export interface Assumptions {
 }
 
 export const DEFAULT_ASM: Assumptions = {
-  opsBase: 2000000, digBase: 2100000, chiefRate: 0.05, taxRate: 0.10,
+  opsBase: 1500000, digBase: 2100000, chiefRate: 0.05, taxRate: 0.10,
   rent: 1050000, extraInterest: 217000, card: 3000000, living: 650000,
   marry: 3000000, expand: 4000000,
 }

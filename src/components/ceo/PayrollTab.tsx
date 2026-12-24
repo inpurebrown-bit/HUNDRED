@@ -643,7 +643,7 @@ export default function PayrollTab() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
 
   const [opsEmps, setOpsEmps] = useState<OpsEmployee[]>([
-    { ...defaultOps(), name: '김윤지', base_salary: 2_000_000 },
+    { ...defaultOps(), name: '김윤지', base_salary: 1_500_000 },
   ])
   const [salesEmps, setSalesEmps] = useState<SalesEmployee[]>([])
   const [digEmps, setDigEmps] = useState<DigEmployee[]>([])
