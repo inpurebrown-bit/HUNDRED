@@ -760,7 +760,8 @@ export default function PayslipTab() {
 
       // ── 환불 공제 자동 집계 ──────────────────────────────────
       // ops-cases 중 해당 월 환불완료 건 → 담당자별 공제금액/업체명 수집
-      const refundCaseList: any[] = refundJson.cases || []
+      // 2026-12 급여부터는 환불이 매출에서 빠지면서 인센·총 매출 5%가 줄어든다 — 환불액을 공제로 또 빼지 않는다
+      const refundCaseList: any[] = yearMonth >= '2026-12' ? [] : (refundJson.cases || [])
       const refundByOpsUser: Record<string, { totalAmt: number; companies: string[] }> = {}
       const refundBySalesUser: Record<string, { totalCount: number; totalRevenue: number; companies: string[] }> = {}
 

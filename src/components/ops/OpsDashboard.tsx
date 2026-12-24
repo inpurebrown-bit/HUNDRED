@@ -22,6 +22,7 @@ import ConsultingReportTab from './ConsultingReportTab'
 import PatentList from './PatentList'
 import OpsMoneyReport from './OpsMoneyReport'
 import RefundTab from './RefundTab'
+import RecontractBox from './RecontractBox'
 import AgentCommandPanel from './AgentCommandPanel'
 import SupportMatch from '@/components/ops/SupportMatch'
 import { ContractModal } from '@/components/sales/InCallTableView'
@@ -1167,6 +1168,11 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── 환불 업체 재계약 ── */}
+      {REFUND_STAGE_KEYS.has(local.progress_stage) && (userRole === 'ceo' || userRole === 'ops') && (
+        <RecontractBox caseId={c.id} company={d.company || c.customers?.details?.company || c.customers?.name || ''} defaultFee={String(c.customers?.details?.contract_fee || d.contract_amount_vat || '')} />
       )}
 
       {/* ── CEO 승인 대기 배너 ── */}

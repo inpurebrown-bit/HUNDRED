@@ -166,10 +166,10 @@ export async function GET(req: NextRequest) {
   // refund_month 필터: 급여명세서에서 해당 월 환불완료 케이스만 조회
   const refundMonth = req.nextUrl.searchParams.get('refund_month')
   if (refundMonth) {
-    cases = cases.filter(c =>
-      c.details?.refund_completed === true &&
-      c.details?.refund_completed_at === refundMonth
-    )
+    // 재계약한 업체의 예전 환불 기록(refund_history)도 그 달 명세서에 남긴다
+    cases = cases.flatMap(c => [c.details, ...(c.details?.refund_history || []).map((h: any) => ({ ...c.details, ...h }))]
+      .filter((x: any) => x?.refund_completed === true && x?.refund_completed_at === refundMonth)
+      .map((x: any) => ({ ...c, details: x })))
   }
 
   // 전화번호 목록으로 customers 테이블 일괄 조회
