@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import kb from '@/lib/policyKnowledge.json'
+import { mssFor } from '@/lib/mss'
 
 export const maxDuration = 120
 
@@ -224,6 +225,8 @@ ${company}
       parts.push({ text: `[담당자가 직접 입력한 정보]\n${extras.map(e => `- ${e.label}: ${e.value}`).join('\n')}\n(금액은 담당자 입력 그대로이며 별도 증빙 없음)` })
     }
     parts.push({ text: buildKbBlock(incall) })
+    // 중기부 2026년 지원사업 안내서에서 이 업체에 맞는 사업 (2026-12-24)
+    parts.push({ text: mssFor(JSON.stringify(incall || {})) })
     if (research?.text) parts.push({ text: `[웹 조사 자료]\n${research.text}` })
 
     const missing: string[] = [...(absent || [])]
