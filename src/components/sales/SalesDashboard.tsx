@@ -783,7 +783,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
     !c.details?.is_cancelled &&
     ((c as any).details?.contract_date || '').slice(0, 7) === thisMonth
   )
-  const thisMonthTotalRevenue = thisMonthRevenue.reduce((sum, c) => sum + pNum((c as any).details?.my_revenue), 0) + extraRevenueSum((customers as any[]).filter(c => !isNewModel(c)), thisMonth)
+  const thisMonthTotalRevenue = thisMonthRevenue.reduce((sum, c) => sum + pNum((c as any).details?.my_revenue), 0) + extraRevenueSum(customers as any[], thisMonth)
   const thisMonthTotalPaid    = thisMonthRevenue.reduce((sum, c) => sum + pNum((c as any).details?.payment_amount), 0)
   // 환불 차감 (단일 소스: payrollCalc.calcRefundDeductions)
   const thisMonthRefunds = calcRefundDeductions(customers, thisMonth)
@@ -800,7 +800,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
   // 전체 합계
   const totalRevenue = revenueCustomers
     .filter(c => !c.details?.is_cancelled)
-    .reduce((sum, c) => sum + pNum((c as any).details?.my_revenue), 0) + extraRevenueSum((customers as any[]).filter(c => !isNewModel(c)))
+    .reduce((sum, c) => sum + pNum((c as any).details?.my_revenue), 0) + extraRevenueSum(customers as any[])
   const cancelledCount = revenueCustomers.filter(c => c.details?.is_cancelled).length
 
   // 월별 그룹 (계약일 기준 내림차순)

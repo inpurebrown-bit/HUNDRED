@@ -62,7 +62,7 @@ export function calcWithholding(before: number): { incomeTax: number; localTax: 
   return { incomeTax, localTax, tax: incomeTax + localTax, after: gross - incomeTax - localTax }
 }
 
-import { v2PayrollOn, balanceV2On } from './payrollV2'
+import { v2PayrollOn, balanceV2On, isNewModel } from './payrollV2'
 import { baseName } from './personName'
 
 // ── 실시간 영업팀 계약 집계 ───────────────────────────────
@@ -220,6 +220,7 @@ export function calcExtraCounts(customers: any[], yearMonth: string, opts: { ski
       const w = parseFloat(String(e?.weight ?? 0)) || 0
       if (w <= 0) continue
       if (String(e?.date || '').slice(0, 7) !== yearMonth) continue
+      if (balanceV2On(yearMonth)) continue   // 12월부터 잔금은 영업 실적(개수·매출)이 아니다 — 급여의 잔금 10%는 payrollV2 가 따로 계산 (대표 지시)
       out.push({
         name: baseSalesName(c.details?.sales_user_name || c.sales_user_name),
         weight: w,
@@ -235,15 +236,27 @@ export function calcExtraCounts(customers: any[], yearMonth: string, opts: { ski
   return out
 }
 
-/** 추가 입금(잔금 등)의 매출 금액 합계. yearMonth 없으면 전체 기간, name 있으면 그 직원 것만 */
+/**
+ * 계약 선금(my_revenue) 외에 영업 매출에 더할 금액. yearMonth 없으면 전체 기간, name 있으면 그 직원 것만.
+ * 영업 총매출 = 선금 + 인증 (대표 지시 2026-12-24). 12월 이후 입금한 잔금은 더하지 않는다.
+ */
 export function extraRevenueSum(customers: any[], yearMonth?: string, name?: string): number {
   let sum = 0
   for (const c of customers || []) {
-    const list = c?.details?.extra_counts
-    if (!Array.isArray(list)) continue
+    const list = Array.isArray(c?.details?.extra_counts) ? c.details.extra_counts : []
+    const certs = Array.isArray(c?.details?.cert_upsells) ? c.details.cert_upsells : []
+    if (!list.length && !certs.length) continue
     const owner = baseSalesName(c.details?.sales_user_name || c.sales_user_name)
     if (name && !(owner === name || name.includes(owner) || owner.includes(name))) continue
+    // 영업이 다시 받아 온 인증 매출 (관리팀이 직접 친 건 'ops' 는 제외)
+    for (const u of certs) {
+      const d = String(u?.date || '')
+      if (u?.by === 'ops' || !balanceV2On(d) || (yearMonth && d.slice(0, 7) !== yearMonth)) continue
+      sum += parseFloat(String(u?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0
+    }
+    if (isNewModel(c)) continue   // 새 구조 잔금은 영업 실적에 넣지 않는다
     for (const e of list) {
+      if (balanceV2On(String(e?.date || ''))) continue
       if (!((parseFloat(String(e?.weight ?? 0)) || 0) > 0)) continue
       if (yearMonth && String(e?.date || '').slice(0, 7) !== yearMonth) continue
       sum += parseFloat(String(e?.amount ?? 0).replace(/[^0-9.-]/g, '')) || 0

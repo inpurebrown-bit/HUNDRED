@@ -809,7 +809,7 @@ function PayRateSubView() {
         }
         if (c.status === 'contracted') {
           for (const ex of (Array.isArray(c.details?.extra_counts) ? c.details.extra_counts : [])) {
-            if (String(ex?.date || '').slice(0, 7) !== month) continue
+            if (String(ex?.date || '').slice(0, 7) !== month || balanceV2On(month)) continue
             const w = parseFloat(String(ex?.weight ?? 0)) || 0
             if (w <= 0) continue
             byPerson[name] = (byPerson[name] || 0) + w
