@@ -126,6 +126,12 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   priorityNotes.push('분쟁·환불·법률 이슈는 상대방이 분명히 적힌 것만 씁니다. 광고대행·렌탈·월 관리비 계약처럼 분쟁이라고 적혀 있지 않은 거래를 분쟁에 끼워 넣지 않습니다. 언급은 "이전 컨설팅 업체와의 분쟁 건은 참고하고 있습니다" 정도의 짧은 한 문장만 하고, 별도 항목·카드·STEP·솔루션으로 만들지 않습니다. 이전 컨설팅 업체 분쟁이 기록에 있으면 그 한 문장은 본문에 한 번 넣습니다. 주의·금지 사항 칸에도 광고대행사 이야기를 넣지 않습니다. 해결·대응·법적 정비·환불을 도와주겠다는 표현은 쓰지 않습니다.')
   priorityNotes.push('결과를 장담하는 수치(이자 몇 % 절감, 예상 금리, 신용점수 상승 확정)는 쓰지 않고 "~을 검토합니다"처럼 씁니다. 대전·광주·대구·부산·인천·울산·세종은 도(충남 등)를 앞에 붙이지 않습니다.')
   priorityNotes.push('보증서가 붙은 대출은 본문·요약에서도 "○○은행 대출 ○○만원(○○보증재단 ○○만원 보증)"으로 씁니다. 재단이 그 대출 금액을 빌려준 것처럼 쓰지 않습니다.')
+  // 컨설팅 기간은 계약일 기준 1년 — 작성일 기준으로 잡지 않는다 (2026-12-24 대표 지시)
+  const cdate = String(cu?.details?.contract_date || oc.details?.contract_date || '').slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cdate)) {
+    const end = new Date(cdate + 'T00:00:00Z'); end.setUTCFullYear(end.getUTCFullYear() + 1); end.setUTCDate(end.getUTCDate() - 1)
+    priorityNotes.push(`컨설팅 기간을 적는다면 반드시 계약일 기준 "${cdate} ~ ${end.toISOString().slice(0, 10)}" 입니다. 작성일(오늘)을 시작일로 쓰지 않습니다.`)
+  } else priorityNotes.push('계약일이 확인되지 않아 컨설팅 기간 칸은 문서에 넣지 않습니다.')
   priorityNotes.push('통화메모에 적힌 대출 금리(예: 고정 2.6%)는 문서에 쓰지 않습니다. 특히 우대금리라고 적지 않습니다.')
   priorityNotes.push('매출·실적의 시점은 개업일 이후여야 합니다. 메모에 "10월까지"처럼 연도가 없거나 개업 전 연도 칸에 적혀 있으면 개업 이후의 가장 가까운 연도로 씁니다. 본문은 우리말로 쓰고 high-risk 같은 영어 단어를 섞지 않습니다.')
   // 대표자가 청년이면 그 자격만으로 청년고용연계자금이 된다 — 직원 이전이 선행 요건인 것처럼 썼다(선데이아보, 12/23). 주민번호는 넘기지 않고 나이만 계산
@@ -180,7 +186,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     deliver_to: toAdmin ? 'admin' : 'customer',
     ...(toAdmin ? { deliver_note: '고객 방에 보내지 않는다. 다 만들면 관리팀방에 코멘트(제작 완료 안내 + 어떻게 썼는지·알아둘 점)와 함께 파일을 올리고, PATCH action posted 로 알린다. 고객 방 전달은 관리팀 직원이 한다.' } : {}),
     ...(lessons ? { script_lessons: lessons } : {}),
-    ...(job.draft?.version ? { version: job.draft.version, version_label: job.draft.version === 'rich' ? '풍부형(내용이 많은 업체)' : '부실형(내용이 적은 업체)', version_reason: job.draft.version_reason || '', version_note: '비밀사이트 13·14번 만들기 전에 "13·14번 버전"을 이 값(lite=부실형, rich=풍부형)으로 고른다.' } : {}),
+    ...(job.draft?.version ? { version: job.draft.version, version_reason: job.draft.version_reason || '', version_note: '비밀사이트 13·14번 만들기 전에 "13·14번 버전"을 이 값(lite=부실형, rich=풍부형)으로 고른다. 버전 이름(부실형·풍부형)은 내부용이라 문서 표지·본문·파일명 어디에도 쓰지 않는다.' } : {}),
     job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
     company: extraBiz ? { doc_name: extraBiz.name || '', business_name: extraBiz.name || '', name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: extraBiz.ceo || '', phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '' } : {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)

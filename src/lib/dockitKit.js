@@ -1001,7 +1001,15 @@ b{font-weight:800}.ph{font-style:normal;color:#c0392b;font-weight:700}
   }
 
   // 표지의 담당 컨설턴트 칸은 모든 문서에서 뺀다 (2026-12-23 대표 지시)
-  const noManager = d => { const c = d && d.cover; if (c) ['meta', 'stats'].forEach(k => { if (Array.isArray(c[k])) c[k] = c[k].filter(x => !/담당|컨설턴트/.test(String(Array.isArray(x) ? x[0] : (x && x.label) || ''))); }); return d; };
+  // 내부 구분 이름(부실형·풍부형)은 고객 문서에 남기지 않는다 (2026-12-24 대표 지시)
+  const INNER = /(부실형|풍부형)\s*(\([^)]*\))?\s*(버전)?/g;
+  const noInner = v => {
+    if (typeof v === 'string') return v.replace(INNER, '').trim() === v.trim() ? v : v.replace(INNER, '').replace(/\s{2,}/g, ' ').trim();
+    if (Array.isArray(v)) { for (let i = v.length - 1; i >= 0; i--) { if (typeof v[i] === 'string' && v[i].length < 30 && /부실형|풍부형/.test(v[i])) v.splice(i, 1); else v[i] = noInner(v[i]); } return v; }
+    if (v && typeof v === 'object') for (const k of Object.keys(v)) v[k] = noInner(v[k]);
+    return v;
+  };
+  const noManager = d => { noInner(d); const c = d && d.cover; if (c) ['meta', 'stats'].forEach(k => { if (Array.isArray(c[k])) c[k] = c[k].filter(x => !/담당|컨설턴트/.test(String(Array.isArray(x) ? x[0] : (x && x.label) || ''))); }); return d; };
   const CSS_ID = 'dockit-css';
   function html(d, o) {
     o = o || {}; noManager(d); if (d.theme === 'script') return deck(arrangeScript(d));
