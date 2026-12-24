@@ -36,7 +36,8 @@ export function printIncall(data: PrintIncallData) {
     const rows = sec.fields.map(f => {
       const val = (f.value || '').toString().trim()
       const display = val ? val.replace(/\n/g, '<br/>') : ''
-      return `<div class="frow${val ? '' : ' empty'}">
+      const long = val.length > 14 || val.includes('\n')
+      return `<div class="frow${val ? '' : ' empty'}${long ? ' wide' : ''}">
         <span class="flabel">${f.label}</span>
         <span class="fval">${display || '<span class="dash">—</span>'}</span>
       </div>`
@@ -166,7 +167,8 @@ export function printIncall(data: PrintIncallData) {
       grid-template-columns: 58px 1fr;
       border-bottom: 1px solid #f3f4f6;
     }
-    .frow:last-child { border-bottom: none; }
+    .sec-body { display: grid; grid-template-columns: 1fr 1fr; }
+    .frow.wide, .sec-body > .frow:only-child { grid-column: 1 / -1; }
     .frow.empty .fval { opacity: .38; }
     .flabel {
       padding: 3.5px 7px;
@@ -230,7 +232,7 @@ export function printIncall(data: PrintIncallData) {
     @media print { .print-btn { display: none !important; } }
   </style>
 </head>
-<body>
+<body><div id="sheet">
   <div class="top">
     <div class="top-left">
       <span class="top-badge">인콜일지</span>
@@ -256,10 +258,35 @@ export function printIncall(data: PrintIncallData) {
       </div>
     </div>
   </div>
-</body></html>`
+</div></body></html>`
 
   const w = window.open('', '_blank', 'width=940,height=1080')
-  if (w) { w.document.write(html); w.document.close() }
+  if (w) {
+    w.document.write(html); w.document.close()
+    fitOnePage(w.document)
+    w.document.fonts?.ready.then(() => fitOnePage(w.document))
+  }
+}
+
+/** 인쇄가 A4 한 장을 넘지 않게: 줄여서 맞추고, 그래도 넘치면 오래된 통화 메모부터 뺀다 (2026-12-24) */
+export function fitOnePage(doc: Document) {
+  const sheet = doc.getElementById('sheet') as HTMLElement | null
+  if (!sheet) return
+  const W = 718, H = 1040   // A4 세로, 여백 8/10mm 를 뺀 크기(px)
+  let z = 1
+  const tall = () => { sheet.style.zoom = String(z); sheet.style.width = W / z + 'px'; return sheet.offsetHeight * z > H }
+  const shrink = (min: number) => { while (tall() && z > min) z = Math.round((z - 0.02) * 100) / 100 }
+  shrink(0.72)
+  let cut = 0
+  while (tall()) {
+    const list = sheet.querySelectorAll('.right-col .tl')
+    if (list.length <= 3) break
+    list[list.length - 1].remove(); cut++
+    let note = doc.getElementById('tl-cut')
+    if (!note) { note = doc.createElement('div'); note.id = 'tl-cut'; note.className = 'tl-empty'; sheet.querySelector('.right-col .panel-block:last-child')?.appendChild(note) }
+    note.textContent = `이전 메모 ${cut}건은 CRM에서 확인`
+  }
+  shrink(0.4)
 }
 
 /** 고객 데이터 → 인콜일지 섹션 배열로 변환 */
