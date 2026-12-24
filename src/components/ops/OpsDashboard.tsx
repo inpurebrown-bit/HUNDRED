@@ -809,6 +809,25 @@ function BalanceOps({ customerId, details }: { customerId: string; details: Reco
   )
 }
 
+// 환불완료 처리 — 실제 송금액을 넣으면 그 금액만큼 차감한다 (대표와 조정해 금액이 달라질 수 있음, 2026-12-24)
+function RefundAmountBox({ initial, expected, button, onSubmit }: { initial: number; expected: number; button: string; onSubmit: (gross: number) => void }) {
+  const [v, setV] = useState(initial > 0 ? initial.toLocaleString('ko-KR') : '')
+  return (
+    <div className="space-y-1.5">
+      {expected > 0 && <p className="text-[11px] text-rose-600">환불·정산 계산액: <b>{expected.toLocaleString('ko-KR')}원</b></p>}
+      <label className="block text-[11px] text-rose-700 font-bold">실제 환불 송금액 (부가세 포함)
+        <input inputMode="numeric" value={v} placeholder="실제로 보낸 금액"
+          onChange={e => { const n = e.target.value.replace(/[^0-9]/g, ''); setV(n ? Number(n).toLocaleString('ko-KR') : '') }}
+          className="mt-1 w-full border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs bg-white font-normal text-gray-800" />
+      </label>
+      <button type="button" onClick={() => { if (!v) { alert('실제 환불 송금액을 입력해 주세요 (돌려준 돈이 없으면 0)'); return } onSubmit(Number(v.replace(/,/g, ''))) }}
+        className="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors">
+        {button}
+      </button>
+    </div>
+  )
+}
+
 export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; onSave: (id: string, patch: Record<string, any>) => void; userRole?: string; userName?: string }) {
   const [local, setLocal] = useState<OpsCase>({ ...c })
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>('진행현황')
@@ -988,40 +1007,46 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
     handleStageChange('서류받는중')
   }
 
-  async function handleRefundComplete() {
+  async function handleRefundComplete(paidGross: number) {
     const company    = d.company || c.customers?.details?.company || c.customers?.name || '—'
-    // 환불·정산 탭에서 계산한 반환액(공급가)이 있으면 그 금액을 매출·급여 차감액으로 쓴다
-    const calcAmt    = Number(d.refund_calc?.refundSupply)
-    const feeAmt     = Number.isFinite(calcAmt) && d.refund_calc?.refundSupply !== undefined ? calcAmt : (parseFloat(String(d.fee_amount || '0').replace(/[^0-9.]/g, '')) || 0)
-    const fmtFee     = feeAmt > 0 ? feeAmt.toLocaleString('ko-KR') + '원' : '—'
-    const kstNow     = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' })
-    const kstMonth   = kstNow.slice(0, 7)
-    const salesUser  = d.sales_user_name || c.customers?.details?.sales_user_name || ''
-    // 원계약 가중치: 착수금 기준
-    const payAmt     = parseFloat(String(c.customers?.details?.payment_amount || d.payment_amount || '0').replace(/[^0-9.]/g, ''))
-    const vatInc     = c.customers?.details?.vat_included
+    const cd         = (c.customers?.details || {}) as Record<string, any>
+    const num        = (v: any) => parseFloat(String(v || '0').replace(/[^0-9.]/g, '')) || 0
+    const month      = d.refund_completed_at || new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 7)
+    const salesUser  = d.refund_sales_user || d.sales_user_name || cd.sales_user_name || ''
+    const payAmt     = num(cd.payment_amount || d.payment_amount)
+    const vatInc     = cd.vat_included
     const contractW  = contractWeight(payAmt, vatInc)  // 계약 당시 가중치
-    // 영업팀 차감은 환불·정산 계산액이 아니라 받은 금액 전액(부가세 제외) — 2026-11-30 대표 지시
-    const salesAmt   = Number(String(c.customers?.details?.net_paid || '0').replace(/[^0-9]/g, '')) || (vatInc === false ? payAmt : Math.round(payAmt / 1.1))
-    const contractMonth = (c.customers?.details?.contract_date || c.created_at || '').slice(0, 7)
-    const isSameMonth = contractMonth === kstMonth
+    // 받은 금액(부가세 제외) = 선금 + 잔금
+    const extras     = (Array.isArray(cd.extra_counts) ? cd.extra_counts : []).reduce((s: number, e: any) => s + num(e?.amount), 0)
+    const received   = (num(cd.net_paid) || (vatInc === false ? payAmt : Math.round(payAmt / 1.1))) + extras
+    // 차감은 실제 송금액 기준 — 영업·관리 공통 (2026-12-24 대표 지시)
+    let supply       = vatInc === false ? paidGross : Math.round(paidGross / 1.1)
+    if (received > 0) supply = Math.min(supply, received)
+    const full       = received <= 0 || supply >= received - 10
+    const weight     = supply <= 0 ? 0 : full || received <= 0 ? contractW : Math.max(0.01, Math.round(contractW * supply / received * 100) / 100)
+    const contractMonth = (cd.contract_date || c.created_at || '').slice(0, 7)
+    const isSameMonth = contractMonth === month
+    // 같은 달에 일부만 돌려주면 계약 매출은 남기고 돌려준 만큼만 뺀다
+    const keep       = isSameMonth && !full
+    const deduct     = (keep || !isSameMonth) && !!salesUser && supply > 0
 
     const ok = window.confirm(
-      `[환불완료 처리]\n\n업체: ${company}\n환불·정산 반환액(관리팀, 부가세 제외): ${fmtFee}\n영업팀 차감(받은 금액 전액): ${salesAmt.toLocaleString('ko-KR')}원 · -${contractW}개\n원계약 월: ${contractMonth || '미상'}\n\n환불완료 처리하시겠습니까?`
+      `[환불완료 처리]\n\n업체: ${company}\n실제 송금액: ${paidGross.toLocaleString('ko-KR')}원 (부가세 제외 ${supply.toLocaleString('ko-KR')}원)\n받은 금액(부가세 제외): ${received.toLocaleString('ko-KR')}원\n원계약 월: ${contractMonth || '미상'}\n\n` +
+      (keep ? `같은 달 일부 환불 — 남은 ${(received - supply).toLocaleString('ko-KR')}원은 매출로 남습니다.` : isSameMonth ? (supply > 0 ? '같은 달 전액 환불 — 이 계약은 매출에서 빠집니다.' : '돌려준 돈 없음') : `${month} 매출에서 ${supply.toLocaleString('ko-KR')}원 차감합니다.`) +
+      `\n\n처리하시겠습니까?`
     )
     if (!ok) return
-
-    const opsUser = c.ops_user_name || userName || ''
 
     const patch = {
       progress_stage: 'refunded',
       details: {
         ...(local.details || {}),
         refund_completed: true,
-        refund_completed_at: kstMonth,
-        refund_deduction_count: contractW,
-        refund_deduction_amount: feeAmt,
-        refund_ops_user: opsUser,
+        refund_completed_at: month,
+        refund_paid_amount: paidGross,
+        refund_deduction_count: weight,
+        refund_deduction_amount: supply,
+        refund_ops_user: d.refund_ops_user || c.ops_user_name || userName || '',
         refund_sales_user: salesUser,
         refund_contract_month: contractMonth,
         refund_is_same_month: isSameMonth,
@@ -1036,24 +1061,23 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
       })
       if (!res.ok) { alert('저장 실패'); return }
 
-      // customers status: contracted → active+sub_status:refunded (집계 제외)
-      // 전월 계약 건은 추가로 refund_deduction_month 기록 → PayrollTab이 이번달 차감에 사용
       if (c.customer_id) {
-        const customerPatch: Record<string, any> = { status: 'refunded' }
-        if (!isSameMonth && salesUser && contractW > 0) {
-          customerPatch.details = {
-            refund_deduction_month: kstMonth,
-            refund_deduction_weight: contractW,
-            refund_deduction_amount: salesAmt,
-            refund_deduction_sales: salesUser,
-            refund_company: company,
-          }
-        }
-        await fetch(`/api/customers/${c.customer_id}`, {
+        // 돌려준 돈이 없거나 같은 달 일부 환불이면 계약 상태 유지
+        const res2 = await fetch(`/api/customers/${c.customer_id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(customerPatch),
+          body: JSON.stringify({
+            status: keep || supply <= 0 ? 'contracted' : 'refunded',
+            details: {
+              refund_deduction_month: deduct ? month : '',
+              refund_deduction_weight: deduct ? weight : 0,
+              refund_deduction_amount: deduct ? supply : 0,
+              refund_deduction_sales: deduct ? salesUser : '',
+              refund_company: company,
+            },
+          }),
         })
+        if (!res2.ok) { alert('매출 차감 저장에 실패했습니다. 다시 눌러 주세요.'); return }
       }
 
       setLocal(prev => ({ ...prev, ...patch, details: patch.details }))
@@ -1347,18 +1371,10 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
             </div>
 
             {/* ── 환불완료 버튼 (환불 단계일 때만 표시) ── */}
-            {local.progress_stage === '환불' && !d.refund_completed && (
+            {REFUND_STAGE_KEYS.has(local.progress_stage) && !d.refund_completed && (
               <div className="mt-2 bg-rose-50 border border-rose-200 rounded-xl p-3">
                 <p className="text-xs font-bold text-rose-700 mb-1">환불 처리</p>
-                <p className="text-[11px] text-rose-600 mb-2">
-                  수수료 환수금: <b>{d.fee_amount ? Number(d.fee_amount).toLocaleString('ko-KR') + '원' : '—'}</b>
-                  {d.fee_amount ? ` (공제 ${qtyText(contractWeight(parseFloat(String(d.fee_amount)), false), kstYm())}${cnt(kstYm(), '개')})` : ''}
-                </p>
-                <button type="button"
-                  onClick={handleRefundComplete}
-                  className="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors">
-                  환불완료 처리
-                </button>
+                <RefundAmountBox initial={Number(d.refund_calc?.refundTotal) || 0} expected={Number(d.refund_calc?.refundTotal) || 0} button="환불완료 처리" onSubmit={handleRefundComplete} />
               </div>
             )}
             {d.refund_completed && (
@@ -1366,9 +1382,16 @@ export function OpsDetailPanel({ c, onSave, userRole, userName }: { c: OpsCase; 
                 <span className="text-[11px] font-bold text-gray-500">환불완료 {d.refund_completed_at && `(${d.refund_completed_at})`}</span>
                 {d.refund_deduction_amount > 0 && (
                   <p className="text-[10px] text-gray-400 mt-0.5">
-                    환수금 {Number(d.refund_deduction_amount).toLocaleString('ko-KR')}원 · 공제 {d.refund_deduction_count}개
+                    {d.refund_paid_amount !== undefined && <>실제 송금 {Number(d.refund_paid_amount).toLocaleString('ko-KR')}원 · </>}
+                    차감 {Number(d.refund_deduction_amount).toLocaleString('ko-KR')}원
                   </p>
                 )}
+                <details className="mt-1.5 text-left">
+                  <summary className="text-[10px] text-gray-400 underline cursor-pointer text-center">송금액이 달라졌으면 수정</summary>
+                  <div className="mt-2">
+                    <RefundAmountBox initial={Number(d.refund_paid_amount ?? d.refund_calc?.refundTotal) || 0} expected={Number(d.refund_calc?.refundTotal) || 0} button="금액 수정" onSubmit={handleRefundComplete} />
+                  </div>
+                </details>
               </div>
             )}
           </div>

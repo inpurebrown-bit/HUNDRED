@@ -31,7 +31,7 @@ function normalize(c: any, customerMap: Record<string, any> = {}, customerIdMap:
   const isDirectAdd = !!c.details?.direct_add || (Array.isArray(c.timeline) && c.timeline.some((t: any) => String(t?.content || '').startsWith('신규DB 직접 추가')))
   const cust = isDirectAdd
     ? (customerIdMap[c.customer_id] || null)
-    : (customerMap[c.phone] || customerMap[normPhone(c.phone)] || customerIdMap[c.customer_id] || null)
+    : ((c.details?.recontracts && customerIdMap[c.customer_id]) || customerMap[c.phone] || customerMap[normPhone(c.phone)] || customerIdMap[c.customer_id] || null)
   const custDetails = cust?.details || {}
 
   // sales_customer_info: ops_case.details에 저장된 값

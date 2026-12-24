@@ -95,7 +95,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
   const customerName = existing.details?.company || existing.name || '고객'
 
   // 계약 완료로 상태 변경 시 대표에게 푸시 알림
-  if (body.status === 'contracted' && existing.status !== 'contracted') {
+  if (body.status === 'contracted' && existing.status !== 'contracted' && !body.details?.refund_company) {
     await sendPushNotification({
       title: '✅ 계약 완료',
       body: `${customerName} 계약이 완료되었습니다.`,
