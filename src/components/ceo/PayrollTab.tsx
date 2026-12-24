@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { isTester } from '@/lib/tester'
 import AdvanceBox from './AdvanceBox'
+import { qtyText, cnt, isRevMonth } from '@/lib/salesUnit'
 import type { AdvanceItem } from './advance'
 import { bizDays } from '@/lib/digStats'
 import { calcWithholding, calcSalesStructure, resignBizProration, SALES_BASE_PAY, SALES_BASE_RATE, SALES_PAY_MONTH_DAYS, type SalesPayMode, getPromo, PERF_BONUS_MIN_COUNT, OPS_FEE_RATE, OPS_PUTO_RATE, NET_RATE, currentYearMonth, buildSalesContractMap, NEW_PAY_FROM, baseSalesName, calcMonthlySubBonus, calcRefundDeductions, calcDigSalary, calcDigMonth, digLeaveDays, digUnpaidLeaveCount, DIG_BASE_SALARY, DIG_HOURLY_BASE, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/payrollCalc'
@@ -425,7 +426,7 @@ function SalesCard({
             <PayRow label={`매출인센(${Math.round(c.baseRate * 100)}%)`} value={c.revInc} />
             <div className="py-1 text-[10px] text-gray-300 border-b border-gray-50">성과급·프로모션은 올인센 방식에서만 적용됩니다</div>
           </>
-        ) : (
+        ) : yearMonth >= PAYROLL_V2_MONTH && !c.contractInc && !emp.performance_bonus && !c.promo ? null : (
           <>
             <PayRow label="계약금인센(25%)" value={c.contractInc} />
             <PayRow
@@ -1501,7 +1502,7 @@ export default function PayrollTab() {
                 {empName && (
                   <details className="mt-1 bg-amber-50 border border-amber-100 rounded-xl overflow-hidden">
                     <summary className="px-3 py-1.5 text-[10px] font-semibold text-amber-700 cursor-pointer select-none">
-                      집계된 계약 {contracts.length}건 ({parseFloat(contracts.reduce((s, c) => s + c.weight, 0).toFixed(2))}개) — 클릭해서 확인
+                      집계된 계약 {contracts.length}건 ({isRevMonth(yearMonth) ? '매출 ' : ''}{qtyText(contracts.reduce((s, c) => s + c.weight, 0), yearMonth)}{cnt(yearMonth, '개')}) — 클릭해서 확인
                     </summary>
                     <div className="px-3 pb-2 space-y-0.5">
                       {contracts.length === 0 ? (
@@ -1511,7 +1512,7 @@ export default function PayrollTab() {
                           <span className={`font-medium ${(c as any).refund ? 'text-rose-600' : 'text-gray-700'}`}>{c.company}</span>
                           <div className="flex items-center gap-3 text-gray-400">
                             <span>{c.date.slice(0, 10)}</span>
-                            <span className={`font-semibold ${(c as any).refund ? 'text-rose-600' : 'text-amber-600'}`}>{parseFloat(Number(c.weight).toFixed(2))}개</span>
+                            <span className={`font-semibold ${(c as any).refund ? 'text-rose-600' : 'text-amber-600'}`}>{isRevMonth(yearMonth) ? '매출 ' : ''}{qtyText(Number(c.weight), yearMonth)}{cnt(yearMonth, '개')}</span>
                             {(c as any).refund
                               ? <span className="text-rose-600 font-semibold">{c.amount !== 0 ? c.amount.toLocaleString('ko-KR') + '원' : '—'}</span>
                               : <span>{c.amount > 0 ? c.amount.toLocaleString('ko-KR') + '원' : '—'}</span>

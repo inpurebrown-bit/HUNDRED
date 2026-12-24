@@ -223,115 +223,103 @@ function EmpCard({
   const tone = achievePct >= 100 ? '#12805c' : achievePct >= 60 ? '#0b2140' : '#c0392b'
 
   return (
-    <div className="rounded-3xl border border-gray-100 bg-white shadow-sm p-5 md:p-6 space-y-5">
+    <div className="rounded-2xl border border-gray-100 bg-white shadow-sm p-4 space-y-2.5">
       {/* ── 이름 · 상태 ── */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#10203a] to-[#0a1424] text-[#E8D080] flex items-center justify-center text-lg font-black shrink-0">
-            {(row.name || '?').charAt(0)}
-          </div>
-          <input
-            type="text" value={row.name}
-            onChange={e => onChange(idx, 'name', e.target.value)}
-            placeholder="직원명"
-            className="text-[19px] font-black text-[#0b2140] bg-transparent border-b border-transparent hover:border-gray-300 focus:border-[#b8995a] focus:outline-none w-36 min-w-0"
-          />
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <input
+          type="text" value={row.name}
+          onChange={e => onChange(idx, 'name', e.target.value)}
+          placeholder="직원명"
+          className="text-[16px] font-black text-[#0b2140] bg-transparent border-b border-transparent hover:border-gray-300 focus:border-[#b8995a] focus:outline-none w-32 min-w-0"
+        />
         <div className="flex items-center gap-2 shrink-0">
           <PaceBadge status={status} score={score} />
           <button onClick={() => onRemove(idx)} className="text-gray-300 hover:text-red-400 text-sm transition-colors" title="이 직원 카드 삭제">✕</button>
         </div>
       </div>
 
-      {/* ── 달성 현황 ── */}
-      <div>
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[13px] text-gray-500 font-semibold">{isRevMonth(ym) ? '실적 / 목표 (매출 10만원 단위)' : '총결제 / 목표'}</p>
-            <p className="text-[36px] leading-none font-black tabular-nums mt-1" style={{ color: '#0b2140' }}>
-              {fmtVal(total)}<span className="text-[17px] font-semibold text-gray-400"> / {Number(row.target) ? fmtVal(Number(row.target)) : '—'}{cnt(ym, '건')}</span>
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[30px] leading-none font-black tabular-nums" style={{ color: tone }}>{achievePct}%</p>
-            <p className="text-[13px] text-gray-500 mt-1">{Number(row.target) <= 0 ? '목표 미설정' : needed > 0 ? `목표까지 ${fmtVal(needed)}${cnt(ym, '건')}` : '목표 달성 🎉'}</p>
-          </div>
+      {/* ── 매출 ── 갯수와 섞이지 않게 따로 둔다 */}
+      <div className="rounded-xl border border-[#b8995a]/40 bg-[#b8995a]/[.08] p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[12px] font-black text-[#8a6d2b]">{isRevMonth(ym) ? '매출 (10만원 단위)' : '총결제 / 목표 (개)'}</p>
+          <p className="text-[12px] text-gray-500">{Number(row.target) <= 0 ? '목표 미설정' : needed > 0 ? `목표까지 ${fmtVal(needed)}` : '목표 달성 🎉'}</p>
         </div>
-        <div className="h-3.5 rounded-full bg-gray-100 overflow-hidden mt-3">
+        <div className="flex items-end justify-between gap-2 mt-0.5">
+          <p className="text-[26px] leading-none font-black tabular-nums text-[#0b2140]">
+            {fmtVal(total)}<span className="text-[13px] font-semibold text-gray-400"> / {Number(row.target) ? fmtVal(Number(row.target)) : '—'}</span>
+            {isRevMonth(ym) && <span className="ml-2 text-[12px] font-semibold text-[#8a6d2b]">= {(qty(total, ym) * 10).toLocaleString('ko-KR')}만원</span>}
+          </p>
+          <p className="text-[18px] leading-none font-black tabular-nums" style={{ color: tone }}>{achievePct}%</p>
+        </div>
+        <div className="h-1.5 rounded-full bg-white overflow-hidden mt-2">
           <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, achievePct)}%`, background: achievePct >= 100 ? '#12805c' : 'linear-gradient(90deg,#0b2140,#b8995a)' }} />
+        </div>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <AutoField ym={ym} label="공급 결제 매출" field="supply_payment" value={supplyPayment} autoVal={autoData.supply_payment} idx={idx} onChange={onChange} />
+          <AutoField ym={ym} label="직접 결제 매출" field="direct_payment" value={directPayment} autoVal={autoData.direct_payment} idx={idx} onChange={onChange} />
+        </div>
+      </div>
+
+      {/* ── DB 갯수 ── */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <p className="text-[12px] font-black text-slate-500 mb-1.5">DB 갯수 (개) <span className="font-semibold text-gray-400">· 공급 합계 {allSupply}개</span></p>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-white border border-slate-200 py-1.5">
+            <p className="text-[11px] text-gray-500 font-semibold">한경연 공급</p>
+            <p className="text-[15px] font-black text-[#0b2140] tabular-nums">{supplyCount}<span className="text-[11px] font-semibold text-gray-400">개</span></p>
+          </div>
+          <div className="rounded-lg bg-white border border-slate-200 py-1.5">
+            <p className="text-[11px] text-gray-500 font-semibold">자체 공급</p>
+            <p className="text-[15px] font-black text-[#0b2140] tabular-nums">{selfSupplied}<span className="text-[11px] font-semibold text-gray-400">개</span></p>
+          </div>
+          <div className="rounded-lg bg-white border border-slate-200 py-1.5">
+            <p className="text-[11px] text-gray-500 font-semibold">직접수</p>
+            <p className="text-[15px] font-black text-[#0b2140] tabular-nums">{directCount}<span className="text-[11px] font-semibold text-gray-400">개</span></p>
+            <div className="flex justify-center gap-1">
+              <button title="직접수 1개 취소 (실수 등록 시)" onClick={() => onChange(idx, 'direct_adjustment', directAdjustment - 1)} className="text-[10.5px] text-red-400 hover:bg-red-50 rounded px-1.5 font-semibold">−1</button>
+              {directAdjustment < 0 && <button title="차감 복원" onClick={() => onChange(idx, 'direct_adjustment', directAdjustment + 1)} className="text-[10.5px] text-gray-400 hover:bg-gray-100 rounded px-1.5">+1 (차감 {directAdjustment})</button>}
+            </div>
+          </div>
         </div>
       </div>
 
       {/* ── 결제율 ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <div className="rounded-2xl bg-[#0b2140]/[.06] px-3 py-3 text-center">
-          <p className="text-[13px] text-gray-500 font-semibold">총결제율</p>
-          <p className={`text-[26px] leading-tight tabular-nums ${totalRate !== null ? rateGrade(totalRate, 30).cls : 'font-black text-[#0b2140]'}`}>{fmtPct(totalRate)}</p>
-          <p className="text-[12.5px] text-gray-500">{allSupply > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(total)} · 공급 ${allSupply}개` : `${fmtVal(total)} / ${allSupply}개`) : '공급 없음'}</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        <div className="rounded-lg bg-[#0b2140]/[.06] px-1.5 py-1.5 text-center">
+          <p className="text-[11px] text-gray-500 font-semibold">총결제율</p>
+          <p className={`text-[17px] leading-tight tabular-nums ${totalRate !== null ? rateGrade(totalRate, 30).cls : 'font-black text-[#0b2140]'}`}>{fmtPct(totalRate)}</p>
         </div>
-        <div className="rounded-2xl bg-sky-50 px-3 py-3 text-center">
-          <p className="text-[13px] text-sky-700 font-semibold">한경연 결제율</p>
-          <p className={`text-[26px] leading-tight tabular-nums ${supplyRate !== null ? rateGrade(supplyRate, 40).cls : 'font-black text-sky-800'}`}>{fmtPct(supplyRate)}</p>
-          <p className="text-[12.5px] text-sky-700/70">{supplyCount > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(hkPayment)} · 공급 ${supplyCount}개` : `${fmtVal(hkPayment)} / ${supplyCount}개`) : '공급 없음'}</p>
+        <div className="rounded-lg bg-sky-50 px-1.5 py-1.5 text-center">
+          <p className="text-[11px] text-sky-700 font-semibold">한경연</p>
+          <p className={`text-[17px] leading-tight tabular-nums ${supplyRate !== null ? rateGrade(supplyRate, 40).cls : 'font-black text-sky-800'}`}>{fmtPct(supplyRate)}</p>
         </div>
-        <div className="rounded-2xl bg-emerald-50 px-3 py-3 text-center">
-          <p className="text-[13px] text-emerald-700 font-semibold">자체공급 결제율</p>
-          <p className="text-[26px] leading-tight font-black text-emerald-800 tabular-nums">{fmtPct(selfRate)}</p>
-          <p className="text-[12.5px] text-emerald-700/70">{selfSupplied > 0 ? (isRevMonth(ym) ? `실적 ${fmtVal(selfPaidN)} · 공급 ${selfSupplied}개` : `${fmtVal(selfPaidN)} / ${selfSupplied}개`) : '받은 건 없음'}</p>
+        <div className="rounded-lg bg-emerald-50 px-1.5 py-1.5 text-center">
+          <p className="text-[11px] text-emerald-700 font-semibold">자체공급</p>
+          <p className={`text-[17px] leading-tight tabular-nums ${'font-black text-emerald-800'}`}>{fmtPct(selfRate)}</p>
         </div>
-        <div className="rounded-2xl bg-violet-50 px-3 py-3 text-center">
-          <p className="text-[13px] text-violet-700 font-semibold">직접 결제율</p>
-          <p className="text-[26px] leading-tight font-black text-violet-800 tabular-nums">{fmtPct(directRate)}</p>
+        <div className="rounded-lg bg-violet-50 px-1.5 py-1.5 text-center">
+          <p className="text-[11px] text-violet-700 font-semibold">직접</p>
+          <p className={`text-[17px] leading-tight tabular-nums ${'font-black text-violet-800'}`}>{fmtPct(directRate)}</p>
         </div>
-      </div>
-
-      {/* ── 갯수 ── */}
-      <div className="grid grid-cols-5 gap-2.5">
-        <div className="text-center">
-          <p className="text-[12.5px] text-gray-500 font-semibold mb-1">공급수 (한경연)</p>
-          <div className="rounded-xl bg-gray-50 border border-gray-100 py-2.5 text-[17px] font-black text-[#0b2140] tabular-nums">{supplyCount}</div>
-        </div>
-        <div className="text-center">
-          <p className="text-[12.5px] text-emerald-700 font-semibold mb-1">공급수 (자체)</p>
-          <div className="rounded-xl bg-emerald-50 border border-emerald-100 py-2.5 text-[17px] font-black text-emerald-800 tabular-nums">{selfSupplied}</div>
-          <p className="text-[11px] text-gray-400 font-semibold mt-1">합계 {allSupply}개</p>
-        </div>
-        <AutoField ym={ym} label="공급 결제" field="supply_payment" value={supplyPayment} autoVal={autoData.supply_payment} idx={idx} onChange={onChange} />
-        <div className="text-center">
-          <p className="text-[12.5px] text-gray-500 font-semibold mb-1">직접수{directAdjustment < 0 && <span className="text-red-400 ml-1">{directAdjustment}</span>}</p>
-          <div className="rounded-xl bg-gray-50 border border-gray-100 py-2.5 text-[17px] font-black text-[#0b2140] tabular-nums">{directCount}</div>
-          <div className="flex justify-center gap-1 mt-1">
-            <button title="직접수 1개 취소 (실수 등록 시)" onClick={() => onChange(idx, 'direct_adjustment', directAdjustment - 1)} className="text-[11px] text-red-400 hover:bg-red-50 rounded px-1.5 py-0.5 font-semibold">−1</button>
-            {directAdjustment < 0 && <button title="차감 복원" onClick={() => onChange(idx, 'direct_adjustment', directAdjustment + 1)} className="text-[11px] text-gray-400 hover:bg-gray-100 rounded px-1.5 py-0.5">+1</button>}
-          </div>
-        </div>
-        <AutoField ym={ym} label="직접 결제" field="direct_payment" value={directPayment} autoVal={autoData.direct_payment} idx={idx} onChange={onChange} />
       </div>
 
       {/* ── 오늘 DB 공급 갯수 (직접 입력) ── */}
-      <div className="rounded-2xl border border-[#b8995a]/35 bg-[#b8995a]/[.08] p-4">
-        <p className="text-[13px] font-black text-[#0b2140] mb-2.5">오늘({now.getMonth() + 1}/{todayDay}) 한경연 DB 공급 갯수 <span className="font-medium text-gray-500">— 직접 입력</span></p>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <div className="flex items-baseline gap-1.5">
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-gray-600">
+          <span className="font-black text-[#0b2140]">오늘({now.getMonth() + 1}/{todayDay}) 한경연 공급</span>
+          <span className="flex items-center gap-1">
             <input
               type="number" min={0} value={todayVal || ''} placeholder="0"
               onChange={e => onChange(idx, 'daily_supplies', { ...dailySupplies, [String(todayDay)]: Number(e.target.value) || 0 })}
-              className="w-24 text-center text-[30px] font-black text-[#0b2140] bg-white rounded-2xl border-2 border-[#b8995a]/50 py-1.5 focus:outline-none focus:border-[#b8995a] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <span className="text-[15px] font-bold text-gray-500">개</span>
-          </div>
-          <div className="text-[13.5px] text-gray-600 leading-relaxed">
-            이번 달 한경연 합계 <b className="text-[#0b2140] text-[16px]">{supplyCount}개</b>
-            {supplyRate !== null && <><br />{dailyRec === 0 ? <b className="text-red-500">공급 중단 권장 구간</b> : <>내일 권장 <b className="text-[#a8873f]">{supplyNeeded}개</b></>}</>}
-          </div>
-          <div className="ml-auto rounded-2xl bg-emerald-50 border border-emerald-100 px-4 py-2 text-center">
-            <p className="text-[12px] text-emerald-700 font-semibold">금일 자체공급 배정</p>
-            <p className="text-[24px] leading-tight font-black text-emerald-800 tabular-nums">{selfToday}<span className="text-[13px] font-semibold text-emerald-600">개 · 자동</span></p>
-          </div>
+              className="w-14 text-center text-[15px] font-black text-[#0b2140] bg-white rounded-lg border-2 border-[#b8995a]/50 py-0.5 focus:outline-none focus:border-[#b8995a] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />개
+          </span>
+          {supplyRate !== null && (dailyRec === 0 ? <b className="text-red-500">공급 중단 권장 구간</b> : <span>내일 권장 <b className="text-[#a8873f]">{supplyNeeded}개</b></span>)}
+          <span>자체 배정 <b className="text-emerald-700">{selfToday}개</b></span>
+          <button onClick={() => setShowDaily(v => !v)} className="ml-auto font-semibold text-[#a8873f] hover:underline">
+            {showDaily ? '▲ 접기' : '▼ 날짜별'}
+          </button>
         </div>
-        <button onClick={() => setShowDaily(v => !v)} className="mt-3 text-[12.5px] font-semibold text-[#a8873f] hover:underline">
-          {showDaily ? '▲ 날짜별 입력 접기' : '▼ 날짜별로 보기·수정'}
-        </button>
         {showDaily && (
           <div className="mt-3 grid grid-cols-7 gap-1.5">
             {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => (
@@ -938,14 +926,14 @@ function PayRateSubView() {
 
         {employees.length >= 2 && (
           <div className="rounded-3xl p-5 mb-4 text-white bg-gradient-to-br from-[#10203a] to-[#0a1424] grid grid-cols-2 md:grid-cols-4 gap-3 text-center shadow-[0_18px_40px_-26px_rgba(11,33,64,.8)]">
-            <div><p className="text-[13px] text-white/60 font-semibold">팀 목표</p><p className="text-[28px] font-black tabular-nums">{qtyText(totTarget, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
-            <div><p className="text-[13px] text-white/60 font-semibold">팀 총결제</p><p className="text-[28px] font-black tabular-nums text-[#7ee0b5]">{qtyText(totPayment, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
-            <div><p className="text-[13px] text-white/60 font-semibold">공급 (한경연 + 자체)</p><p className="text-[28px] font-black tabular-nums">{totSupply}<span className="text-[14px] text-white/50"> + </span><span className="text-[#7ee0b5]">{totSelf}</span></p><p className="text-[12px] text-white/50">자체 결제 {qtyText(totSelfPaid, month)}{cnt(month, '건')}</p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">{isRevMonth(month) ? '팀 목표 (10만원)' : '팀 목표'}</p><p className="text-[28px] font-black tabular-nums">{qtyText(totTarget, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">{isRevMonth(month) ? '팀 매출 (10만원)' : '팀 총결제'}</p><p className="text-[28px] font-black tabular-nums text-[#7ee0b5]">{qtyText(totPayment, month)}<span className="text-[14px] text-white/50"> {cnt(month, '건')}</span></p></div>
+            <div><p className="text-[13px] text-white/60 font-semibold">공급 (한경연 + 자체)</p><p className="text-[28px] font-black tabular-nums">{totSupply}<span className="text-[14px] text-white/50"> + </span><span className="text-[#7ee0b5]">{totSelf}</span></p><p className="text-[12px] text-white/50">{isRevMonth(month) ? '자체 매출' : '자체 결제'} {qtyText(totSelfPaid, month)}{cnt(month, '건')}</p></div>
             <div><p className="text-[13px] text-white/60 font-semibold">팀 총결제율</p><p className="text-[28px] font-black tabular-nums text-[#E8D080]">{totTotalRate !== null ? totTotalRate.toFixed(1) + '%' : '—'}</p></div>
           </div>
         )}
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-start">
           {employees.filter(r => !isTester(r.name)).map((row, i) => (
             <EmpCard
               ym={month}

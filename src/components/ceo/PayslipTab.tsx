@@ -315,7 +315,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
                     <td className={tdN}>{fmt(salesCalc.revInc)}</td>
                   </tr>
                 </>
-              ) : (
+              ) : yearMonth >= '2026-12' && !salesCalc.contractInc && !salesCalc.perfBonus && !salesCalc.promo ? null : (
                 <>
                   <tr>
                     <td className={tdL}>① 용역비 (25%)</td>
@@ -496,7 +496,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
       )}
 
       {/* 승급프로모션 안내 (영업팀만) */}
-      {isSales && (() => {
+      {isSales && yearMonth < '2026-12' && (() => {
         const row1 = PROMO_TIERS.slice(0, 3)
         const row2 = PROMO_TIERS.slice(3)
         return (
@@ -1164,7 +1164,7 @@ export default function PayslipTab() {
 
                     {/* 재무 정보 — 팀별 분기 */}
                     {selectedEmp.team === 'sales' ? (
-                      <SalesFinancialForm fin={currentFin} update={updateFin} />
+                      <SalesFinancialForm fin={currentFin} update={updateFin} yearMonth={yearMonth} />
                     ) : (
                       <OpsFinancialForm fin={currentFin} update={updateFin} />
                     )}
@@ -1266,7 +1266,7 @@ function EmpListItem({ emp, fin, selectedId, onSelect }: {
 
 // ─── 영업팀 재무 편집 폼 ───────────────────────────────────
 
-function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Partial<EmpFinancial>) => void }) {
+function SalesFinancialForm({ fin, update, yearMonth }: { fin: EmpFinancial; update: (p: Partial<EmpFinancial>) => void; yearMonth: string }) {
   const inp = 'w-full border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400'
   const lbl = 'text-xs text-gray-500 block mb-1'
 
@@ -1279,6 +1279,7 @@ function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Pa
           <input type="number" value={fin.contract_revenue}
             onChange={e => update({ contract_revenue: Number(e.target.value) })} className={inp} />
         </div>
+        {yearMonth < '2026-12' && (
         <div>
           <label className={lbl}>
             이달 계약 건수
@@ -1298,6 +1299,7 @@ function SalesFinancialForm({ fin, update }: { fin: EmpFinancial; update: (p: Pa
               })
             }} className={inp} />
         </div>
+        )}
         <div>
           <label className={lbl}>성과급 (원) <span className="text-gray-400 text-[10px]">12건+ 자동산출</span></label>
           <input type="number" value={fin.performance_bonus}

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { contractWeight } from '@/lib/supplyRules'
 import { isTester } from '@/lib/tester'
+import { qty, qtyText, cnt, isRevMonth, toWeight } from '@/lib/salesUnit'
 import { bizDays, digPersonStats, digPay, selfSupplyStats, stripTitle, todayKST, DB_UNIT_DEFAULT, REVENUE_PER_COUNT, DIG_BASE_SALARY, DIG_DAILY_GOAL, DIG_BONUS_PER_EXTRA } from '@/lib/digStats'
 
 const NAVY = '#0b2140'
@@ -116,12 +117,13 @@ export default function DigEffectPanel() {
 
   const pick = rows.find(r => r.name === who) || rows.find(r => r.name.includes('제후')) || rows[0]
   const rate = rateIn !== null ? Number(rateIn) || 0 : Math.round((pick?.rate ?? 15) * 10) / 10
-  const target = targetIn !== null ? num(targetIn) : (pick?.target || 30)
+  const target = targetIn !== null ? toWeight(num(targetIn), ym) : (pick?.target || 30)   // 내부 계산은 가중 개수
+  const shownTarget = targetIn ?? String(qty(target, ym))
   const selfPlan = selfIn !== null ? num(selfIn) : projected
   const need = rate > 0 ? Math.ceil(target / (rate / 100)) : 0
   const buy = Math.max(0, need - selfPlan)
   const buyCost = buy * unit
-  const revenue = Math.round(target * revIn)
+  const revenue = Math.round(target * (isRevMonth(ym) ? REVENUE_PER_COUNT : revIn))
   const noDigCost = need * unit
   const perDayNeed = biz.total > 0 ? Math.ceil(need / biz.total) : need
 
@@ -144,8 +146,8 @@ export default function DigEffectPanel() {
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
           <Stat label="영업팀에 넘긴 자체공급" value={`${selfSupplied}개`} />
-          <Stat label="자체공급 결제" value={`${selfPaid % 1 === 0 ? selfPaid : selfPaid.toFixed(1)}건`} note={selfSupplied > 0 ? `결제율 ${(selfPaid / selfSupplied * 100).toFixed(1)}%` : undefined} tone="good" />
-          <Stat label="자체공급 결제 매출" value={man(selfRev)} note="부가세 제외 · 결제 1개 = 50만원" tone="gold" />
+          <Stat label={isRevMonth(ym) ? '자체공급 매출 (10만원)' : '자체공급 결제'} value={`${qtyText(selfPaid, ym)}${cnt(ym, '건')}`} note={selfSupplied > 0 ? `결제율 ${(selfPaid / selfSupplied * 100).toFixed(1)}%` : undefined} tone="good" />
+          <Stat label="자체공급 결제 매출" value={man(selfRev)} note="부가세 제외" tone="gold" />
           <Stat label="매출 − 인건비" value={(selfRev - cost >= 0 ? '+' : '−') + man(Math.abs(selfRev - cost))} tone={selfRev - cost >= 0 ? 'good' : 'bad'} note="DB 절감까지 합치면 위 이득에 더해져요" />
         </div>
       </Box>
@@ -161,7 +163,7 @@ export default function DigEffectPanel() {
       </Box>
 
       <Box title="③ 영업팀장 목표 시뮬레이터" sub="결제율이 이 정도이고 목표를 이만큼 잡으면 DB를 몇 개 줘야 하는지, 그러면 매출이 얼마인지 계산합니다. 숫자는 직접 바꿔 볼 수 있어요.">
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">영업팀원</span>
             <select value={pick?.name || ''} onChange={e => { setWho(e.target.value); setRateIn(null); setTargetIn(null) }}
               className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white">
@@ -169,21 +171,23 @@ export default function DigEffectPanel() {
             </select></label>
           <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">총결제율 (%)</span>
             <input value={rateIn ?? String(rate)} onChange={e => setRateIn(e.target.value)} inputMode="decimal" className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm" /></label>
-          <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">목표 결제 (개)</span>
-            <input value={targetIn ?? String(target)} onChange={e => setTargetIn(e.target.value)} inputMode="numeric" className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm" /></label>
+          <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">{isRevMonth(ym) ? '목표 매출 (10만원 단위)' : '목표 결제 (개)'}</span>
+            <input value={shownTarget} onChange={e => setTargetIn(e.target.value)} inputMode="numeric" className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm" /></label>
           <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">발굴팀에서 받을 자체공급 (개)</span>
             <input value={selfIn ?? String(selfPlan)} onChange={e => setSelfIn(e.target.value)} inputMode="numeric" className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm" /></label>
+          {!isRevMonth(ym) && (
           <label className="block"><span className="text-[12.5px] text-gray-500 font-semibold">결제 1개당 매출 (원)</span>
             <input value={revIn.toLocaleString('ko-KR')} onChange={e => setRevIn(num(e.target.value))} inputMode="numeric" className="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm" /></label>
+          )}
         </div>
-        {pick && <p className="text-[12.5px] text-gray-500 mt-2">{pick.name} 이번 달 현재: 한경연 공급 {pick.hk}개 + 자체 {pick.sf}개 · 결제 {pick.pay % 1 === 0 ? pick.pay : pick.pay.toFixed(1)}건 · 총결제율 {pick.rate !== null ? pick.rate.toFixed(1) + '%' : '—'}</p>}
+        {pick && <p className="text-[12.5px] text-gray-500 mt-2">{pick.name} 이번 달 현재: 한경연 공급 {pick.hk}개 + 자체 {pick.sf}개 · {isRevMonth(ym) ? '매출' : '결제'} {qtyText(pick.pay, ym)}{cnt(ym, '건')} · 총결제율 {pick.rate !== null ? pick.rate.toFixed(1) + '%' : '—'}</p>}
         <div className="rounded-2xl text-white bg-gradient-to-br from-[#10203a] to-[#0a1424] p-5 mt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div><p className="text-[12.5px] text-white/60 font-semibold">필요한 총 공급</p><p className="text-[26px] font-black tabular-nums text-[#E8D080]">{need}개</p><p className="text-[12px] text-white/50">목표 {target} ÷ 결제율 {rate}% · 하루 {perDayNeed}개</p></div>
+          <div><p className="text-[12.5px] text-white/60 font-semibold">필요한 총 공급</p><p className="text-[26px] font-black tabular-nums text-[#E8D080]">{need}개</p><p className="text-[12px] text-white/50">목표 {shownTarget} ÷ 결제율 {rate}% · 하루 {perDayNeed}개</p></div>
           <div><p className="text-[12.5px] text-white/60 font-semibold">그중 한경연에서 구매</p><p className="text-[26px] font-black tabular-nums">{buy}개</p><p className="text-[12px] text-white/50">자체공급 {Math.min(selfPlan, need)}개로 충당 · DB비 {man(buyCost)}</p></div>
-          <div><p className="text-[12.5px] text-white/60 font-semibold">예상 매출</p><p className="text-[26px] font-black tabular-nums text-[#7ee0b5]">{man(revenue)}</p><p className="text-[12px] text-white/50">{target}개 × {won(revIn)}</p></div>
+          <div><p className="text-[12.5px] text-white/60 font-semibold">예상 매출</p><p className="text-[26px] font-black tabular-nums text-[#7ee0b5]">{man(revenue)}</p><p className="text-[12px] text-white/50">{isRevMonth(ym) ? `목표 ${shownTarget} × 10만원` : `${target}개 × ${won(revIn)}`}</p></div>
           <div><p className="text-[12.5px] text-white/60 font-semibold">발굴팀 덕에 아끼는 DB비</p><p className="text-[26px] font-black tabular-nums text-[#7ee0b5]">{man(noDigCost - buyCost)}</p><p className="text-[12px] text-white/50">발굴팀이 없으면 DB비 {man(noDigCost)}</p></div>
         </div>
-        <p className="text-[12px] text-gray-400 mt-3">※ 결제율은 (공가+직가 결제) ÷ (한경연 공급 + 자체공급)이고, 결제 1개 = 부가세 제외 50만원(10만원당 0.2개) 기준입니다. 현재 속도 기준 발굴팀 월 예상 승인은 {projected}개예요.</p>
+        <p className="text-[12px] text-gray-400 mt-3">※ 결제율은 (공가+직가 결제) ÷ (한경연 공급 + 자체공급)이고입니다. 매출은 부가세 제외 10만원 = 1 로 표시합니다. 현재 속도 기준 발굴팀 월 예상 승인은 {projected}개예요.</p>
       </Box>
     </div>
   )
