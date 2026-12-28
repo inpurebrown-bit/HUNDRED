@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard, scrub } from '@/lib/agentAuth'
 import { markConsultingSent } from '@/lib/consultingSent'
 import { getStop } from '@/lib/agentStop'
-import { AGENT_KIND_LIST, SCRIPT_KINDS, ADMIN_DELIVER_KINDS } from '@/lib/agentKinds'
+import { AGENT_KIND_LIST, SCRIPT_KINDS, ADMIN_DELIVER_KINDS, MATERIAL_NO } from '@/lib/agentKinds'
 import { readBizReg } from '@/lib/bizRegParse'
 import { combine, manwonText, mainBusiness, type Biz } from '@/lib/businesses'
 
@@ -187,7 +187,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     ...(toAdmin ? { deliver_note: '고객 방에 보내지 않는다. 다 만들면 관리팀방에 코멘트(제작 완료 안내 + 어떻게 썼는지·알아둘 점)와 함께 파일을 올리고, PATCH action posted 로 알린다. 고객 방 전달은 관리팀 직원이 한다.' } : {}),
     ...(lessons ? { script_lessons: lessons } : {}),
     ...(job.draft?.version ? { version: job.draft.version, version_reason: job.draft.version_reason || '', version_note: '비밀사이트 13·14번 만들기 전에 "13·14번 버전"을 이 값(lite=부실형, rich=풍부형)으로 고른다. 버전 이름(부실형·풍부형)은 내부용이라 문서 표지·본문·파일명 어디에도 쓰지 않는다.' } : {}),
-    job: { id: job.id, kind: job.kind, label: kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
+    job: { id: job.id, kind: job.kind, label: kind?.label, material_no: MATERIAL_NO[job.kind] || null, report_name: MATERIAL_NO[job.kind] ? `${MATERIAL_NO[job.kind]}번 자료(${kind?.label})` : kind?.label, where: kind?.where, no: kind?.no, fixed: !!kind?.fixed, status: job.status, room: job.room, company: job.company, case_id: job.case_id, draft: job.draft, auto_send: !!job.draft?.auto_send, target: job.draft?.target || null, review: !!job.draft?.review, error: job.error },
     company: extraBiz ? { doc_name: extraBiz.name || '', business_name: extraBiz.name || '', name: cu?.details?.company || cu?.name || oc.customer_name || job.company, representative: extraBiz.ceo || '', phone: cu?.phone || oc.phone || '', ops_user: oc.ops_user_name || oc.details?.ops_user_name || '', stage: oc.stage || '', kakao_room: d.kakao_room || '' } : {
       // name 은 CRM 업체명(톡방·업체 찾기용), doc_name 은 파일 이름·문서에 쓸 사업자등록증상 상호(없으면 빈칸)
       // 사업자등록증을 아직 못 읽어 biz_name 이 비어도 문서 검사("문서에 업체명이 없음")에서 막히지 않게 인콜일지·고객 카드의 업체명으로 채운다 (2026-12-21)
