@@ -3,6 +3,7 @@
 import { mergeAnalyses } from '@/lib/digReview'
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
 import { useHistoryState } from '@/lib/navHistory'
+import Planner from '@/components/shared/Planner'
 import Image from 'next/image'
 import Link from 'next/link'
 import { signOut } from 'next-auth/react'
@@ -16,7 +17,7 @@ interface Props {
   username: string
 }
 
-type Tab = 'dig' | 'profile'
+type Tab = 'dig' | 'schedule' | 'profile'
 
 const DAILY_GOAL        = 8
 const BONUS_PER_EXTRA   = 10000
@@ -207,7 +208,7 @@ const callTimeInPast = (v: string) => { const t = new Date(v).getTime(); return 
 export default function DigDashboard({ userId, userName, username }: Props) {
   const relaxed = isRelaxedDig(userId)
   const checkItems = relaxed ? RELAXED_ITEMS : CHECKLIST_ITEMS
-  const [activeTab, setActiveTab]   = useHistoryState<Tab>('t', 'dig', ['dig','profile'])
+  const [activeTab, setActiveTab]   = useHistoryState<Tab>('t', 'dig', ['dig','schedule','profile'])
   const [menuOpen, setMenuOpen]     = useState(false)
   const [prospects, setProspects]   = useState<Prospect[]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -924,6 +925,7 @@ export default function DigDashboard({ userId, userName, username }: Props) {
       <div className="bg-white border-b border-gray-200 flex sticky top-[52px] z-20 shadow-sm">
         {([
           { key: 'dig'     as Tab, label: '발굴탭' },
+          { key: 'schedule' as Tab, label: '일정' },
           { key: 'profile' as Tab, label: '직원정보' },
         ] as const).map(t => (
           <button key={t.key} onClick={() => handleTabClick(t.key)}
@@ -933,6 +935,10 @@ export default function DigDashboard({ userId, userName, username }: Props) {
           </button>
         ))}
       </div>
+
+      {activeTab === 'schedule' && (
+        <div className="p-3"><Planner /></div>
+      )}
 
       {/* ══════ 직원정보 탭 ══════ */}
       {activeTab === 'profile' && (

@@ -2078,6 +2078,7 @@ export default function SalesDashboard({ userId, userName, username }: Props) {
               return d.sales_user_name === userName || (c as any).sales_user_name === userName
             })}
             digProspects={digProspects}
+            onChanged={() => loadAll(true)}
           />
         )}
 

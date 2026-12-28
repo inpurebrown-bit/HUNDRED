@@ -7,6 +7,7 @@ import BusinessTabs from '@/components/ops/BusinessTabs'
 
 import { useState, useEffect, useRef, useCallback, FormEvent, ReactNode } from 'react'
 import { useHistoryState } from '@/lib/navHistory'
+import Planner from '@/components/shared/Planner'
 import { signOut, useSession } from 'next-auth/react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -281,7 +282,7 @@ const INCALL_CLOSING_RESULTS = [
 ]
 
 // ── Tab types ──────────────────────────────────────────────────────────
-type OpsTab = 'dashboard' | 'active' | 'expired' | 'refund' | 'completed' | 'newdb' | 'ops_contract' | 'balance' | 'report' | 'revenue' | 'profile'
+type OpsTab = 'dashboard' | 'active' | 'expired' | 'refund' | 'completed' | 'newdb' | 'ops_contract' | 'balance' | 'report' | 'revenue' | 'schedule' | 'profile'
 
 const opsTabs: { key: OpsTab; label: string }[] = [
   { key: 'dashboard',    label: '대시보드' },
@@ -291,6 +292,7 @@ const opsTabs: { key: OpsTab; label: string }[] = [
   { key: 'balance',      label: '잔금 관리' },
   { key: 'report',       label: '관리팀보고' },
   { key: 'revenue',      label: '매출 현황' },
+  { key: 'schedule',     label: '일정' },
   { key: 'profile',      label: '사원정보' },
 ]
 // 계약기간만료·환불·종료는 메인 탭과 분리한 '보관함'
@@ -5098,7 +5100,7 @@ import { prepayDeal } from '@/lib/dealKind'
 export default function OpsDashboard({ userId, userName }: Props) {
   const { data: session } = useSession()
   const userRole = (session?.user as any)?.role || 'ops'
-  const [activeTab, setActiveTab] = useHistoryState<OpsTab>('t', 'dashboard', ['dashboard','active','expired','refund','completed','newdb','ops_contract','balance','report','revenue','profile'])
+  const [activeTab, setActiveTab] = useHistoryState<OpsTab>('t', 'dashboard', ['dashboard','active','expired','refund','completed','newdb','ops_contract','balance','report','revenue','schedule','profile'])
   const [stageFilter, setStageFilter] = useState('')   // 진행중업체 소분류(실제 진행 상황)
   const [menuOpen, setMenuOpen] = useState(false)
   const [cases, setCases] = useState<OpsCase[]>([])
@@ -5339,6 +5341,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
     balance:      null,
     report:       null,
     revenue:      null,
+    schedule:     null,
     profile:      null,
   }
 
@@ -5737,6 +5740,8 @@ export default function OpsDashboard({ userId, userName }: Props) {
         {/* ── 잔금 관리 ── */}
         {activeTab === 'balance' && <BalanceTab />}
 
+        {activeTab === 'schedule' && <Planner />}
+
         {/* ── 관리팀보고 ── */}
         {activeTab === 'report' && (
           <OpsMoneyReport userId={userId} userName={userName} activeCases={activeCases}
@@ -5763,6 +5768,7 @@ export default function OpsDashboard({ userId, userName }: Props) {
           { key: 'active',    label: '진행중', icon: '◈', count: activeCases.length },
           { key: 'newdb',     label: '신규DB', icon: '✦', count: newdbCases.length },
           { key: 'report',    label: '보고', icon: '◉' },
+          { key: 'schedule',  label: '일정', icon: '▦' },
         ] as { key: OpsTab; label: string; icon: string; count?: number }[]).map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)}
             className={`flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 relative transition-colors ${

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { runAlarmTick } from '@/lib/alarmTick'
 import { supabaseAdmin } from '@/lib/supabase'
 import { agentGuard } from '@/lib/agentAuth'
 
@@ -19,6 +20,7 @@ const strArgs = (a: any) => {
 // GET ?health=1                → 담당별 마지막 수신 시각
 export async function GET(req: NextRequest) {
   const g = agentGuard(req); if (g) return g
+  after(() => runAlarmTick())   // 일정 알림 1분 점검 (주황이 확인 신호에 얹는다)
   const sp = new URL(req.url).searchParams
   if (sp.get('health')) {
     const { data } = await supabaseAdmin.from('agent_jobs').select('company, updated_at').eq('case_id', HB_CASE)
