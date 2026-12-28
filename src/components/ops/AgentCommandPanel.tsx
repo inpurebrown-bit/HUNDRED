@@ -185,7 +185,7 @@ ${body}`)) return
   const sendNote = '확인하면 주황이가 이 업체 카톡방을 찾아 만들어서 바로 보냅니다.'
   const confirmKinds = (title: string, kinds: string[], extra = '') => setAsk({ title, kinds, body: `${kinds.map(label).join(' · ')}\n${extra}${sendNote}` })
 
-  const confirmSend = (k: string, jobId: string) => setAsk({ title: label(k) + ' 전송', kinds: [k], approveId: jobId, body: ADMIN_DELIVER_KINDS.includes(k) ? '작성된 자료를 관리팀방에 코멘트와 함께 올립니다. 고객 방에는 보내지 않습니다.\n고객 방 전달은 관리팀 직원이 직접 하고, 주황이가 고객 방에 올라간 것을 확인하면 그때 교부로 기록해 환불·정산에서 그 단계가 차감됩니다.' : '작성된 자료를 고객 카톡방에 지금 보냅니다.\n확인하면 주황이가 이 업체 카톡방을 찾아 보냅니다.' })
+  const confirmSend = (k: string, jobId: string) => setAsk({ title: label(k) + ' 전송', kinds: [k], approveId: jobId, body: ADMIN_DELIVER_KINDS.includes(k) ? '작성된 자료를 관리팀방에 올립니다. 파일, 넣은 내용 설명, 고객에게 보낼 멘트 순서로 올라갑니다. 고객 방에는 보내지 않습니다.\n고객 방 전달은 관리팀 직원이 직접 하고, 주황이가 고객 방에 올라간 것을 확인하면 그때 교부로 기록해 환불·정산에서 그 단계가 차감됩니다.' : '작성된 자료를 고객 카톡방에 지금 보냅니다.\n확인하면 주황이가 이 업체 카톡방을 찾아 보냅니다.' })
   const Chip = ({ k }: { k: string }) => {
     const j = latest(k); const st = j ? STATUS[j.status] : null
     return st ? <span className={`text-[9px] font-bold px-1.5 py-[1px] rounded border ${st.cls}`}>{st.label}</span> : null
@@ -213,7 +213,7 @@ ${body}`)) return
           )}
           {!isScript && <ManualCheck k={k} />}
           <button type="button" disabled={!!busy || live || isManual(k)} onClick={() => run([k], 'draft')} className={bt + ' border-sky-300 text-sky-700 hover:bg-sky-50' + (stopped ? ' ring-2 ring-sky-400 bg-sky-50 animate-pulse' : '')}>{st && ['sent', 'canceled', 'failed', 'draft_ready'].includes(st) || hasDocs ? '다시 만들기' : '만들기'}</button>
-          {!isScript && <button type="button" disabled={!!busy || ADMIN_DELIVER_KINDS.includes(k) || st !== 'draft_ready'} title={ADMIN_DELIVER_KINDS.includes(k) ? '주황이가 고객방으로 보낼 수 있어 잠시 막았습니다. 자료를 내려받아 직접 전달하세요' : ''} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>{ADMIN_DELIVER_KINDS.includes(k) ? (st === 'posted' ? '관리팀방에 다시 올리기' : '관리팀방에 올리기') : '전송'}</button>}
+          {!isScript && <button type="button" disabled={!!busy || !(st === 'draft_ready' || (ADMIN_DELIVER_KINDS.includes(k) && st === 'posted'))} onClick={() => j && confirmSend(k, j.id)} className={bt + ' border-emerald-300 text-emerald-700 hover:bg-emerald-50'}>{ADMIN_DELIVER_KINDS.includes(k) ? (st === 'posted' ? '관리팀방에 다시 올리기' : '관리팀방에 올리기') : '전송'}</button>}
           <button type="button" disabled={!!busy || !live} onClick={() => j && cancel(j.id)} className={bt + ' border-rose-300 text-rose-600 hover:bg-rose-50'}>중지</button>
           <button type="button" disabled={!!busy || live || (!hasDocs && !st)} onClick={() => removeDocs({ kind: k }, label(k))} className={bt + ' border-gray-400 text-gray-700 hover:bg-gray-100' + (stopped ? ' ring-2 ring-rose-400 bg-rose-50 text-rose-700 animate-pulse' : '')}>삭제하기</button>
         </div>

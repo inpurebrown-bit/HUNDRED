@@ -230,6 +230,8 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     case 'repost': return move(['approved'], 'sending')
     case 'posted': return move(['drafting', 'draft_ready', 'approved', 'sending'], 'posted', { result: { posted_at: now(), note: String(body.message || '').slice(0, 500) }, error: null })
     case 'sent': {
+      // 관리팀 자료는 관리팀방에 올린 것일 뿐 고객 교부가 아니다 → posted 로 알려야 한다 (고객 방 확인은 stage-status)
+      if (ADMIN_DELIVER_KINDS.includes(job.kind)) return NextResponse.json({ error: '관리팀방에 올리는 자료입니다. sent 가 아니라 posted 로 알려 주세요' }, { status: 409 })
       const res = await move(job.draft?.auto_send ? ['requested', 'drafting', 'draft_ready', 'approved', 'sending'] : ['approved', 'sending'], 'sent', { result: { sent_at: now(), note: String(body.message || '').slice(0, 500) } })
       if (res.ok) await markConsultingSent(job.case_id, job.kind)
       return res
