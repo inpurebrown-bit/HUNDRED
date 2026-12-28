@@ -45,7 +45,7 @@ function mesh(g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, nu
 function screenTexture(accent: string, lines = true): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 160
   const x = c.getContext('2d')!
-  const g = x.createLinearGradient(0, 0, 256, 160); g.addColorStop(0, '#0e2a5a'); g.addColorStop(1, '#17407f'); x.fillStyle = g; x.fillRect(0, 0, 256, 160)
+  const g = x.createLinearGradient(0, 0, 256, 160); g.addColorStop(0, '#2f3a52'); g.addColorStop(1, '#4a5872'); x.fillStyle = g; x.fillRect(0, 0, 256, 160)
   if (lines) {
     x.fillStyle = 'rgba(255,255,255,.85)'; x.fillRect(18, 20, 120, 8)
     x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(18, 40, 190, 7); x.fillRect(18, 58, 150, 7)
@@ -105,24 +105,24 @@ function makeBot(accent: string): Rig {
   const head = new THREE.Group(); head.position.set(0, 1.4, 0); body.add(head)
   head.add(mesh(new RoundedBoxGeometry(0.98, 0.82, 0.8, 6, 0.3), light))
   head.add(mesh(new RoundedBoxGeometry(0.78, 0.44, 0.1, 4, 0.16), mat('#0a1230', { roughness: 0.15, metalness: 0.3 }), [0, 0.0, 0.4], false))
-  const eyeM = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.6 }), eyes: THREE.Mesh[] = []
+  const eyeM = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.7 }), eyes: THREE.Mesh[] = []
   for (const x of [-0.17, 0.17]) { const e = mesh(new THREE.CapsuleGeometry(0.06, 0.08, 4, 10), eyeM, [x, 0.0, 0.46], false); head.add(e); eyes.push(e) }
   head.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 14), acc, [-0.53, 0, 0]).rotateZ(Math.PI / 2))
   head.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 14), acc, [0.53, 0, 0]).rotateZ(Math.PI / 2))
   head.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 8), gray, [0, 0.52, 0]))
-  const ball = mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.4 }), [0, 0.66, 0], false); head.add(ball)
+  const ball = mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.3 }), [0, 0.66, 0], false); head.add(ball)
   return { group, body, head, armL, armR, legL, legR, eyes, ball }
 }
 
 // ── 책상 ──────────────────────────────────────────────
 function makeDesk(accent: string, glow: boolean): THREE.Group {
   const g = new THREE.Group()
-  const top = glossy('#f4f7fd', { roughness: 0.25 }), side = glossy('#cfd8ea', { roughness: 0.4 }), dark = mat('#1b2340')
+  const top = glossy('#fbf8f1', { roughness: 0.4 }), side = mat('#d9ccb2'), dark = mat('#4a4f5c')
   g.add(mesh(new RoundedBoxGeometry(1.9, 0.08, 1.0, 3, 0.03), top, [0, 0.76, 0]))
   g.add(mesh(new RoundedBoxGeometry(0.1, 0.72, 0.9, 2, 0.03), side, [-0.85, 0.37, 0]))
   g.add(mesh(new RoundedBoxGeometry(0.1, 0.72, 0.9, 2, 0.03), side, [0.85, 0.37, 0]))
   g.add(mesh(new RoundedBoxGeometry(1.7, 0.4, 0.06, 2, 0.02), side, [0, 0.52, 0.4]))
-  const trim = mesh(new THREE.BoxGeometry(1.9, 0.025, 0.03), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.9 }), [0, 0.795, -0.5], false); g.add(trim)
+  const trim = mesh(new THREE.BoxGeometry(1.9, 0.025, 0.03), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.7 }), [0, 0.795, -0.5], false); g.add(trim)
   // 모니터 (사람 쪽을 보고, 화면이 카메라에도 비스듬히 보이게 돌려 둔다)
   const mon = new THREE.Group(); mon.position.set(0.52, 0.8, 0.18); mon.rotation.y = 2.0; g.add(mon)
   mon.add(mesh(new RoundedBoxGeometry(0.78, 0.5, 0.05, 3, 0.02), dark, [0, 0.4, 0]))
@@ -132,8 +132,8 @@ function makeDesk(accent: string, glow: boolean): THREE.Group {
   g.add(mesh(new RoundedBoxGeometry(0.5, 0.025, 0.18, 2, 0.01), mat('#c4cde0'), [-0.35, 0.82, -0.12]))
   // 의자 (사람 자리 뒤쪽)
   const ch = new THREE.Group(); ch.position.set(0, 0, -1.1); g.add(ch)
-  ch.add(mesh(new RoundedBoxGeometry(0.7, 0.12, 0.7, 3, 0.05), glossy('#3a4a80'), [0, 0.5, 0]))
-  ch.add(mesh(new RoundedBoxGeometry(0.66, 0.62, 0.1, 3, 0.05), glossy('#2f3b66'), [0, 0.9, -0.34]))
+  ch.add(mesh(new RoundedBoxGeometry(0.7, 0.12, 0.7, 3, 0.05), mat('#a9a294'), [0, 0.5, 0]))
+  ch.add(mesh(new RoundedBoxGeometry(0.66, 0.62, 0.1, 3, 0.05), mat('#948d80'), [0, 0.9, -0.34]))
   ch.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 10), dark, [0, 0.28, 0]))
   ch.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 5), dark, [0, 0.04, 0]))
   return g
@@ -156,28 +156,25 @@ export default function Office3D(props: Props) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98; renderer.outputColorSpace = THREE.SRGBColorSpace
     el.appendChild(renderer.domElement); renderer.domElement.style.display = 'block'
     const scene = new THREE.Scene()
     const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200)
     let zoom = 1, tx = 0, tz = 0, zoomT = 1, txT = 0, tzT = 0
 
     // 조명
-    scene.add(new THREE.HemisphereLight('#cfdcff', '#4a5a8c', 1.5)); scene.add(new THREE.AmbientLight('#8fa6e0', 0.5))
-    const sun = new THREE.DirectionalLight('#fff2dd', 1.5); sun.position.set(9, 16, 6); sun.castShadow = true
+    scene.add(new THREE.HemisphereLight('#ffffff', '#cfc4b0', 1.5)); scene.add(new THREE.AmbientLight('#fff6ea', 0.55))
+    const sun = new THREE.DirectionalLight('#fff1dc', 1.2); sun.position.set(9, 16, 6); sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 80; sun.shadow.bias = -0.0004
     scene.add(sun)
-    const holoLight = new THREE.PointLight('#4cc3ff', 14, 12, 1.6); holoLight.position.set(0, 2.2, 0); scene.add(holoLight)
 
     // 바닥(팔각 슬래브)
     const rfPts: [number, number][] = [[-HW + CH, -HD], [HW - CH, -HD], [HW, -HD + CH], [HW, HD - CH], [HW - CH, HD], [-HW + CH, HD], [-HW, HD - CH], [-HW, -HD + CH]]
     const octShape = new THREE.Shape(); rfPts.forEach(([x, z], k) => { const w = RF(x, z); k ? octShape.lineTo(w.x, -w.z) : octShape.moveTo(w.x, -w.z) })
     const slabGeo = new THREE.ExtrudeGeometry(octShape, { depth: 0.7, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.08, bevelSegments: 2 }); slabGeo.rotateX(-Math.PI / 2)
-    const tile = document.createElement('canvas'); tile.width = tile.height = 256; { const x = tile.getContext('2d')!; x.fillStyle = '#3b4b6e'; x.fillRect(0, 0, 256, 256); x.strokeStyle = 'rgba(160,185,235,.28)'; x.lineWidth = 3; x.strokeRect(2, 2, 252, 252); x.fillStyle = 'rgba(255,255,255,.035)'; x.fillRect(0, 0, 128, 128); x.fillRect(128, 128, 128, 128) }
+    const tile = document.createElement('canvas'); tile.width = tile.height = 256; { const x = tile.getContext('2d')!; x.fillStyle = '#ddd2bd'; x.fillRect(0, 0, 256, 256); x.strokeStyle = 'rgba(150,130,100,.16)'; x.lineWidth = 2; x.strokeRect(1, 1, 254, 254); x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(0, 0, 128, 128); x.fillRect(128, 128, 128, 128) }
     const tileTex = new THREE.CanvasTexture(tile); tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping; tileTex.repeat.set(0.16, 0.16); tileTex.colorSpace = THREE.SRGBColorSpace; tileTex.anisotropy = 8
-    const slab = new THREE.Mesh(slabGeo, [new THREE.MeshStandardMaterial({ color: '#ffffff', map: tileTex, roughness: 0.55, metalness: 0.05, emissive: '#22305a', emissiveIntensity: 0.55 }), mat('#101a36', { roughness: 0.6 })]); slab.position.y = -0.7; slab.receiveShadow = true; scene.add(slab)
-    // 정면 가장자리 네온
-    const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rfPts.map(([x, z]) => { const w = RF(x * 1.005, z * 1.005); w.y = -0.62; return w })), new THREE.LineBasicMaterial({ color: '#4aa3ff', transparent: true, opacity: 0.6 })); scene.add(edge)
+    const slab = new THREE.Mesh(slabGeo, [new THREE.MeshStandardMaterial({ color: '#ffffff', map: tileTex, roughness: 0.8, metalness: 0 }), mat('#c3b59b', { roughness: 0.8 })]); slab.position.y = -0.7; slab.receiveShadow = true; scene.add(slab)
     // 뒤쪽 벽 + 유리
     for (let k = 0; k < 8; k++) {
       const q0 = rfPts[k], q1 = rfPts[(k + 1) % 8]
@@ -185,25 +182,24 @@ export default function Office3D(props: Props) {
       const mid = p0.clone().add(p1).multiplyScalar(0.5), nrm = new THREE.Vector2(q1[1] - q0[1], -(q1[0] - q0[0])).normalize()   // 바깥쪽 법선(우·앞 좌표)
       if (nrm.y > -0.3) continue
       const len = p0.distanceTo(p1), wall = new THREE.Group(); wall.position.copy(mid); wall.rotation.y = Math.atan2(-(p1.z - p0.z), p1.x - p0.x) * 1
-      wall.add(mesh(new THREE.BoxGeometry(len, 0.35, 0.3), mat('#16213f'), [0, 0.18, 0]))
-      wall.add(mesh(new THREE.BoxGeometry(len, 0.18, 0.3), glossy('#5a7dc0', { roughness: 0.3 }), [0, 3.4, 0]))
+      wall.add(mesh(new THREE.BoxGeometry(len, 0.35, 0.3), mat('#cbbfa8'), [0, 0.18, 0]))
+      wall.add(mesh(new THREE.BoxGeometry(len, 0.18, 0.3), mat('#d8cfbd'), [0, 3.4, 0]))
       for (let s = 0; s < 3; s++) {
         const w = len / 3 - 0.12
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, 0.06), new THREE.MeshPhysicalMaterial({ color: '#8fc0ff', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, clearcoat: 1 })); glass.position.set((s - 1) * (len / 3), 1.85, 0); wall.add(glass)
-        wall.add(mesh(new THREE.BoxGeometry(0.07, 2.9, 0.12), mat('#2a3c6c'), [(s - 1) * (len / 3) + w / 2 + 0.05, 1.85, 0]))
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, 0.06), new THREE.MeshPhysicalMaterial({ color: '#dbe8ea', transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.1, clearcoat: 1 })); glass.position.set((s - 1) * (len / 3), 1.85, 0); wall.add(glass)
+        wall.add(mesh(new THREE.BoxGeometry(0.07, 2.9, 0.12), mat('#c9bea8'), [(s - 1) * (len / 3) + w / 2 + 0.05, 1.85, 0]))
       }
       scene.add(wall)
     }
-    // 가운데 홀로그램 테이블
-    const holo = new THREE.Group(); scene.add(holo)
-    const tableBase = mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.7, 8), glossy('#dfe6f3', { roughness: 0.3 }), [0, 0.35, 0]); tableBase.rotation.y = Math.PI / 8; holo.add(tableBase)
-    const tableTop = mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.06, 8), new THREE.MeshStandardMaterial({ color: '#0f2c5e', emissive: '#1a4fa0', emissiveIntensity: 0.9, roughness: 0.3 }), [0, 0.72, 0], false); tableTop.rotation.y = Math.PI / 8; holo.add(tableTop)
-    const ringM = new THREE.MeshStandardMaterial({ color: '#7fd8ff', emissive: '#4cc3ff', emissiveIntensity: 2 })
-    for (const r of [1.9, 1.25]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 8, 64), ringM); t.rotation.x = Math.PI / 2; t.position.y = 0.76; holo.add(t) }
-    const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 2), new THREE.MeshBasicMaterial({ color: '#a6e3ff', wireframe: true, transparent: true, opacity: 0.75 })); sphere.position.y = 2.1; holo.add(sphere)
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.5, 1.6, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#5bc8ff', transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })); beam.position.y = 1.55; holo.add(beam)
+    // 가운데 둥근 회의 탁자
+    const table = new THREE.Group(); scene.add(table)
+    table.add(mesh(new THREE.CylinderGeometry(3.3, 3.3, 0.04, 64), mat('#cfd6cf', { roughness: 0.95 }), [0, 0.02, 0], false))
+    table.add(mesh(new THREE.CylinderGeometry(0.34, 0.6, 0.72, 32), mat('#8d7a5f'), [0, 0.38, 0]))
+    table.add(mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.12, 64), glossy('#b8986c', { roughness: 0.45, clearcoat: 0.3 }), [0, 0.8, 0]))
+    table.add(mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.34, 20), mat('#f4efe4'), [0, 1.03, 0]))
+    for (let i = 0; i < 6; i++) { const l = mesh(new THREE.SphereGeometry(0.17, 12, 10), mat('#7ea287', { roughness: 0.8 }), [Math.cos(i) * 0.16, 1.34 + (i % 3) * 0.1, Math.sin(i) * 0.16]); l.scale.set(0.75, 1.3, 0.75); table.add(l) }
     // 화분·장식
-    const plant = (x: number, z: number) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.5, 14), glossy('#e9edf6'), [0, 0.25, 0])); for (let i = 0; i < 7; i++) { const l = mesh(new THREE.SphereGeometry(0.22, 10, 8), mat('#2fa76a', { roughness: 0.7 }), [Math.cos(i) * 0.2, 0.75 + (i % 3) * 0.14, Math.sin(i) * 0.2]); l.scale.set(0.7, 1.4, 0.7); g.add(l) } scene.add(g) }
+    const plant = (x: number, z: number) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.add(mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.5, 14), glossy('#e9edf6'), [0, 0.25, 0])); for (let i = 0; i < 7; i++) { const l = mesh(new THREE.SphereGeometry(0.22, 10, 8), mat('#7ea287', { roughness: 0.8 }), [Math.cos(i) * 0.2, 0.75 + (i % 3) * 0.14, Math.sin(i) * 0.2]); l.scale.set(0.7, 1.4, 0.7); g.add(l) } scene.add(g) }
     for (const [x, z] of [[-14, -7.6], [14, -7.6], [-14.2, 8], [14.2, 8], [-4.8, -8.2], [4.8, -8.2], [-4.6, 8.2], [4.6, 8.2]]) { const w = RF(x, z); plant(w.x, w.z) }
 
     // 배우(사람·AI) 만들기
@@ -283,7 +279,6 @@ export default function Office3D(props: Props) {
       zoomT = fd ? 2.1 : 1; txT = fd ? fd.x + RIGHT.x * 3.2 : 0; tzT = fd ? fd.z + RIGHT.z * 3.2 : 0
       zoom += (zoomT - zoom) * Math.min(1, dt * 5); tx += (txT - tx) * Math.min(1, dt * 5); tz += (tzT - tz) * Math.min(1, dt * 5)
       camera.position.set(tx + CAM_DIR.x * 40, CAM_DIR.y * 40, tz + CAM_DIR.z * 40); camera.lookAt(tx, 0, tz); updateCam()
-      sphere.rotation.y = t * 0.4; sphere.rotation.x = Math.sin(t * 0.3) * 0.2; holoLight.intensity = 12 + Math.sin(t * 2) * 2
       // 배우
       for (const a of actors.values()) {
         const it = a.item, slot = pr.slots[a.id]; let target = a.home
@@ -316,7 +311,7 @@ export default function Office3D(props: Props) {
         if (a.mode !== 'wave') rig.armR.rotation.z = 0
         // 앉을 때 몸 방향: 3/4 얼굴이 보이게 살짝 틀어 둔다
         if (seated) rig.group.rotation.y = 0.35
-        if (rig.ball) (rig.ball.material as THREE.MeshStandardMaterial).emissiveIntensity = 1 + Math.sin(t * 3 + a.phase) * 0.5
+        if (rig.ball) (rig.ball.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3
         // 눈 깜빡임
         const blink = (Math.sin(t * 0.9 + a.phase * 3) > 0.985) ? 0.1 : 1; rig.eyes.forEach(e => (e.scale.y = (e.userData.base ??= e.scale.y) * blink))
         // 선택 강조

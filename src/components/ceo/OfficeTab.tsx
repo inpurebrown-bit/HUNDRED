@@ -27,14 +27,14 @@ type Dept = {
 }
 
 const DEPTS: Dept[] = [
-  { key: 'ceo',     label: '대표실',     agent: '빨강', agentRole: 'CRM 개발·총괄',     accent: '#ef4444', angle: -90,  go: 'overview' },
-  { key: 'revenue', label: '매출관리',   agent: '노랑', agentRole: '매출 분석',          accent: '#facc15', angle: 0,    go: 'analytics' },
-  { key: 'tax',     label: '세무관리',   agent: '초록', agentRole: '세금 계산',          accent: '#22c55e', angle: 180,  go: 'analytics' },
-  { key: 'legal',   label: '법무·서식',  agent: '파랑', agentRole: '계약서·서식',        accent: '#3b82f6', angle: -45,  go: 'rules' },
-  { key: 'sales',   label: '영업팀',     agent: '남색', agentRole: '영업 코칭·현황',     accent: '#818cf8', angle: -135, role: 'sales', go: 'sales' },
-  { key: 'dig',     label: '발굴팀',     agent: '보라', agentRole: 'DB 발굴·중복 점검',  accent: '#c084fc', angle: 135,  role: 'dig', go: 'dig' },
-  { key: 'ops',     label: '관리팀',     agent: '주황', agentRole: '카톡 단톡방·서류',   accent: '#fb923c', angle: 45,   role: 'ops', go: 'ops' },
-  { key: 'qa',      label: '총괄 검수',  agent: '핑크', agentRole: '실행 전 검수·순찰',  accent: '#f472b6', angle: 90,   go: 'overview' },
+  { key: 'ceo',     label: '대표실',     agent: '빨강', agentRole: 'CRM 개발·총괄',     accent: '#d4776d', angle: -90,  go: 'overview' },
+  { key: 'revenue', label: '매출관리',   agent: '노랑', agentRole: '매출 분석',          accent: '#d3ac55', angle: 0,    go: 'analytics' },
+  { key: 'tax',     label: '세무관리',   agent: '초록', agentRole: '세금 계산',          accent: '#6aa885', angle: 180,  go: 'analytics' },
+  { key: 'legal',   label: '법무·서식',  agent: '파랑', agentRole: '계약서·서식',        accent: '#6c8fc4', angle: -45,  go: 'rules' },
+  { key: 'sales',   label: '영업팀',     agent: '남색', agentRole: '영업 코칭·현황',     accent: '#8a8fc4', angle: -135, role: 'sales', go: 'sales' },
+  { key: 'dig',     label: '발굴팀',     agent: '보라', agentRole: 'DB 발굴·중복 점검',  accent: '#a789c2', angle: 135,  role: 'dig', go: 'dig' },
+  { key: 'ops',     label: '관리팀',     agent: '주황', agentRole: '카톡 단톡방·서류',   accent: '#d99560', angle: 45,   role: 'ops', go: 'ops' },
+  { key: 'qa',      label: '총괄 검수',  agent: '핑크', agentRole: '실행 전 검수·순찰',  accent: '#cc86a5', angle: 90,   go: 'overview' },
 ]
 const DEPT = Object.fromEntries(DEPTS.map(d => [d.key, d])) as Record<DeptKey, Dept>
 
@@ -152,24 +152,8 @@ const itemIdOf = (r: Report) => r.itemId || `human:${r.dept}:${r.who}`
 
 const Office3D = dynamic(() => import('./Office3D'), {
   ssr: false,
-  loading: () => <div className="absolute inset-0 grid place-items-center text-[13px] text-white/50">3D 사무실을 불러오는 중…</div>,
+  loading: () => <div className="absolute inset-0 grid place-items-center text-[13px] text-gray-400">사무실을 불러오는 중…</div>,
 })
-
-function Sky({ day }: { day?: boolean }) {
-  const bl = [[0, 62, 8, 38], [7, 70, 6, 30], [14, 58, 8, 42], [86, 66, 7, 34], [92, 56, 8, 44], [98, 70, 6, 30]]
-  return (
-    <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-      <defs>
-        <linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={day ? '#8ec5ff' : '#050a1c'} /><stop offset="1" stopColor={day ? '#e3f1ff' : '#10204a'} /></linearGradient>
-        <radialGradient id="moon3"><stop offset="0" stopColor="#f6f9ff" /><stop offset=".6" stopColor="#dfe9ff" /><stop offset="1" stopColor="#9db4e6" /></radialGradient>
-      </defs>
-      <rect width="100" height="100" fill="url(#sky3)" />
-      {!day && Array.from({ length: 46 }).map((_, i) => <circle key={i} cx={(i * 37) % 100} cy={(i * 17) % 58} r={i % 6 === 0 ? 0.22 : 0.12} fill="#fff" opacity={0.25 + (i % 4) * 0.14} />)}
-      {day ? <><circle cx="12" cy="17" r="8" fill="#fff6c2" opacity=".5" /><circle cx="12" cy="17" r="4.4" fill="#ffd84d" /></> : <><circle cx="12" cy="17" r="8.5" fill="#9db4e6" opacity=".14" /><circle cx="12" cy="17" r="4.4" fill="url(#moon3)" /></>}
-      {bl.map(([x, y, w, h], i) => <g key={i}><rect x={x} y={y} width={w} height={h} fill={day ? '#b7c6e2' : '#0a1226'} stroke={day ? '#9fb2d4' : '#16224a'} strokeWidth=".15" />{Array.from({ length: 6 }).map((_, k) => <rect key={k} x={x + 1 + (k % 2) * 3} y={y + 3 + Math.floor(k / 2) * 6} width="1.2" height="1.6" fill={day ? '#ffffff' : '#ffd27a'} opacity={(i + k) % 3 === 0 ? 0.8 : 0.35} />)}</g>)}
-    </svg>
-  )
-}
 
 export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, sub?: string) => void }) {
   const [data, setData] = useState<Data | null>(null)
@@ -181,7 +165,6 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   const [focus, setFocus] = useState<DeptKey | null>(null)
   const [hover, setHover] = useState<{ dept: DeptKey | null; id: string | null }>({ dept: null, id: null })
   const [stageH, setStageH] = useState(640)
-  const [mobile, setMobile] = useState(false)
   const alive = useRef(true)
   const stageRef = useRef<HTMLDivElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
@@ -193,7 +176,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   useEffect(() => { const t = setInterval(() => setPatrol(p => p + 1), 6000); return () => clearInterval(t) }, [])
   // 창 안에 딱 맞게 — 아래로 스크롤할 필요가 없도록 남은 높이를 전부 쓴다
   useEffect(() => {
-    const fit = () => { setMobile(window.innerWidth < 640); const el = stageRef.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; setStageH(window.innerWidth < 640 ? Math.max(300, Math.min(400, Math.floor(window.innerHeight * 0.45))) : Math.max(460, Math.floor(window.innerHeight - (top - window.scrollY) - 14))) }
+    const fit = () => { const el = stageRef.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; setStageH(window.innerWidth < 640 ? Math.max(190, Math.min(250, Math.floor((el.clientWidth || window.innerWidth) * 0.56))) : Math.max(460, Math.floor(window.innerHeight - (top - window.scrollY) - 64))) }
     fit(); window.addEventListener('resize', fit); const t = setTimeout(fit, 400)
     return () => { window.removeEventListener('resize', fit); clearTimeout(t) }
   }, [manual, data === null])
@@ -219,7 +202,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   // 장면에 넘길 구성
   const clusters = useMemo<SceneCluster[]>(() => DEPTS.map(d => {
     const items: Item[] = [{ id: 'bot:' + d.key, kind: 'bot', name: d.agent, label: d.agent, dept: d.key, shirt: d.accent, accent: d.accent, roam: d.key === 'qa' }]
-    if (d.key === 'ceo') items.unshift({ id: 'human:ceo', kind: 'human', name: '대표', label: '대표', dept: 'ceo', shirt: '#ef4444', accent: '#ef4444' })
+    if (d.key === 'ceo') items.unshift({ id: 'human:ceo', kind: 'human', name: '대표', label: '대표', dept: 'ceo', shirt: '#d4776d', accent: '#d4776d' })
     if (d.role) for (const u of users.filter(x => x.role === d.role)) items.push({ id: 'human:' + d.key + ':' + u.name, kind: 'human', name: u.name, label: strip(u.name), dept: d.key, shirt: d.accent, accent: d.accent, user: u })
     return { dept: d.key, accent: d.accent, angle: d.angle, items }
   }), [users])
@@ -293,28 +276,32 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
   }
 
   return (
-    <section ref={sectionRef} className="of-root rounded-2xl overflow-hidden border border-[#1b2a55] shadow-[0_10px_30px_rgba(5,8,20,.45)]" style={{ background: '#070c1e' }}>
+    <section ref={sectionRef} className="of-root rounded-2xl overflow-hidden border border-[#e7e2d8] shadow-[0_4px_18px_rgba(27,42,69,.07)]">
       <style>{CSS}</style>
 
       {/* ── 상단 바 ── */}
-      <div className="of-top flex flex-wrap items-center gap-2 px-3 py-2" style={{ background: 'linear-gradient(180deg,#101a3a,#0a1230)', borderBottom: '1px solid #1b2a55' }}>
-        <div className="flex items-center gap-2 mr-1"><span className="of-logo">HUNDRED</span><span className="text-[11px] font-black text-white/70 tracking-[0.3em]">OFFICE</span></div>
-        <Hud icon="👥" label="직원 관리" value={`${users.length}명`} tone="#93c5fd" />
-        <Hud icon="🪙" label="이번 달 매출" value={rev ? `${won(rev.thisMonth)}원` : '…'} tone="#facc15" />
-        <Hud icon="📣" label="보고 대기" value={`${waiting.length}건`} tone={waiting.length ? '#fb7185' : '#86efac'} />
-        <Hud icon="🤖" label="AI 서브" value="8" tone="#c4b5fd" />
-        <div className="ml-auto flex items-center gap-2">
-          <span className="of-clock">{hour < 6 || hour >= 19 ? '🌙' : '☀️'} {String(hour).padStart(2, '0')}:{String(now.getUTCMinutes()).padStart(2, '0')}</span>
-          {waiting.length > 0 && <button onClick={() => waiting.forEach(ack)} className="of-btn">전체 확인</button>}
-          <button onClick={refresh} className="of-btn">새로고침</button>
-          <button onClick={fullscreen} className="of-btn" title="전체화면">⛶</button>
-          <button onClick={() => setManual(v => !v)} className="of-btn">{manual ? '닫기' : '?'}</button>
+      <div className="of-top px-4 pt-3 pb-3">
+        <div className="flex items-center gap-2">
+          <p className="of-logo">헌드레드 사무실</p>
+          <span className="of-clock">{String(hour).padStart(2, '0')}:{String(now.getUTCMinutes()).padStart(2, '0')}</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            {waiting.length > 0 && <button onClick={() => waiting.forEach(ack)} className="of-btn">전체 확인</button>}
+            <button onClick={refresh} className="of-btn">새로고침</button>
+            <button onClick={fullscreen} className="of-btn hidden sm:inline-block" title="전체화면">⛶</button>
+            <button onClick={() => setManual(v => !v)} className="of-btn">{manual ? '닫기' : '?'}</button>
+          </div>
+        </div>
+        <div className="of-stats">
+          <Hud label="이번 달 매출" value={rev ? `${won(rev.thisMonth)}원` : '…'} />
+          <Hud label="보고 대기" value={`${waiting.length}건`} tone={waiting.length ? '#c2544a' : undefined} />
+          <Hud label="직원" value={`${users.length}명`} />
+          <Hud label="AI" value="8" />
         </div>
       </div>
 
       {manual && (
-        <div className="mx-3 mt-3 rounded-lg border border-white/15 bg-black/30 px-4 py-3 text-[12px] leading-relaxed text-white/85 of-pop">
-          <p className="font-black text-[#facc15] mb-1">★ 사무실 사용법</p>
+        <div className="mx-3 mb-2 rounded-xl border border-[#e7e2d8] bg-white px-4 py-3 text-[12px] leading-relaxed text-gray-600 of-pop">
+          <p className="font-black text-[#1b2a45] mb-1">사무실 사용법</p>
           <ul className="list-disc pl-4 space-y-0.5">
             <li>마우스를 팀이나 직원에 올리면 간단한 현황이 뜹니다. <b>클릭하면 그 팀으로 줌인</b>되고 오른쪽에 자세한 내용이 나옵니다. 빈 곳을 누르면 전체 보기로 돌아갑니다.</li>
             <li>직원이나 색상 AI 가 보고할 게 생기면 <b>대표 앞에 와서</b> 말풍선으로 보고합니다. [확인]을 누르면 자리로 돌아가고, [이동]은 해당 화면으로 갑니다.</li>
@@ -325,8 +312,7 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
       )}
 
       {/* ── 3D 무대 (창 안에 딱 맞게) ── */}
-      <div ref={stageRef} className="relative w-full overflow-hidden select-none" style={{ height: stageH }} onMouseMove={onStageMove}>
-        <Sky day={mobile} />
+      <div ref={stageRef} className="of-stage relative w-full overflow-hidden select-none" style={{ height: stageH }} onMouseMove={onStageMove}>
         <Office3D
           clusters={clusters as SceneCluster[]}
           slots={slots}
@@ -348,10 +334,10 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
             const D = DEPT[hoverDept], info = infoFor(hoverDept)
             return (
               <>
-                <p className="flex items-center gap-1.5"><i className="of-dot" style={{ background: D.accent }} /><b>{D.label}</b><span className="text-white/50 text-[10.5px]"> · {D.agent} {D.agentRole}</span></p>
+                <p className="flex items-center gap-1.5"><i className="of-dot" style={{ background: D.accent }} /><b>{D.label}</b><span className="text-gray-400 text-[10.5px]"> · {D.agent} {D.agentRole}</span></p>
                 {hoverItem && hoverItem.kind === 'human' && <p className="of3-tip-h">{hoverItem.label}{repOf(hoverItem.id)[0] ? ' — ' + repOf(hoverItem.id)[0].lines[0] : ''}</p>}
                 <p className="of3-tip-b">{info.long}</p>
-                <p className="text-[10px] text-white/40 mt-1">클릭하면 확대해서 자세히 봅니다</p>
+                <p className="text-[10px] text-gray-400 mt-1">클릭하면 확대해서 자세히 봅니다</p>
               </>
             )
           })()}
@@ -361,12 +347,12 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
         {focus && focusInfo && (
           <div className="of-panel" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <p className="text-[12px] font-black text-white/90">{DEPT[focus].label} 자세히</p>
-              <button onClick={() => { setFocus(null); setSelId(null) }} className="text-[11px] text-white/70 hover:text-white border border-white/20 rounded px-2 py-0.5">← 전체 보기</button>
+              <p className="text-[12px] font-black text-[#1b2a45]">{DEPT[focus].label} 자세히</p>
+              <button onClick={() => { setFocus(null); setSelId(null) }} className="text-[11px] text-gray-500 hover:text-[#1b2a45] border border-[#e0dacd] rounded px-2 py-0.5">← 전체 보기</button>
             </div>
             <div className="mt-2.5 flex items-center gap-2.5">
               <span className="of-avatar" style={{ background: DEPT[focus].accent }}>{DEPT[focus].agent.slice(0, 2)}</span>
-              <div className="leading-tight min-w-0"><p className="text-[15px] font-black text-white truncate">{DEPT[focus].label}</p><p className="text-[10.5px] text-white/55">{DEPT[focus].agent} · {DEPT[focus].agentRole}</p></div>
+              <div className="leading-tight min-w-0"><p className="text-[15px] font-black text-[#1b2a45] truncate">{DEPT[focus].label}</p><p className="text-[10.5px] text-gray-500">{DEPT[focus].agent} · {DEPT[focus].agentRole}</p></div>
             </div>
             <p className="of-k">현황</p><div className="of-v">{focusInfo.long}</div>
             {focusInfo.pct != null && <div className="of-meter mt-2" style={{ height: 8 }}><i style={{ width: `${Math.min(100, focusInfo.pct)}%`, background: DEPT[focus].accent }} /></div>}
@@ -376,8 +362,8 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
                 const reps = repOf(it.id)
                 return (
                   <li key={it.id} className={`of-row ${selId === it.id ? 'on' : ''}`} onClick={() => setSelId(it.id)}>
-                    <div className="flex items-center gap-2"><span className="of-mini" style={{ background: it.accent }} /><b className="text-[12.5px] text-white">{it.label}</b><span className="text-[10px] text-white/45">{it.kind === 'bot' ? 'AI 서브' : it.dept === 'ceo' ? '대표' : '직원'}</span></div>
-                    {reps.length > 0 ? reps.map(r => <p key={r.id} className="text-[11.5px] text-amber-200 mt-0.5">• {r.lines.join(' · ')}</p>) : <p className="text-[11px] text-white/40 mt-0.5">{it.kind === 'bot' ? DEPT[it.dept].agentRole : '보고 없음'}</p>}
+                    <div className="flex items-center gap-2"><span className="of-mini" style={{ background: it.accent }} /><b className="text-[12.5px] text-[#1b2a45]">{it.label}</b><span className="text-[10px] text-gray-400">{it.kind === 'bot' ? 'AI 서브' : it.dept === 'ceo' ? '대표' : '직원'}</span></div>
+                    {reps.length > 0 ? reps.map(r => <p key={r.id} className="text-[11.5px] text-amber-700 mt-0.5">• {r.lines.join(' · ')}</p>) : <p className="text-[11px] text-gray-400 mt-0.5">{it.kind === 'bot' ? DEPT[it.dept].agentRole : '보고 없음'}</p>}
                   </li>
                 )
               })}
@@ -394,65 +380,69 @@ export default function OfficeTab({ onNavigate }: { onNavigate: (tab: string, su
       {/* 아래 칩 — AI 서브 (무대 밖 가로 줄) */}
       <div className="of-chips">
         {DEPTS.map(d => (
-          <button key={d.key} onClick={() => pick(d.key, 'bot:' + d.key)} className={`of-chip ${focus === d.key ? 'on' : ''}`}><i className="of-dot" style={{ background: d.accent }} />{d.agent}<span className="text-white/45">{d.label}</span></button>
+          <button key={d.key} onClick={() => pick(d.key, 'bot:' + d.key)} className={`of-chip ${focus === d.key ? 'on' : ''}`}><i className="of-dot" style={{ background: d.accent }} />{d.agent}<span className="text-gray-400">{d.label}</span></button>
         ))}
       </div>
 
       <TaskBoard />
 
-      {!data && <p className="text-center text-[12px] text-white/50 py-1">사무실 불러오는 중…</p>}
+      {!data && <p className="text-center text-[12px] text-gray-400 py-1">사무실 불러오는 중…</p>}
     </section>
   )
 }
 
-function Hud({ icon, label, value, tone }: { icon: string; label: string; value: string; tone: string }) {
+function Hud({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="of-hud">
-      <span className="text-[14px] leading-none">{icon}</span>
-      <div className="leading-tight"><p className="text-[9px] font-bold text-white/45 tracking-wider">{label}</p><p className="text-[13px] font-black" style={{ color: tone }}>{value}</p></div>
+      <p>{label}</p><b style={tone ? { color: tone } : undefined}>{value}</b>
     </div>
   )
 }
 
 const CSS = `
-@keyframes of-pop { 0% { transform: scale(.92); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
-.of-pop { animation: of-pop .25s ease-out both }
-.of-logo { font-weight: 900; font-size: 15px; letter-spacing: .14em; color: #fde68a; text-shadow: 0 0 10px #facc1566 }
-.of-hud { display: flex; align-items: center; gap: 7px; padding: 3px 10px; background: #0b1332; border: 1px solid #25347a; border-radius: 8px }
-.of-clock { font-size: 12px; font-weight: 800; color: #e5e7eb; background: #0b1332; border: 1px solid #25347a; border-radius: 8px; padding: 5px 9px; font-family: ui-monospace, monospace }
-.of-btn { font-size: 11px; font-weight: 800; color: #e5e7eb; background: #1b2766; border: 1px solid #34449a; border-radius: 8px; padding: 5px 10px }
-.of-btn:hover { background: #2a3a8c }
-.of3-pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 7px; background: rgba(9,14,33,.9); color: #fff; border: 1px solid #3a4a8a; white-space: nowrap; line-height: 1.4; box-shadow: 0 2px 6px rgba(0,0,0,.4) }
-.of3-say { font-size: 10.5px; font-weight: 800; background: #fff; color: #111; padding: 2px 9px; border: 2px solid #f472b6; border-radius: 9px; white-space: nowrap; margin-bottom: 18px }
-.of3-sign { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 92px; padding: 5px 11px 6px; border-radius: 11px; border: 1.5px solid #2a3a72; background: linear-gradient(180deg, rgba(22,32,74,.95), rgba(10,16,40,.95)); color: #fff; text-align: center; transition: transform .15s, border-color .15s; box-shadow: 0 6px 16px rgba(0,0,0,.45) }
-.of3-sign:hover, .of3-sign.on { transform: translateY(-2px); border-color: #6b86ff }
-.of3-sign b { font-size: 13px; font-weight: 900 }
-.of3-sub { font-size: 11px; font-weight: 800; color: #fde68a }
-.of-meter { width: 100%; height: 6px; border-radius: 3px; background: #0a1030; border: 1px solid #25347a; overflow: hidden }
+@keyframes of-pop { 0% { transform: scale(.96); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+.of-pop { animation: of-pop .2s ease-out both }
+.of-root { background: #faf8f4 }
+.of-logo { font-weight: 800; font-size: 14.5px; letter-spacing: -.01em; color: #1b2a45 }
+.of-clock { font-size: 11.5px; color: #9a9385; font-variant-numeric: tabular-nums }
+.of-btn { font-size: 11px; font-weight: 700; color: #4b5568; background: #fff; border: 1px solid #e3ddd0; border-radius: 999px; padding: 4px 11px; white-space: nowrap }
+.of-btn:hover { border-color: #c5a258; color: #1b2a45 }
+.of-stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr .7fr; margin-top: 10px; background: #fff; border: 1px solid #ece7dc; border-radius: 14px }
+.of-hud { padding: 7px 12px 8px; border-left: 1px solid #f0ebe1; min-width: 0 }
+.of-hud:first-child { border-left: 0 }
+.of-hud p { font-size: 10px; color: #9a9385; font-weight: 600; white-space: nowrap }
+.of-hud b { display: block; font-size: 14.5px; font-weight: 800; color: #1b2a45; white-space: nowrap; letter-spacing: -.02em }
+.of-stage { background: linear-gradient(180deg, #faf8f4 0%, #f1ede4 100%) }
+.of3-pill { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,.92); color: #374151; border: 1px solid #e3ddd0; white-space: nowrap; line-height: 1.45; box-shadow: 0 1px 4px rgba(60,50,30,.12) }
+.of3-say { font-size: 10.5px; font-weight: 700; background: #fff; color: #6b4a5a; padding: 2px 9px; border: 1px solid #e6c3d2; border-radius: 999px; white-space: nowrap; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(60,50,30,.1) }
+.of3-sign { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 84px; padding: 4px 11px 5px; border-radius: 12px; border: 1px solid #e7e2d8; background: rgba(255,255,255,.94); color: #1b2a45; text-align: center; transition: transform .15s, border-color .15s; box-shadow: 0 3px 12px rgba(60,50,30,.12) }
+.of3-sign:hover, .of3-sign.on { transform: translateY(-2px); border-color: #c5a258 }
+.of3-sign b { font-size: 12px; font-weight: 800; white-space: nowrap }
+.of3-sub { font-size: 10.5px; font-weight: 700; color: #8a7a52; white-space: nowrap }
+.of-meter { width: 100%; height: 4px; border-radius: 3px; background: #efebe2; overflow: hidden }
 .of-meter i { display: block; height: 100%; transition: width .8s }
-.of-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50% }
-.of-report { position: relative; width: 168px; margin: 4px 0; background: #fff; color: #111; border: 3px solid; border-radius: 11px; padding: 6px 9px 7px; font-size: 11.5px; line-height: 1.32; animation: of-pop .25s ease-out both; box-shadow: 0 8px 20px rgba(0,0,0,.5) }
+.of-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0 }
+.of-report { position: relative; width: 168px; margin: 4px 0; background: #fff; color: #111; border: 1.5px solid; border-radius: 12px; padding: 6px 9px 7px; font-size: 11.5px; line-height: 1.32; animation: of-pop .2s ease-out both; box-shadow: 0 8px 20px rgba(60,50,30,.18) }
 .of-report p { margin: 0 }
-.of-tail-d { position: absolute; left: 50%; bottom: -7px; width: 11px; height: 11px; background: #fff; transform: translateX(-50%) rotate(45deg); border-right: 3px solid; border-bottom: 3px solid }
-.of-tail-u { position: absolute; left: 50%; top: -7px; width: 11px; height: 11px; background: #fff; transform: translateX(-50%) rotate(45deg); border-left: 3px solid; border-top: 3px solid }
-.of-ok { font-size: 10.5px; font-weight: 900; background: #16a34a; color: #fff; border: 2px solid #0b5a28; border-radius: 6px; padding: 1px 10px }
-.of-ok:hover { background: #22c55e }
-.of-go { font-size: 10.5px; font-weight: 800; background: #e5e7eb; color: #111; border: 2px solid #9ca3af; border-radius: 6px; padding: 1px 9px }
-.of-open { font-size: 11px; font-weight: 800; background: #3b82f6; color: #fff; border-radius: 6px; padding: 4px 10px }
-.of-open:hover { background: #60a5fa }
-.of3-tip { position: absolute; left: 0; top: 0; width: 280px; padding: 9px 12px 10px; border-radius: 12px; background: rgba(8,13,34,.95); border: 1px solid #3a4cb0; color: #fff; z-index: 40000; box-shadow: 0 12px 30px rgba(0,0,0,.55); transition: opacity .12s }
+.of-tail-d { position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; background: #fff; transform: translateX(-50%) rotate(45deg); border-right: 1.5px solid; border-bottom: 1.5px solid; border-color: inherit }
+.of-tail-u { position: absolute; left: 50%; top: -5px; width: 8px; height: 8px; background: #fff; transform: translateX(-50%) rotate(45deg); border-left: 1.5px solid; border-top: 1.5px solid; border-color: inherit }
+.of-ok { font-size: 10.5px; font-weight: 800; background: #1b2a45; color: #fff; border-radius: 999px; padding: 2px 11px }
+.of-go { font-size: 10.5px; font-weight: 700; background: #f3f0e9; color: #374151; border-radius: 999px; padding: 2px 10px }
+.of-open { font-size: 11px; font-weight: 800; background: #1b2a45; color: #fff; border-radius: 999px; padding: 4px 12px }
+.of3-tip { position: absolute; left: 0; top: 0; width: 280px; padding: 9px 12px 10px; border-radius: 12px; background: #fff; border: 1px solid #e7e2d8; color: #1b2a45; z-index: 40000; box-shadow: 0 12px 30px rgba(60,50,30,.18); transition: opacity .12s }
 .of3-tip b { font-size: 13px }
-.of3-tip-h { margin-top: 4px; font-size: 12px; font-weight: 800; color: #fde68a }
-.of3-tip-b { margin-top: 4px; font-size: 12px; line-height: 1.45; color: #e6ecff; font-weight: 600 }
-.of-panel { position: absolute; right: 12px; top: 12px; bottom: 56px; width: 300px; max-width: calc(100% - 24px); overflow-y: auto; padding: 12px 14px 14px; border-radius: 14px; background: rgba(8,13,34,.94); border: 1px solid #2a3a8a; color: #fff; z-index: 30000; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: of-pop .2s ease-out both }
-.of-avatar { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #101521; flex-shrink: 0 }
-.of-k { margin-top: 11px; font-size: 10px; font-weight: 800; color: #7f93d6; letter-spacing: .04em }
-.of-v { margin-top: 3px; font-size: 12px; line-height: 1.5; color: #e6ecff; font-weight: 600 }
-.of-row { padding: 7px 9px; border-radius: 9px; background: #101a44; border: 1px solid #22307a; cursor: pointer }
-.of-row.on, .of-row:hover { border-color: #5b78e6; background: #17235c }
-.of-mini { width: 9px; height: 9px; border-radius: 50% }
-.of-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: rgba(8,13,34,.9); border-top: 1px solid #1f2d6a }
-.of-chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #fff; padding: 3px 9px; border-radius: 999px; background: #121c4a; border: 1px solid #2a3a8a }
-@media (max-width: 640px) { .of-root { background: #eaf3ff !important; border-color: #bcd2f0 !important } .of-top { background: #fff !important; border-color: #cfe0f5 !important } .of-top .text-white\\/70 { color: #475569 !important } .of-logo { color: #b45309; text-shadow: none } .of-hud, .of-clock { background: #f1f6ff; border-color: #c7d7f0; color: #1e3a8a } .of-hud p:first-child { color: #64748b !important } .of-hud p:last-child { color: #1e3a8a !important } .of-btn { background: #dbeafe; border-color: #aac4ee; color: #1e3a8a } .of-chips { background: rgba(255,255,255,.92); border-color: #cfe0f5 } .of-chip { background: #eef4ff; color: #1e3a8a; border-color: #c7d7f0 } .of3-pill { background: rgba(255,255,255,.95); color: #1e293b; border-color: #aac4ee } .of-panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-width: none; max-height: 62% } .of3-sign { min-width: 64px; padding: 3px 7px 4px } .of3-sign b { font-size: 11px } .of3-sub { font-size: 9.5px } .of-report { width: 140px; font-size: 10.5px } .of3-tip { display: none } .of-hud { padding: 3px 7px } .of-logo { font-size: 13px } }
-.of-chip:hover, .of-chip.on { background: #26378f; border-color: #5b78e6 }
+.of3-tip-h { margin-top: 4px; font-size: 12px; font-weight: 800; color: #8a7a52 }
+.of3-tip-b { margin-top: 4px; font-size: 12px; line-height: 1.45; color: #4b5568 }
+.of-panel { position: absolute; right: 12px; top: 12px; bottom: 12px; width: 300px; max-width: calc(100% - 24px); overflow-y: auto; padding: 12px 14px 14px; border-radius: 14px; background: rgba(255,255,255,.97); border: 1px solid #e7e2d8; color: #1b2a45; z-index: 30000; box-shadow: 0 10px 30px rgba(60,50,30,.18); animation: of-pop .2s ease-out both }
+.of-avatar { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #fff; flex-shrink: 0 }
+.of-k { margin-top: 11px; font-size: 10px; font-weight: 800; color: #a08f66; letter-spacing: .04em }
+.of-v { margin-top: 3px; font-size: 12px; line-height: 1.5; color: #374151 }
+.of-row { padding: 7px 9px; border-radius: 10px; background: #faf8f4; border: 1px solid #ece7dc; cursor: pointer }
+.of-row.on, .of-row:hover { border-color: #c5a258 }
+.of-mini { width: 8px; height: 8px; border-radius: 50% }
+.of-chips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; background: #fff; border-top: 1px solid #ece7dc }
+.of-chip { white-space: nowrap; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 11px; font-weight: 700; color: #374151; padding: 4px 6px; border-radius: 999px; background: #faf8f4; border: 1px solid #ece7dc }
+.of-chip span { color: #a8a294; font-weight: 600 }
+.of-chip:hover, .of-chip.on { border-color: #c5a258; background: #fff }
+@media (max-width: 640px) { .of-chips { grid-template-columns: repeat(4, minmax(0, 1fr)) } .of-chip span { display: none } .of3-pill { display: none } .of3-sign { min-width: 0; padding: 2px 7px 3px; border-radius: 9px } .of3-sign b { font-size: 10px } .of3-sub, .of3-sign .of-meter { display: none } .of-panel { left: 8px; right: 8px; top: 8px; bottom: 8px; width: auto; max-width: none } .of-report { width: 136px; font-size: 10.5px } .of3-say { display: none } .of3-tip { display: none } }
 `

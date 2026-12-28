@@ -316,29 +316,29 @@ export default function CeoDashboard() {
       {splitActive && <SplitView onClose={() => setSplitActive(false)} />}
       {/* ── 헤더 ── */}
       <header className="bg-[#1B2A45] px-4 md:px-6 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
-        <Link href="/" className="relative h-8 w-24 shrink-0 block">
+        <Link href="/" className="relative h-8 w-[68px] md:w-24 shrink-0 block">
           <Image src="/images/logo.png" alt="HUNDRED" fill className="object-contain object-left brightness-0 invert" unoptimized />
         </Link>
         <span className="text-white/50 text-xs font-medium hidden md:block">
           {tabs.find(t => t.key === activeTab)?.label ?? '대표 대시보드'}
         </span>
-        <div className="flex items-center gap-2 relative">
+        <div className="flex items-center justify-end gap-1.5 md:gap-2 relative min-w-0 flex-1 pl-2 [&>button]:shrink-0">
           <AgentStopButton compact />
           {/* 검색창 */}
-          <div className="relative">
+          <div className="relative min-w-0 flex-1 max-w-[12rem] md:flex-none md:max-w-none">
             <input
               type="text"
               value={searchQuery}
               onChange={e => handleSearch(e.target.value)}
               placeholder="업체명·이름·연락처..."
-              className="bg-white/10 text-white placeholder-white/40 text-xs px-3 py-1.5 rounded-lg border border-white/20 focus:outline-none focus:bg-white/20 w-32 md:w-48"
+              className="bg-white/10 text-white placeholder-white/40 text-xs px-3 py-1.5 rounded-lg border border-white/20 focus:outline-none focus:bg-white/20 w-full md:w-48"
             />
             {searchQuery.length >= 1 && (
               <button onClick={() => { setSearchQuery(''); setSearchResults([]) }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-white/50 hover:text-white text-xs">✕</button>
             )}
             {searchResults.length > 0 && (
-              <div className="absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-200 z-50 w-80 max-h-80 overflow-y-auto">
+              <div className="fixed left-2 right-2 top-[56px] md:absolute md:top-full md:left-0 md:right-auto md:w-80 mt-1 bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-80 overflow-y-auto">
                 <p className="text-[10px] text-gray-400 px-3 pt-2.5 pb-1 font-semibold">{searchResults.length}건 검색됨</p>
                 {searchResults.map((c: any) => {
                   const company = c.details?.company || c.company || '(업체명 없음)'
@@ -365,7 +365,7 @@ export default function CeoDashboard() {
               </div>
             )}
             {searchQuery.length >= 1 && searchResults.length === 0 && (
-              <div className="absolute top-full left-0 mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 w-72 px-4 py-3 text-xs text-gray-400">
+              <div className="fixed left-2 right-2 top-[56px] md:absolute md:top-full md:left-0 md:right-auto md:w-72 mt-1 bg-white rounded-xl shadow-xl border border-gray-200 z-50 px-4 py-3 text-xs text-gray-400">
                 검색 결과 없음
               </div>
             )}
