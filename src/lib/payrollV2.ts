@@ -9,6 +9,9 @@
 
 // 2026-11-25 대표 지시: 새 구조(1년 관리비 선금·잔금)는 "지금부터" 시작. 이 날짜 이후 체결 건은 새 모델이다.
 // 급여는 이미 확정된 11월분은 건드리지 않고 12월 급여부터 새 방식으로 계산한다(PAYROLL_V2_MONTH).
+import { resignBizProration } from './payrollCalc'
+import { getElapsedBusinessDays } from './businessDays'
+
 export const V2_START = '2026-11-25'
 
 export const V2 = {
@@ -171,6 +174,7 @@ export function buildSalesV2Map(customers: any[], yearMonth: string): Record<str
 
 export interface V2Pay {
   newHire: boolean; stipend: number
+  stipendWorked?: number; stipendOf?: number; stipendBiz?: boolean   // 업무정착비 일할 일수(분자/분모, 퇴사월이면 영업일)
   startMember: boolean; rotation: boolean; prepayTotal: number
   prepayFund: number; rate: number; tierPay: number
   balancePay: number; certPay: number
@@ -181,7 +185,7 @@ export interface V2Pay {
 
 /** 영업 사원 한 사람의 새 구조 급여 (세전).
  *  joinDate: 계약 시작일(YYYY-MM-DD) — 시작한 달이 신입 정착 기간, startMember: 스타트 멤버(잔금 10%) 여부 */
-export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all'): V2Pay {
+export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all', resignDate?: string | null): V2Pay {
   const x = b || emptyBucket()
   const newHire = !!joinDate && String(joinDate).slice(0, 7) === yearMonth
   const allRevenue = x.prepayFund + x.prepayCert + x.balanceFund + x.balanceCert
@@ -196,23 +200,34 @@ export function calcSalesV2(b: V2Bucket | undefined, yearMonth: string, joinDate
   const weeklyPromo = promoWeeks * V2.weeklyPromoAmount
   // 신입: 업무정착비 + 입금 매출 5% 와 기본 구조 중 높은 쪽
   let stipend = 0, newHireIncentive = 0, total = regular + weeklyPromo
+  let stipendWorked: number | undefined, stipendOf: number | undefined, stipendBiz = false
   if (newHire) {
     const day = parseInt(String(joinDate).slice(8, 10), 10) || 1
-    const days = Math.min(V2.stipendDays, Math.max(1, 31 - day))   // 10월 16일 시작 → 15일분
-    stipend = Math.round(V2.stipend * days / V2.stipendDays)
+    let days = Math.min(V2.stipendDays, Math.max(1, 31 - day))   // 10월 16일 시작 → 15일분
+    let of: number = V2.stipendDays
+    // 그 달에 퇴사하면 영업일 기준 일할 (입사일 ~ 퇴사일 영업일 ÷ 그 달 영업일) — 종전 기본급과 같은 규칙
+    const resign = resignBizProration(yearMonth, resignDate)
+    if (resign) {
+      const [y, m] = yearMonth.split('-').map(Number)
+      days = Math.max(0, resign.worked - getElapsedBusinessDays(y, m - 1, day - 1))
+      of = resign.total
+      stipendBiz = true
+    }
+    stipendWorked = days; stipendOf = of
+    stipend = Math.round(V2.stipend * days / of)
     newHireIncentive = Math.round(allRevenue * V2.newHireRate)
     // 고르면 그 방식, 안 고르면 높은 쪽
     total = (mode === 'base7' ? stipend + newHireIncentive : mode === 'all' ? regular : Math.max(stipend + newHireIncentive, regular)) + weeklyPromo
   }
   const rotation = !newHire && prepayTotal < V2.rotationUnder
-  return { newHire, stipend, startMember, rotation, prepayTotal, prepayFund: x.prepayFund, rate, tierPay, balancePay, certPay, promoWeeks, weeklyPromo, newHireIncentive, total }
+  return { newHire, stipend, stipendWorked, stipendOf, stipendBiz, startMember, rotation, prepayTotal, prepayFund: x.prepayFund, rate, tierPay, balancePay, certPay, promoWeeks, weeklyPromo, newHireIncentive, total }
 }
 
 /** 급여 화면·명세서·손익이 같이 쓰는 한 줄 계산: 고객 목록 + 직원 이름·시작일 → 새 구조 급여 */
-export function v2PayFor(customers: any[], yearMonth: string, name: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all'): V2Pay & { entries: V2Entry[] } {
+export function v2PayFor(customers: any[], yearMonth: string, name: string, joinDate?: string | null, startMember = false, mode?: 'base7' | 'all', resignDate?: string | null): V2Pay & { entries: V2Entry[] } {
   const map = buildSalesV2Map(customers, yearMonth)
   const key = Object.keys(map).find(k => k === name || k.includes(name) || name.includes(k))
-  const pay = calcSalesV2(key ? map[key] : undefined, yearMonth, joinDate, startMember, mode)
+  const pay = calcSalesV2(key ? map[key] : undefined, yearMonth, joinDate, startMember, mode, resignDate)
   return { ...pay, entries: key ? map[key].entries : [] }
 }
 

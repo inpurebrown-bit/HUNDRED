@@ -49,7 +49,7 @@ interface SalesEmployee {
   team_no?: number          // 영업 몇 팀 (직원관리에서 지정) — 1팀 = 스타트 멤버, 잔금 매출 10% 지급 대상
   start_member?: boolean    // 1팀이면 true (자동)
   v2_total?: number         // 2026-11-16 이후 체결 건(선금·잔금 구조)의 세전 급여 — 자동 계산
-  v2?: { newHire: boolean; stipend: number; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number; entries?: { company: string; date: string; kind: string; fund: number; cert: number }[] }
+  v2?: { newHire: boolean; stipend: number; stipendWorked?: number; stipendOf?: number; stipendBiz?: boolean; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number; entries?: { company: string; date: string; kind: string; fund: number; cert: number }[] }
 }
 
 interface DigEmployee {
@@ -451,7 +451,7 @@ function SalesCard({
             <p className="text-[10px] font-bold text-emerald-700 mb-1">새 구조 ({V2_START.slice(5).replace('-', '/')} 이후 체결 건 · 잔금은 옛 계약 포함){emp.v2.newHire ? ' · 신입 첫 1개월' : ''}</p>
             {emp.v2.newHire && (
               <>
-                <PayRow label="업무정착비(일할)" value={emp.v2.stipend} />
+                <PayRow label={`업무정착비(일할${emp.v2.stipendOf ? ` ${emp.v2.stipendWorked}/${emp.v2.stipendOf}${emp.v2.stipendBiz ? ' 영업일' : '일'}` : ''})`} value={emp.v2.stipend} />
                 <PayRow label={`입금 매출 인센(${Math.round(V2.newHireRate * 100)}% 고정)`} value={emp.v2.newHireIncentive} />
                 <div className="py-1 text-[10px] text-gray-400 border-b border-gray-50">아래 기본 구조가 더 높으면 높은 쪽으로 지급합니다</div>
               </>
@@ -811,8 +811,8 @@ export default function PayrollTab() {
             if (!e.name) return e
             const tn = teamOf(teams, e.name)
             const sm = tn === 1
-            const r = v2PayFor(list!, yearMonth, e.name, e.join_date, sm, e.pay_mode)
-            const nv = { newHire: r.newHire, stipend: r.stipend, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total, entries: r.entries }
+            const r = v2PayFor(list!, yearMonth, e.name, e.join_date, sm, e.pay_mode, e.resign_date)
+            const nv = { newHire: r.newHire, stipend: r.stipend, stipendWorked: r.stipendWorked, stipendOf: r.stipendOf, stipendBiz: r.stipendBiz, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total, entries: r.entries }
             if (e.team_no === tn && !!e.start_member === sm && Number(e.v2_total || 0) === r.total && JSON.stringify(e.v2 || null) === JSON.stringify(r.total > 0 || r.newHire || (r.rotation && yearMonth >= '2026-12') ? nv : null)) return e
             changed = true
             return { ...e, team_no: tn, start_member: sm, v2_total: r.total, v2: r.total > 0 || r.newHire || (r.rotation && yearMonth >= '2026-12') ? nv : undefined }

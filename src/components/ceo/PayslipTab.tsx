@@ -39,7 +39,7 @@ interface EmpFinancial {
   resign_date?: string
   v2_total?: number          // 2026-11-16 이후 체결 건(선금·잔금 구조) 급여 — 급여 화면에서 자동 계산
   ops_v2_total?: number      // 관리실장 새 보수 세전 합계(2026-12~) — 있으면 종전 계산 대신 사용
-  v2?: { newHire: boolean; stipend: number; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number }
+  v2?: { newHire: boolean; stipend: number; stipendWorked?: number; stipendOf?: number; stipendBiz?: boolean; startMember: boolean; rotation: boolean; prepayTotal: number; prepayFund: number; rate: number; tierPay: number; balancePay: number; certPay: number; promoWeeks: number; weeklyPromo: number; newHireIncentive: number; total: number }
   // 관리팀
   base_salary: number
   fee_revenue: number
@@ -353,7 +353,7 @@ function PayslipDocument({ emp, financial, yearMonth }: {
                   <td className={tdL}>새 구조 인센</td>
                   <td className={tdV}>
                     {financial.v2.newHire
-                      ? `신입 업무정착비 ${fmt(financial.v2.stipend)} + 입금 매출 ${Math.round(V2.newHireRate * 100)}% ${fmt(financial.v2.newHireIncentive)} (기본 구조가 더 높으면 높은 쪽)`
+                      ? `신입 업무정착비 ${fmt(financial.v2.stipend)}${financial.v2.stipendBiz ? `(영업일 ${financial.v2.stipendWorked}/${financial.v2.stipendOf} 일할)` : ''} + 입금 매출 ${Math.round(V2.newHireRate * 100)}% ${fmt(financial.v2.newHireIncentive)} (기본 구조가 더 높으면 높은 쪽)`
                       : [`선금 ${fmt(financial.v2.prepayFund)} × ${Math.round(financial.v2.rate * 100)}%`, financial.v2.balancePay > 0 ? `잔금(스타트 멤버) ${Math.round(V2.balanceRate * 100)}% ${fmt(financial.v2.balancePay)}` : '', financial.v2.certPay > 0 ? `인증사업 20% ${fmt(financial.v2.certPay)}` : '', financial.v2.weeklyPromo > 0 ? `주 프로모션 ${financial.v2.promoWeeks}주 ${fmt(financial.v2.weeklyPromo)}` : ''].filter(Boolean).join(' · ')}
                     <span className="block text-[10px] text-gray-400">2026.11.16 이후 체결 건</span>
                   </td>
@@ -739,8 +739,8 @@ export default function PayslipTab() {
             if (!isCurrentMon && prevV2 != null) {
               updates[emp.id] = { ...(updates[emp.id] || {}), v2_total: Number(prevV2 || 0), v2: (savedMatch as any)?.v2 }
             } else {
-              const r = v2PayFor(custJson.customers || [], yearMonth, emp.name, (savedMatch as any)?.join_date, isStartMember(teamList, emp.name))
-              const nv = { newHire: r.newHire, stipend: r.stipend, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total }
+              const r = v2PayFor(custJson.customers || [], yearMonth, emp.name, (savedMatch as any)?.join_date, isStartMember(teamList, emp.name), undefined, savedMatch?.resign_date || emp.resign_date)
+              const nv = { newHire: r.newHire, stipend: r.stipend, stipendWorked: r.stipendWorked, stipendOf: r.stipendOf, stipendBiz: r.stipendBiz, startMember: r.startMember, rotation: r.rotation, prepayTotal: r.prepayTotal, prepayFund: r.prepayFund, rate: r.rate, tierPay: r.tierPay, balancePay: r.balancePay, certPay: r.certPay, promoWeeks: r.promoWeeks, weeklyPromo: r.weeklyPromo, newHireIncentive: r.newHireIncentive, total: r.total }
               updates[emp.id] = { ...(updates[emp.id] || {}), v2_total: r.total, v2: r.total > 0 || r.newHire ? nv : undefined }
             }
           }
