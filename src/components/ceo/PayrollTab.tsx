@@ -1486,7 +1486,7 @@ export default function PayrollTab() {
                     </summary>
                     <div className="px-3 pb-2">
                       <div className="grid grid-cols-[52px_1fr_46px_70px_70px] gap-x-2 text-[9px] text-gray-400 border-b border-emerald-100 py-0.5"><span>날짜</span><span>업체</span><span>구분</span><span className="text-right">자금 매출</span><span className="text-right">인증 매출</span></div>
-                      {emp.v2!.entries!.map((e, ei) => (
+                      {[...emp.v2!.entries!].sort((a, b) => String(a.date).localeCompare(String(b.date))).map((e, ei) => (
                         <div key={ei} className={`grid grid-cols-[52px_1fr_46px_70px_70px] gap-x-2 text-[10px] py-0.5 border-b last:border-0 ${e.kind === '환불차감' ? 'border-rose-100 text-rose-600' : 'border-emerald-100 text-gray-700'}`}>
                           <span className="text-gray-400">{String(e.date).slice(5, 10)}</span>
                           <span className="truncate font-medium">{e.company}</span>
@@ -1507,7 +1507,7 @@ export default function PayrollTab() {
                     <div className="px-3 pb-2 space-y-0.5">
                       {contracts.length === 0 ? (
                         <p className="text-[10px] text-gray-400 py-1">자동반영 후 목록이 표시됩니다</p>
-                      ) : contracts.map((c, ci) => (
+                      ) : [...contracts].sort((a, b) => String(a.date).localeCompare(String(b.date))).map((c, ci) => (
                         <div key={ci} className={`flex items-center justify-between text-[10px] py-0.5 border-b last:border-0 ${(c as any).refund ? 'border-rose-100 bg-rose-50/50' : 'border-amber-100'}`}>
                           <span className={`font-medium ${(c as any).refund ? 'text-rose-600' : 'text-gray-700'}`}>{c.company}</span>
                           <div className="flex items-center gap-3 text-gray-400">
