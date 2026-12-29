@@ -95,16 +95,17 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   const manyBiz = (Array.isArray(d.businesses) ? d.businesses.length : 0) > 0
   const priorityNotes: string[] = []
   if (hasCreditDoc) {
-    for (const k of FIN_KEYS.filter(k => /^loan_|^credit_/.test(k))) delete journal[k]
-    priorityNotes.push('기대출·신용은 크레딧포유(credit_report) 자료가 기준입니다. 인콜일지·영업 인콜카드의 기대출·신용 칸은 자료가 있어 제외했습니다. 크레딧포유에 없는 내용은 만들지 말고 확인 필요로 두세요.')
+    // 신용점수는 크레딧포유(채권자변동 조회서 등)에 없는 경우가 많아 인콜일지 값을 남긴다 (12/29: 점수까지 지워져 보고서에 "확인 예정"이 됐다)
+    for (const k of FIN_KEYS.filter(k => /^loan_/.test(k))) delete journal[k]
+    priorityNotes.push('기대출은 크레딧포유(credit_report) 자료가 기준이라 인콜일지·영업 인콜카드의 기대출 칸은 제외했습니다. 신용점수(credit_nice·credit_kcb)는 서류에 점수가 없으면 인콜일지 값을 씁니다. 그 밖에 크레딧포유에 없는 내용은 만들지 말고 확인 필요로 두세요.')
   } else if (manyBiz && !extraBiz) {
-    for (const k of FIN_KEYS) { const mine = (d.incall_journal || {})[k]; if (filled(mine)) journal[k] = mine; else delete journal[k] }
+    for (const k of FIN_KEYS.filter(k => !/^credit_/.test(k))) { const mine = (d.incall_journal || {})[k]; if (filled(mine)) journal[k] = mine; else delete journal[k] }
     priorityNotes.push('사업장이 여러 개인 업체라 영업 인콜카드(고객 정보)의 기대출·신용·매출 칸은 다른 사업장 값일 수 있어 뺐습니다. 이 사업장의 서류와 관리팀 인콜일지 값만 쓰세요.')
   }
   if (targetRep) priorityNotes.push(`이 작업의 사업장 대표자는 "${targetRep}"입니다. 서류·인콜일지에서 이 대표자 것만 쓰고, 배우자 등 다른 대표자(다른 사업장) 이름·기대출·신용·매출은 쓰지 않습니다.${cardOwnerDiffers ? ' 영업 인콜카드(고객 정보)는 다른 대표자(' + cu.name + ') 것이라 값을 뺐습니다.' : ''}`)
   // 영업 고객정보(customer_details)에도 진술 금액이 있어 문서에 들어갔다(네스트홈플랜, 12/23) — 크레딧포유가 있거나 다중 사업장이면 거기서도 뺀다
   const cdOut: Record<string, any> = { ...(cu?.details || {}) }
-  if (hasCreditDoc || (manyBiz && !extraBiz)) for (const k of Object.keys(cdOut)) if (/^loan_|^credit_/.test(k) || (!hasCreditDoc && /^revenue_|^annual_revenue$/.test(k))) delete cdOut[k]
+  if (hasCreditDoc || (manyBiz && !extraBiz)) for (const k of Object.keys(cdOut)) if (/^loan_/.test(k) || (!hasCreditDoc && /^revenue_|^annual_revenue$/.test(k))) delete cdOut[k]
   if (hasCreditDoc && Array.isArray(d.credit_report.items)) {
     // 저장값 amountWan 은 이름과 달리 '원' 단위라 헷갈리지 않게 만원 문장으로 풀어서 넘긴다
     const man = (won: any) => (Math.round(Number(won || 0) / 1000) / 10).toLocaleString('ko-KR') + '만원'
