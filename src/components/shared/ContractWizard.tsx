@@ -35,6 +35,7 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
   // 계약은 1년 관리비(선금·잔금) 한 가지뿐 — 선금+잔금이 착수금. 세무기장(제휴)을 쓰면 선금 50만원은 납부된 것으로 갈음한다
   const type = 'v2' as const
   const [bookkeeping, setBookkeeping] = useState(false)
+  const [total, setTotal] = useState('')   // 총 착수금(부가세 별도) — 선금 + 잔금
   const [prepay, setPrepay] = useState('')
   const [balance, setBalance] = useState('')
   const [company, setCompany] = useState(prefill.company || '')
@@ -68,7 +69,7 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
     fetch('/api/contract/generate?' + q.toString()).then(r => r.json()).then(j => {
       const d = j?.draft
       if (!d) return
-      if (d.type === 'v2') { setBookkeeping(!!d.bookkeeping); setPrepay(d.prepay ? fmt(Number(d.prepay)) : ''); setBalance(d.balance ? fmt(Number(d.balance)) : '') }
+      if (d.type === 'v2') { setBookkeeping(!!d.bookkeeping); setPrepay(d.prepay ? fmt(Number(d.prepay)) : ''); setBalance(d.balance ? fmt(Number(d.balance)) : ''); setTotal(fmt((Number(d.prepay) || 0) + (Number(d.balance) || 0))) }
       const c = d.client || {}
       setCompany(c.company || ''); setCeo(c.ceo || ''); setAddress(c.address || ''); setBizNo(c.bizNo || '')
       setManagerName(c.managerName || ''); setManagerPhone(c.managerPhone || '')
@@ -116,7 +117,14 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
 
   const prepayN = bookkeeping ? 500000 : num(prepay)
   const balanceN = num(balance)
+  const totalN = num(total)
   const sum = prepayN + balanceN                       // 착수금(공급가) = 선금 + 잔금
+  // 총 착수금을 넣고 선금(또는 잔금)을 넣으면 나머지 칸은 자동으로 채운다
+  const rest = (t: number, part: number) => (t > part ? fmt(t - part) : '')
+  function onTotal(v: string) { const t = num(v); setTotal(fmt(t)); const p = bookkeeping ? 500000 : num(prepay); if (p) setBalance(rest(t, p)) }
+  function onPrepay(v: string) { const p = num(v); setPrepay(fmt(p)); if (totalN) setBalance(rest(totalN, p)) }
+  function onBalance(v: string) { const b = num(v); setBalance(fmt(b)); if (totalN && !bookkeeping) setPrepay(rest(totalN, b)) }
+  function onBookkeeping(v: boolean) { setBookkeeping(v); const p = v ? 500000 : num(prepay); if (totalN && p) setBalance(rest(totalN, p)) }
   const othersSum = useMemo(() => ITEMS.reduce((t, it) => t + (!it.required && on[it.key] ? num(amt[it.key] || '') : 0), 0), [on, amt])
   const diagAmt = Math.max(0, sum - othersSum)           // 경영진단 및 자문 = 착수금에서 다른 업무를 뺀 나머지
   const vat = Math.round(sum * 0.1)
@@ -127,7 +135,9 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
   const phoneOk = digits(managerPhone).length >= 9
   const missing = useMemo(() => {
     const m: string[] = []
+    if (totalN <= 0) m.push('총 착수금')
     if (prepayN <= 0) m.push('선금')
+    if (totalN > 0 && prepayN > 0 && sum !== totalN) m.push('선금+잔금이 총 착수금과 다름')
     if (othersSum > sum) m.push('선금+잔금이 다른 업무 금액 합계보다 작음')
     if (!company.trim()) m.push('업체명')
     if (!ceo.trim()) m.push('대표자명')
@@ -140,20 +150,20 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
     if (postCare && !postPct.trim()) m.push('사후관리 %')
     return m
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prepayN, sum, othersSum, company, ceo, bizNo, address, managerName, managerPhone, date, on, amt, postCare, postPct])
+  }, [totalN, prepayN, sum, othersSum, company, ceo, bizNo, address, managerName, managerPhone, date, on, amt, postCare, postPct])
   const okCls = (ok: boolean) => inp + (ok ? ' !border-emerald-300' : ' !border-red-300 bg-red-50/50')
   const lab = (t: string, ok: boolean, hint?: string) => (
     <span className="text-[11.5px] text-gray-500 font-semibold">{t} {ok ? <span className="text-emerald-600">✓</span> : <span className="text-red-500">필수</span>}{hint ? <span className="font-normal text-gray-400"> {hint}</span> : null}</span>
   )
 
   // 공계약서 — 업체·금액·날짜를 모두 비운 서식. 미팅에서 손으로 쓰며 설명할 때 쓴다
-  async function makeBlank() {
+  async function makeBlank(noBalance: boolean) {
     setErr(''); setMsg('')
     setBusy(true)
     try {
       const r = await fetch('/api/contract/generate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, blank: true, format: 'pdf', customerId: prefill.customerId, opsCaseId: prefill.opsCaseId }),
+        body: JSON.stringify({ type, blank: true, noBalance, format: 'pdf', customerId: prefill.customerId, opsCaseId: prefill.opsCaseId }),
       })
       if (!r.ok) { const j = await r.json().catch(() => ({})); setErr(j.error || '공계약서를 만들지 못했습니다.'); return }
       const blob = await r.blob()
@@ -168,7 +178,6 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
   }
 
   async function make(format: 'pdf' | 'hwpx' = 'pdf') {
-    if (blankMode) return makeBlank()
     setErr(''); setMsg('')
     if (prepayN <= 0) { setErr('선금을 입력해 주세요.'); return }
     if (!company.trim()) { setErr('업체명을 입력해 주세요.'); return }
@@ -224,15 +233,15 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
             <button type="button" onClick={() => setBlankMode(false)} className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-colors ${!blankMode ? 'bg-white text-[#0b2140] shadow' : 'text-gray-500'}`}>업체 정보 넣어서 만들기</button>
             <button type="button" onClick={() => setBlankMode(true)} className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-colors ${blankMode ? 'bg-white text-[#0b2140] shadow' : 'text-gray-500'}`}>공계약서 (빈 서식 · 미팅용)</button>
           </div>
-          {blankMode && <p className="text-[12.5px] text-gray-500 -mt-2">업체명·금액·날짜가 모두 빈칸인 계약서입니다. 아래에서 종류만 고르면 바로 PDF로 받아집니다.</p>}
-          <div>
+          {blankMode && <p className="text-[12.5px] text-gray-500 -mt-2">업체명·금액·날짜가 모두 빈칸인 계약서입니다. 아래 버튼에서 잔금 있는 버전 또는 없는 버전을 골라 받으세요.</p>}
+          {!blankMode && <div>
             <p className={sec}>{step(1)} 계약 구분 <span className="font-normal text-gray-400">(계약은 모두 선금·잔금 방식입니다)</span></p>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={chip(!bookkeeping)} onClick={() => setBookkeeping(false)}>선금 + 잔금</button>
-              <button type="button" className={chip(bookkeeping)} onClick={() => setBookkeeping(true)}>세무기장 이용 (선금 50만원 갈음) + 잔금</button>
+              <button type="button" className={chip(!bookkeeping)} onClick={() => onBookkeeping(false)}>선금 + 잔금</button>
+              <button type="button" className={chip(bookkeeping)} onClick={() => onBookkeeping(true)}>세무기장 이용 (선금 50만원 갈음) + 잔금</button>
             </div>
             {bookkeeping && <p className="text-[12px] text-gray-500 mt-1.5">세무기장을 제휴 업체로 옮기면 선금 50만원은 납부된 것으로 처리됩니다. 고객에게는 잔금만 받으면 됩니다.</p>}
-          </div>
+          </div>}
 
           {!blankMode && <>
           <div>
@@ -252,10 +261,11 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
           </div>
 
           <div>
-            <p className={sec}>{step(3)} 선금 · 잔금 <span className="font-normal text-gray-400">(합계가 계약서의 착수금이 됩니다)</span></p>
-            <div className="grid grid-cols-2 gap-2 mb-2">
-              <label>{lab('선금', prepayN > 0)}<input className={okCls(prepayN > 0)} inputMode="numeric" disabled={bookkeeping} value={bookkeeping ? '500,000' : prepay} onChange={e => setPrepay(fmt(num(e.target.value)))} placeholder="예) 500,000" /></label>
-              <label>{lab('잔금', true, '(없으면 비워 두세요 · 90일 이내 지급)')}<input className={inp} inputMode="numeric" value={balance} onChange={e => setBalance(fmt(num(e.target.value)))} placeholder="예) 1,500,000" /></label>
+            <p className={sec}>{step(3)} 착수금 · 선금 · 잔금 <span className="font-normal text-gray-400">(총 착수금과 선금을 넣으면 잔금은 자동 계산)</span></p>
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              <label>{lab('총 착수금', totalN > 0, '(부가세 별도)')}<input className={okCls(totalN > 0)} inputMode="numeric" value={total} onChange={e => onTotal(e.target.value)} placeholder="예) 2,000,000" /></label>
+              <label>{lab('선금', prepayN > 0)}<input className={okCls(prepayN > 0)} inputMode="numeric" disabled={bookkeeping} value={bookkeeping ? '500,000' : prepay} onChange={e => onPrepay(e.target.value)} placeholder="예) 500,000" /></label>
+              <label>{lab('잔금', true, '(90일 이내)')}<input className={inp} inputMode="numeric" value={balance} onChange={e => onBalance(e.target.value)} placeholder="없으면 비움" /></label>
             </div>
             <div className="rounded-xl bg-[#0b2140] text-white px-4 py-3 text-[13.5px] tabular-nums mb-3">착수금 <b className="text-[#e8c97a]">{sum.toLocaleString('ko-KR')}</b>원 <span className="text-white/60">(선금 {prepayN.toLocaleString('ko-KR')} + 잔금 {balanceN.toLocaleString('ko-KR')}) · 부가세 {vat.toLocaleString('ko-KR')}원 별도 → 총 {(sum + vat).toLocaleString('ko-KR')}원</span></div>
             {sum > 0 && <p className="text-[12px] text-gray-500 mb-3 leading-relaxed">계약서 특약에 자동으로 들어갑니다: &ldquo;{balanceN > 0 ? (bookkeeping ? `세무기장 서비스를 이용하므로 선금 ${prepayN.toLocaleString('ko-KR')}원은 납부된 것으로 처리하고, 나머지 잔금 ${balanceN.toLocaleString('ko-KR')}원은 계약 체결일로부터 90일 이내에 지급` : `선금 ${prepayN.toLocaleString('ko-KR')}원만 먼저 받고, 나머지 잔금 ${balanceN.toLocaleString('ko-KR')}원은 계약 체결일로부터 90일 이내에 지급`) : `착수금 ${sum.toLocaleString('ko-KR')}원은 계약 체결 시 선금으로 전액 지급`}&rdquo;</p>}
@@ -301,8 +311,13 @@ export default function ContractWizard({ prefill, onClose, onDone, onDocs }: { p
         {!blankMode && missing.length > 0 && <p className="px-5 pt-3 text-[12.5px] font-bold text-[#b3261e] shrink-0">입력이 안 된 항목 {missing.length}개: {missing.join(' · ')}</p>}
         <div className="px-5 py-4 border-t border-gray-100 flex gap-2 shrink-0">
           <button onClick={onClose} className="flex-1 border border-gray-200 text-gray-600 py-3 rounded-xl text-sm font-semibold hover:bg-gray-50">닫기</button>
-          {isCeo && !blankMode && <button onClick={() => make('hwpx')} disabled={busy || missing.length > 0} className="px-3 border border-gray-200 text-gray-500 py-3 rounded-xl text-[12px] font-semibold hover:bg-gray-50 disabled:opacity-50">한글 파일(대표)</button>}
-          <button onClick={() => make('pdf')} disabled={busy || (blankMode ? !type : missing.length > 0)} className="flex-[2] bg-gradient-to-r from-[#0b2140] to-[#4a5a9a] text-white py-3 rounded-xl text-sm font-bold disabled:opacity-50">{busy ? '만드는 중…' : blankMode ? (type ? '공계약서 PDF 받기' : '위에서 종류를 먼저 고르세요') : missing.length ? '입력을 모두 채우면 생성할 수 있어요' : '계약서 생성 (PDF 다운로드)'}</button>
+          {blankMode ? <>
+            <button onClick={() => makeBlank(false)} disabled={busy} className="flex-[1.5] bg-gradient-to-r from-[#0b2140] to-[#4a5a9a] text-white py-3 rounded-xl text-sm font-bold disabled:opacity-50">{busy ? '만드는 중…' : '잔금 있는 버전'}</button>
+            <button onClick={() => makeBlank(true)} disabled={busy} className="flex-[1.5] bg-gradient-to-r from-[#8a6d2f] to-[#b8995a] text-white py-3 rounded-xl text-sm font-bold disabled:opacity-50">{busy ? '만드는 중…' : '잔금 없는 버전'}</button>
+          </> : <>
+          {isCeo && <button onClick={() => make('hwpx')} disabled={busy || missing.length > 0} className="px-3 border border-gray-200 text-gray-500 py-3 rounded-xl text-[12px] font-semibold hover:bg-gray-50 disabled:opacity-50">한글 파일(대표)</button>}
+          <button onClick={() => make('pdf')} disabled={busy || missing.length > 0} className="flex-[2] bg-gradient-to-r from-[#0b2140] to-[#4a5a9a] text-white py-3 rounded-xl text-sm font-bold disabled:opacity-50">{busy ? '만드는 중…' : missing.length ? '입력을 모두 채우면 생성할 수 있어요' : '계약서 생성 (PDF 다운로드)'}</button>
+          </>}
         </div>
       </div>
     </div>

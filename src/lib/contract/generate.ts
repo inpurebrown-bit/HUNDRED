@@ -39,6 +39,10 @@ const V2_REPLACE: [string, string][] = [
    '5. 전항에 따른 공제액의 합계(부가가치세 별도)가 "갑"이 실제로 지급한 착수금을 초과하는 경우에도 "을"은 "갑"에게 그 초과 금액과 아직 지급되지 아니한 잔금을 청구하지 아니한다.'],
   ['이 경우 위약금은 해지된 업무에 배정된 금액의 10%로 한다.', '이 경우 위약금은 착수금 전체의 10%가 아니라 해지하는 업무에 배정된 금액의 10%로 한다.'],
 ]
+// 잔금이 없는 계약서에는 "잔금"이라는 말이 남지 않게 한다 (2027-01-03 대표 지시)
+const NO_BALANCE_REPLACE: [string, string][] = [['그 초과 금액과 아직 지급되지 아니한 잔금을 청구하지', '그 초과 금액을 청구하지']]
+const noBalanceOf = (inp: ContractInput) => inp.type === 'v2' && (inp.blank ? !!inp.noBalance : !(Math.round(Number(inp.balance) || 0) > 0))
+
 // 선금·잔금 계약서에서 빼는 문단(글 시작 부분)
 const V2_DROP = ['7. 해당 기관이 제3자의 대리 신청을 허용하는 사업에 한하여']
 
@@ -73,6 +77,7 @@ export interface ContractInput {
   textOverrides?: Record<string, string>      // 대표가 고친 본문 (원문 → 새 문구)
   poa?: { corpNo?: string; birth?: string; phone?: string }   // 위임장에만 쓰는 업체 정보 (카드에서 서버가 채움)
   blank?: boolean                             // 공계약서: 업체·금액·날짜를 모두 비워 현장에서 직접 쓰게 한다 (미팅용)
+  noBalance?: boolean                         // 공계약서 중 잔금 없는 버전 (채우는 계약서는 balance 가 0이면 자동)
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -239,7 +244,8 @@ async function prepare(inp: ContractInput, forPdf = false) {
     const autoClauses: string[] = []
     if (v2) {
       const pre = Math.round(Number(inp.prepay) || 0), bal = Math.round(Number(inp.balance) || 0), tot = pre + bal
-      if (B) autoClauses.push('"갑"의 요청에 따라 착수금 ____________원(부가가치세 별도) 중 선금 ____________원을 먼저 받고, 나머지 잔금 ____________원은 계약 체결일로부터 90일 이내에 지급하기로 한다.')
+      if (B && inp.noBalance) autoClauses.push('착수금 ____________원(부가가치세 별도)은 계약 체결 시 전액 지급한다.')
+      else if (B) autoClauses.push('"갑"의 요청에 따라 착수금 ____________원(부가가치세 별도) 중 선금 ____________원을 먼저 받고, 나머지 잔금 ____________원은 계약 체결일로부터 90일 이내에 지급하기로 한다.')
       else if (bal > 0 && inp.bookkeeping) autoClauses.push(`착수금 ${won(tot)}원(부가가치세 별도)은 선금 ${won(pre)}원과 잔금 ${won(bal)}원의 합계이다. "갑"이 "을"이 안내하는 세무기장 서비스를 이용하기로 함에 따라 선금 ${won(pre)}원은 납부된 것으로 처리하고, 나머지 잔금 ${won(bal)}원은 계약 체결일로부터 90일 이내에 지급하기로 한다.`)
       else if (bal > 0) autoClauses.push(`착수금 ${won(tot)}원(부가가치세 별도)은 선금 ${won(pre)}원과 잔금 ${won(bal)}원의 합계이다. "갑"의 요청에 따라 선금 ${won(pre)}원만 먼저 받고, 나머지 잔금 ${won(bal)}원은 계약 체결일로부터 90일 이내에 지급하기로 한다.`)
       else autoClauses.push(`착수금 ${won(tot)}원(부가가치세 별도)은 계약 체결 시 선금으로 전액 지급한다.`)
@@ -381,7 +387,7 @@ async function prepare(inp: ContractInput, forPdf = false) {
   if (inp.type === 'v2') for (const b of paragraphs(s0).reverse()) {
     if (!b.xml.includes('<hp:tbl') && V2_DROP.some(h => textOf(b.xml).trim().startsWith(h))) s0 = s0.slice(0, b.start) + s0.slice(b.end)
   }
-  for (const [from, to] of [...(inp.type === 'v2' ? V2_REPLACE : []), ...(inp.replaceText || [])]) { s0 = s0.split(from).join(to); s1 = s1.split(from).join(to); s2 = s2.split(from).join(to) }
+  for (const [from, to] of [...(inp.type === 'v2' ? V2_REPLACE : []), ...(noBalanceOf(inp) ? NO_BALANCE_REPLACE : []), ...(inp.replaceText || [])]) { s0 = s0.split(from).join(to); s1 = s1.split(from).join(to); s2 = s2.split(from).join(to) }
   return { zip, header, s0, s1, s2 }
 }
 

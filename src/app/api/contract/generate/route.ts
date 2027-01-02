@@ -11,7 +11,7 @@ import { docFileName } from '@/lib/docName'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-type Body = Partial<ContractInput> & { customerId?: string; opsCaseId?: string; format?: 'pdf' | 'hwpx'; blank?: boolean }
+type Body = Partial<ContractInput> & { customerId?: string; opsCaseId?: string; format?: 'pdf' | 'hwpx'; blank?: boolean; noBalance?: boolean }
 
 // 계약서 생성 — 영업팀·관리팀·대표. 기본은 수정할 수 없는 PDF.
 // 생성할 때마다 해당 카드 타임스탬프에 남기고, 입력한 내용은 카드에 저장해 다음에 그대로 다시 열 수 있게 한다.
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 
   const input: ContractInput = {
     poa,
-    type: body.type, feePercent: body.feePercent, client: c, contractDate: body.contractDate, blank,
+    type: body.type, feePercent: body.feePercent, client: c, contractDate: body.contractDate, blank, noBalance: !!body.noBalance,
     prepay: Number(body.prepay) || 0, balance: Number(body.balance) || 0, bookkeeping: !!body.bookkeeping,
     items: body.items || {}, postCare: body.postCare, pLine: !!body.pLine, extraClauses: body.extraClauses || [],
     company: settings.company, textOverrides: settings.textOverrides[body.type === 'v2' ? 'nofee' : body.type],
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   try {
     if (blank && !body.customerId && !body.opsCaseId) throw new Error('기록할 카드 없음')
     const summary = body.type === 'v2' ? `선금 ${(Number(body.prepay) || 0).toLocaleString('ko-KR')}원 + 잔금 ${(Number(body.balance) || 0).toLocaleString('ko-KR')}원${body.bookkeeping ? ' (세무기장)' : ''}` : body.type === 'fee' ? `수수료 ${body.feePercent || ''}%` : '월정기(수수료 없음)'
-    const logEntry = [{ at: nowKstIso(), by: user.name || '—', role: user.role, action: blank ? '공계약서 출력' : '계약서 생성', detail: blank ? `공계약서 · ${summary}` : `${c.company} · ${summary}` }]
+    const logEntry = [{ at: nowKstIso(), by: user.name || '—', role: user.role, action: blank ? '공계약서 출력' : '계약서 생성', detail: blank ? `공계약서 · ${body.noBalance ? '잔금 없는' : '잔금 있는'} 버전` : `${c.company} · ${summary}` }]
     const draft = blank ? null : { ...input, poa: undefined, company: undefined, textOverrides: undefined, savedAt: nowKstIso(), savedBy: user.name || '' }
     const save = async (table: 'customers' | 'ops_cases', id: string) => {
       const { data: row } = await supabaseAdmin.from(table).select('details').eq('id', id).single()
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
   // 파일명: 자료명_대표자대표님 (2026-12-01)
   const clean = (v?: string) => (v || '').replace(/[\\/:*?"<>|]/g, '').trim()
   const fname = blank
-    ? `경영지도 및 자문계약서_${body.type === 'fee' ? '수수료' : body.type === 'v2' ? '선금잔금' : '월정기'}_공계약서.${format}`
+    ? `경영지도 및 자문계약서_${body.type === 'fee' ? '수수료' : body.type === 'v2' ? '선금잔금' : '월정기'}_공계약서${body.type === 'v2' ? (body.noBalance ? '_잔금없음' : '_잔금있음') : ''}.${format}`
     : docFileName('경영지도 및 자문계약서', c.ceo, format)
   return new NextResponse(new Uint8Array(buf), {
     headers: {
