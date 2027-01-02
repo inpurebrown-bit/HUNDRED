@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { supabase } from '@/lib/supabase'
 
 // 대표 전용 — 규정·서식: 서식·문서 보관함 + 정관·규정
-interface DocFile { path: string; name: string; size: number; kind: string; version: number; uploadedAt: string; uploadedBy: string }
+interface DocFile { path: string; name: string; size: number; kind: string; version: number; uploadedAt: string; uploadedBy: string; label?: string }
 interface LibDoc { id: string; title: string; team: string; category: string; desc: string; text?: string; files: DocFile[]; history: DocFile[]; createdAt: string; updatedAt: string; updatedBy: string }
 type Block = { t: 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'note'; text: string } | { t: 'table'; rows: string[][] }
 interface Rules { title: string; subtitle?: string; blocks: Block[]; version: number; updatedAt: string; updatedBy: string; note?: string }
