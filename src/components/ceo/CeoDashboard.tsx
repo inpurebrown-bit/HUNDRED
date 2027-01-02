@@ -35,7 +35,6 @@ import BalanceTab from '@/components/shared/BalanceTab'
 import PlannerTab from './PlannerTab'
 import AuthCodeTab from './AuthCodeTab'
 import RevenueAnalytics from './RevenueAnalytics'
-import DigEffectPanel from './DigEffectPanel'
 import AgentStopButton from '@/components/ops/AgentStopButton'
 
 // ── 공통 서브탭 바 컴포넌트 ────────────────────────────────────
@@ -1206,119 +1205,13 @@ function KimYunjiCard({ totalOpsRevenue, putoContractCount, fmt }: {
 }
 
 // ─── 매출 관리 ───────────────────────────────────────────
-// ── 월별 매출 추이 (최근 6개월) — 영업팀/관리팀 막대 + 금액 표시 + 6개월 합계 ──
-function MonthlyRevenueChart({ monthly }: { monthly: any[] }) {
-  const [on, setOn] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setOn(true), 60); return () => clearTimeout(t) }, [])
-  const rows = (monthly || []) as { month: string; fullMonth?: string; 영업팀: number; 관리팀: number; 합계: number }[]
-  const empty = rows.every(m => !m.합계)
-  const nowKey = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}` })()
-  const man = (v: number) => v >= 100000000 ? (parseFloat((v / 100000000).toFixed(2)) + '억') : Math.round(v / 10000).toLocaleString() + '만'
-  const won = (v: number) => Math.round(v).toLocaleString() + '원'
-  const sumS = rows.reduce((s, m) => s + (m.영업팀 || 0), 0)
-  const sumO = rows.reduce((s, m) => s + (m.관리팀 || 0), 0)
-  const peak = Math.max(1, ...rows.flatMap(m => [m.영업팀 || 0, m.관리팀 || 0]))
-  // 눈금: 최대값을 보기 좋은 단위로 올림
-  const step = (() => { const raw = peak / 4; const pow = Math.pow(10, Math.floor(Math.log10(raw))); const f = raw / pow; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * pow })()
-  const top = step * 4
-  const ticks = [4, 3, 2, 1, 0].map(i => i * step)
-
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-5 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h3 className="text-sm font-bold text-[#0b2140]">월별 매출 추이</h3>
-          <p className="text-[11px] text-gray-400 mt-0.5">최근 6개월 · 영업팀 / 관리팀</p>
-        </div>
-        <div className="flex items-center gap-3 text-[11px] text-gray-500">
-          <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-[#0b2140]" />영업팀</span>
-          <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-[#b8995a]" />관리팀</span>
-        </div>
-      </div>
-
-      {empty ? (
-        <p className="text-center text-gray-400 text-sm py-10">아직 매출 데이터가 없습니다.</p>
-      ) : (
-        <>
-          <div className="relative h-[260px] pl-12">
-            {/* 가로 눈금선 */}
-            {ticks.map(t => (
-              <div key={t} className="absolute left-0 right-0 flex items-center" style={{ bottom: `calc(28px + (100% - 48px) * ${t / top})` }}>
-                <span className="w-11 pr-2 text-right text-[10px] text-gray-300 tabular-nums">{t === 0 ? '0' : man(t)}</span>
-                <span className="flex-1 border-t border-dashed border-gray-100" />
-              </div>
-            ))}
-            {/* 막대 */}
-            <div className="absolute left-12 right-0 top-6 bottom-7 flex items-end justify-around">
-              {rows.map(m => {
-                const cur = m.fullMonth === nowKey
-                const h = (v: number) => (on ? Math.max(v > 0 ? 2 : 0, (v / top) * 100) : 0) + '%'
-                return (
-                  <div key={m.month} className={`group relative flex-1 h-full flex items-end justify-center gap-1.5 md:gap-2.5 rounded-xl transition-colors ${cur ? 'bg-[#b8995a]/[.07]' : 'hover:bg-gray-50'}`}>
-                    {[
-                      { v: m.영업팀 || 0, bar: 'from-[#243b6b] to-[#0b2140]', txt: 'text-[#0b2140]' },
-                      { v: m.관리팀 || 0, bar: 'from-[#e6d4a3] to-[#b8995a]', txt: 'text-[#a8873f]' },
-                    ].map((s, i) => (
-                      <div key={i} className="relative h-full w-[34%] max-w-[44px] flex items-end">
-                        <span className={`absolute left-1/2 -translate-x-1/2 text-[10px] md:text-[11px] font-bold tabular-nums whitespace-nowrap ${s.txt}`}
-                          style={{ bottom: `calc(${on ? Math.max(s.v > 0 ? 2 : 0, (s.v / top) * 100) : 0}% + 4px)`, transition: 'bottom 1s cubic-bezier(.16,1,.3,1)' }}>
-                          {s.v > 0 ? man(s.v) : ''}
-                        </span>
-                        <div className={`w-full rounded-t-lg bg-gradient-to-t ${s.bar} shadow-[0_6px_14px_-8px_rgba(11,33,64,.5)]`}
-                          style={{ height: h(s.v), transition: 'height 1s cubic-bezier(.16,1,.3,1)' }} />
-                      </div>
-                    ))}
-                    {/* 마우스를 올리면 정확한 금액 */}
-                    <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full z-10 hidden group-hover:block bg-[#0b2140] text-white rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-xl">
-                      <p className="font-bold mb-1">{m.month}</p>
-                      <p>영업팀 {won(m.영업팀 || 0)}</p>
-                      <p>관리팀 {won(m.관리팀 || 0)}</p>
-                      <p className="text-[#E8D080] font-bold mt-1 pt-1 border-t border-white/15">합계 {won(m.합계 || 0)}</p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            {/* 월 라벨 */}
-            <div className="absolute left-12 right-0 bottom-0 h-6 flex justify-around">
-              {rows.map(m => (
-                <span key={m.month} className={`flex-1 text-center text-[11px] ${m.fullMonth === nowKey ? 'font-black text-[#0b2140]' : 'text-gray-400'}`}>
-                  {m.month}{m.fullMonth === nowKey ? ' ●' : ''}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* 6개월 합계 */}
-          <div className="grid grid-cols-3 gap-2.5 md:gap-3 mt-5">
-            <div className="rounded-xl bg-[#0b2140]/[.05] border border-[#0b2140]/10 px-3 py-3 text-center">
-              <p className="text-[10px] text-[#0b2140]/60 font-semibold">영업팀 6개월 합계</p>
-              <p className="text-base md:text-lg font-black text-[#0b2140] mt-0.5 tabular-nums">{man(sumS)}</p>
-              <p className="text-[10px] text-gray-400 tabular-nums">{won(sumS)}</p>
-            </div>
-            <div className="rounded-xl bg-[#b8995a]/10 border border-[#b8995a]/25 px-3 py-3 text-center">
-              <p className="text-[10px] text-[#a8873f] font-semibold">관리팀 6개월 합계</p>
-              <p className="text-base md:text-lg font-black text-[#a8873f] mt-0.5 tabular-nums">{man(sumO)}</p>
-              <p className="text-[10px] text-gray-400 tabular-nums">{won(sumO)}</p>
-            </div>
-            <div className="rounded-xl bg-gradient-to-br from-[#10203a] to-[#0a1424] px-3 py-3 text-center">
-              <p className="text-[10px] text-white/60 font-semibold">전체 합계</p>
-              <p className="text-base md:text-lg font-black text-[#E8D080] mt-0.5 tabular-nums">{man(sumS + sumO)}</p>
-              <p className="text-[10px] text-white/45 tabular-nums">{won(sumS + sumO)}</p>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
 function RevenueTab() {
   const [data, setData] = useState<any>(null)
   const [customers, setCustomers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [salesOpen, setSalesOpen] = useState(false)
-  const [opsOpen, setOpsOpen] = useState(false)
+  const [salesOpen, setSalesOpen] = useState(true)
+  const [opsOpen, setOpsOpen] = useState(true)
+  const [view, setView] = useState<'month' | 'pnl' | 'list'>('month')
   const [pnlMonth, setPnlMonth] = useState<string>(() => {
     const d = new Date()
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -1430,7 +1323,23 @@ function RevenueTab() {
     : <span className="text-gray-400">전월 {manWon(prev)}</span>
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-5 pb-8">
+      {/* ── 화면 나누기: 한 번에 하나씩 ── */}
+      <div className="grid grid-cols-3 gap-2">
+        {([
+          ['month', '① 이번 달 매출', manWon(deptTotal), '#0b2140'],
+          ['pnl', '② 남는 돈(손익)', '추이·팀별·세금', '#12805c'],
+          ['list', '③ 계약 내역', `영업 ${thisMonthSales.length}건 · 관리 ${opsCount}건`, '#a8873f'],
+        ] as const).map(([k, l, sub, c]) => (
+          <button key={k} type="button" onClick={() => setView(k)} className="rounded-2xl border-2 px-3 py-3 text-left transition-colors"
+            style={view === k ? { background: c, borderColor: c, color: '#fff' } : { background: '#fff', borderColor: '#e5e7eb', color: c }}>
+            <p className="text-[14px] md:text-base font-black">{l}</p>
+            <p className="text-[11px] mt-0.5 opacity-70">{sub}</p>
+          </button>
+        ))}
+      </div>
+
+      {view === 'month' && (<>
       {/* ── 이번 달 지금까지 부서별 매출 ── */}
       <div className="bg-white rounded-2xl border border-gray-100 p-5 md:p-6">
         <div className="flex items-baseline justify-between mb-4">
@@ -1458,7 +1367,7 @@ function RevenueTab() {
             <p className="text-[11px] mt-1 text-white/60">{deltaTxt(deptTotal, prevSales + prevOps)}</p>
           </div>
         </div>
-        <p className="text-[10px] text-gray-400 mt-3">발굴팀은 DB를 공급하는 부서라 직접 매출이 없습니다(절감 효과는 아래 발굴팀 패널). 환불은 영업팀 매출에서 차감되어 반영됩니다.</p>
+        <p className="text-[10px] text-gray-400 mt-3">환불은 영업팀 매출에서 차감되어 반영됩니다.</p>
       </div>
 
       {/* ── 새 구조(선금·잔금) 매출 · 받을 잔금 — 2026-11-16 이후 계약 ── */}
@@ -1514,22 +1423,13 @@ function RevenueTab() {
         )
       })()}
 
+      </>)}
+
       {/* ── 경영 분석: 매출·비용·순이익 추이, 성장 여부, 팀별 본전, 목표 시뮬레이션, 세금 ── */}
-      <RevenueAnalytics data={data} />
+      {view === 'pnl' && <RevenueAnalytics data={data} />}
 
-      {/* ── 발굴팀: DB 절감 이득 · 데드라인 · 영업팀장 목표 시뮬레이터 ── */}
-      <DigEffectPanel />
-
-      {/* ── 상세 내역 (이달 계약·수수료 목록, 직원별 실적) ── */}
-      <details className="group bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-black text-[#0b2140]">상세 내역 보기</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">이달 영업 계약 · 관리팀 수수료 목록, 이번 달 성과, 직원별 실적</p>
-          </div>
-          <span className="text-xs text-gray-400 group-open:rotate-180 transition-transform">▼</span>
-        </summary>
-        <div className="px-4 pb-5 space-y-6">
+      {view === 'list' && (
+        <div className="space-y-6">
 
       {/* ── 이달 매출 내역 상세 ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1679,7 +1579,7 @@ function RevenueTab() {
       {/* 관리실장 김윤지 현황 */}
       <KimYunjiCard totalOpsRevenue={data.totalOps || 0} putoContractCount={data.putoContractCount || 0} fmt={fmt} />
         </div>
-      </details>
+      )}
     </div>
   )
 }

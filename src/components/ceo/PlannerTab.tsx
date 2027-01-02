@@ -1,24 +1,21 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_ASM, calcPlan, simulateLoans, parsePhaseEnd, type Assumptions, type PlanLoan } from '@/lib/plannerCalc'
+import { useEffect, useRef, useState } from 'react'
+import { DEFAULT_ASM, calcPlan, planHire, type Assumptions, type Stats, type Team, type HirePlan } from '@/lib/plannerCalc'
+import type { MonthPnl } from '@/lib/pnlCalc'
 
 // ─────────────────────────────────────────────────────────────
-// 플래너 — ① 월 선금 매출을 조작하면 인센·남는 돈이 바로 보이는 시뮬레이터
-//          ② 기준점 표 / 월별 현황(실제 매출 연동)
-//          ③ 그 아래: 시뮬레이션 여유 금액으로 짜지는 대출 상환 계획
-// 새 보수 구조(영업 구간 인센, 관리실장 총 매출 5%) 기준이고, 매출은 CRM 매출 관리에서 가져온다.
+// 플래너 — ① 제후 매출이 이만큼이면 윤지 매출·인건비·내 손익
+//          ② 상황별 표
+//          ③ 2차 영업팀 · 1차 발굴팀을 언제 뽑나
+// 관리 매출 비율·기타 지출·발굴 승인 수는 월 정산 기록에서, 대출 납부액은 개인재무에서 가져온다.
 // ─────────────────────────────────────────────────────────────
 
-type Mode = 'now' | 'avg' | 'manual'
 interface Saved {
-  asm?: Partial<Assumptions>; simRev?: number; opsMode?: Mode; opsManual?: number
-  share?: number; extraOverride?: number | null; balances?: Record<string, number>
-}
-interface RawLoan {
-  id: string; amount: number; rate: number; institution: string; bank: string
-  p1_principal: number; p1_monthly: number; p2_same: boolean; p2_principal: number; p2_monthly: number
-  repayment_type?: string; repayment_day?: string; goal?: string
+  asm?: Partial<Assumptions>; simRev?: number
+  salesN?: number; digN?: number | null; leader?: boolean; cash?: number
+  addSales?: number; addDig?: number
+  over?: Partial<Stats>
 }
 
 const sign = (v: number) => (v < 0 ? '−' : '')
@@ -27,65 +24,107 @@ const man = (v: number) => {
   if (a >= 100000000) return sign(v) + parseFloat((a / 100000000).toFixed(2)) + '억'
   return sign(v) + Math.round(a / 10000).toLocaleString() + '만'
 }
-const won = (v: number) => sign(v) + Math.abs(Math.round(v)).toLocaleString() + '원'
-const kst = () => new Date(Date.now() + 9 * 3600 * 1000)
+const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0)
+const tone = (v: number) => (v >= 0 ? 'text-emerald-600' : 'text-rose-600')
+const ymAfter = (months: number) => {
+  const d = new Date(Date.now() + 9 * 3600 * 1000)
+  const t = d.getUTCFullYear() * 12 + d.getUTCMonth() + months
+  return `${Math.floor(t / 12)}년 ${(t % 12) + 1}월`
+}
 
-function NumInput({ value, onChange, suffix, className = '' }: { value: number; onChange: (v: number) => void; suffix?: string; className?: string }) {
+function Stepper({ label, value, onChange, min = 0 }: { label: string; value: number; onChange: (v: number) => void; min?: number }) {
   return (
-    <span className={`inline-flex items-center gap-1 ${className}`}>
-      <input inputMode="numeric" value={value ? value.toLocaleString() : ''} placeholder="0"
-        onChange={e => onChange(parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0)}
-        className="w-full min-w-0 border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm text-right tabular-nums focus:outline-none focus:ring-1 focus:ring-[#0b2140]/30 bg-white" />
-      {suffix && <span className="text-[11px] text-gray-400 shrink-0">{suffix}</span>}
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-[12px] text-gray-500">{label}</span>
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-[#0b2140]">−</button>
+      <b className="w-7 text-center text-[#0b2140] tabular-nums">{value}</b>
+      <button type="button" onClick={() => onChange(Math.min(30, value + 1))} className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-[#0b2140]">+</button>
+      <span className="text-[12px] text-gray-500">명</span>
     </span>
+  )
+}
+
+function NumInput({ value, onChange, unit, scale = 1 }: { value: number; onChange: (v: number) => void; unit: string; scale?: number }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <input inputMode="numeric" value={value ? Math.round(value / scale).toLocaleString() : ''} placeholder="0"
+        onChange={e => onChange((parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0) * scale)}
+        className="w-24 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-right tabular-nums focus:outline-none" />
+      <span className="text-[11px] text-gray-400 w-8">{unit}</span>
+    </span>
+  )
+}
+
+function Head({ no, title, sub, color }: { no: string; title: string; sub?: string; color: string }) {
+  return (
+    <div className="flex items-center gap-3 mb-4">
+      <span className="w-9 h-9 rounded-xl text-white text-base font-black flex items-center justify-center shrink-0" style={{ background: color }}>{no}</span>
+      <div>
+        <h3 className="text-[17px] font-black text-[#0b2140] leading-tight">{title}</h3>
+        {sub && <p className="text-[12px] text-gray-500 mt-0.5">{sub}</p>}
+      </div>
+    </div>
   )
 }
 
 export default function PlannerTab() {
   const [loading, setLoading] = useState(true)
-  const [monthly, setMonthly] = useState<any[]>([])
-  const [thisSalesCount, setThisSalesCount] = useState(0)
-  const [loansRaw, setLoansRaw] = useState<RawLoan[]>([])
-  const [phaseLabels, setPhaseLabels] = useState<[string, string]>(['', ''])
+  const [months, setMonths] = useState<MonthPnl[]>([])
+  const [digApproved, setDigApproved] = useState<number[]>([])
+  const [loan, setLoan] = useState(0)
+  const [heads, setHeads] = useState({ dig: 1 })
 
   const [asm, setAsm] = useState<Assumptions>({ ...DEFAULT_ASM })
-  const [simRev, setSimRev] = useState(10_000_000)   // 월 선금 매출(영업)
-  const [opsMode, setOpsMode] = useState<Mode>('avg')
-  const [opsManual, setOpsManual] = useState(0)
-  const [share, setShare] = useState(100)
-  const [extraOverride, setExtraOverride] = useState<number | null>(null)
-  const [balances, setBalances] = useState<Record<string, number>>({})
-  const [page, setPage] = useState<'base' | 'month'>('base')
+  const [simRev, setSimRev] = useState(8_000_000)
+  const [salesN, setSalesN] = useState(1)
+  const [digN, setDigN] = useState<number | null>(null)
+  const [leader, setLeader] = useState(false)
+  const [cash, setCash] = useState(0)
+  const [addSales, setAddSales] = useState(2)
+  const [addDig, setAddDig] = useState(1)
+  const [over, setOver] = useState<Partial<Stats>>({})
   const [showAsm, setShowAsm] = useState(false)
-  const [showRows, setShowRows] = useState(false)
-  const [showOld, setShowOld] = useState(false)
-  const [oldH, setOldH] = useState(1400)
   const [saveMsg, setSaveMsg] = useState('')
   const loaded = useRef(false)
 
-  // ── 불러오기: 매출(CRM) · 대출(개인재무) · 저장해 둔 가정값 ──
   useEffect(() => {
     let dead = false
-    Promise.all([
-      fetch('/api/revenue').then(r => r.json()).catch(() => null),
-      fetch('/api/personal-finance').then(r => r.json()).catch(() => null),
-      fetch('/api/planner/settings').then(r => r.json()).catch(() => null),
-    ]).then(([rev, pf, st]) => {
+    const get = (u: string) => fetch(u, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
+    Promise.all([get('/api/analytics/pnl'), get('/api/personal-finance'), get('/api/planner/settings')]).then(async ([pnl, pf, st]) => {
+      const ms: MonthPnl[] = pnl?.months || []
+      const done = ms.filter(m => m.ym < (pnl?.currentMonth || '') && m.quality === 'ok')
+      // 발굴 1명이 한 달에 실제로 승인받은 DB — 최근 3개월, 적응 중(월 60건 미만)인 기록은 뺀다
+      const recs = await Promise.all(done.slice(-3).map(m => get(`/api/payroll?year_month=${m.ym}`)))
       if (dead) return
-      setMonthly((rev?.monthly || []).slice().sort((a: any, b: any) => String(a.fullMonth).localeCompare(String(b.fullMonth))))
-      setThisSalesCount(((rev?.thisMonthSales || []) as any[]).filter(e => (e.amount || 0) > 0).length)
+      const approved: number[] = []
+      for (const r of recs) for (const d of (r?.record?.employees?.dig_employees || [])) {
+        const c = Number(d?.approved_count) || 0
+        if (c >= 60 && !d?.resign_date) approved.push(c)
+      }
+      setDigApproved(approved)
+      setMonths(done)
+      setHeads({ dig: done.length ? done[done.length - 1].headcount.dig : 1 })
       const emp = pf?.record?.employees
-      if (Array.isArray(emp?.loans)) setLoansRaw(emp.loans)
-      if (Array.isArray(emp?.phaseLabels)) setPhaseLabels(emp.phaseLabels as [string, string])
+      const loans: any[] = Array.isArray(emp?.loans) ? emp.loans : []
+      const m = String(emp?.phaseLabels?.[0] || '').match(/(\d{2,4})\s*년\s*(\d{1,2})\s*월/)
+      const now = new Date(Date.now() + 9 * 3600 * 1000)
+      const inPhase1 = !m || now.getUTCFullYear() * 12 + now.getUTCMonth() + 1 <= (Number(m[1]) < 100 ? 2000 + Number(m[1]) : Number(m[1])) * 12 + Number(m[2])
+      setLoan(loans.reduce((s, l) => s + (Number(inPhase1 || l.p2_same ? l.p1_monthly : l.p2_monthly) || 0), 0))
       const v: Saved | null = st?.value || null
       if (v) {
-        if (v.asm) setAsm({ ...DEFAULT_ASM, ...v.asm })
+        if (v.asm) setAsm(a => {
+          const next = { ...a }
+          for (const k of Object.keys(next) as (keyof Assumptions)[]) if (typeof v.asm![k] === 'number') next[k] = v.asm![k] as number
+          return next
+        })
         if (typeof v.simRev === 'number') setSimRev(v.simRev)
-        if (v.opsMode) setOpsMode(v.opsMode)
-        if (typeof v.opsManual === 'number') setOpsManual(v.opsManual)
-        if (typeof v.share === 'number') setShare(v.share)
-        if (v.extraOverride !== undefined) setExtraOverride(v.extraOverride)
-        if (v.balances) setBalances(v.balances)
+        if (typeof v.salesN === 'number') setSalesN(v.salesN)
+        if (typeof v.digN === 'number') setDigN(v.digN)
+        if (typeof v.leader === 'boolean') setLeader(v.leader)
+        if (typeof v.cash === 'number') setCash(v.cash)
+        if (typeof v.addSales === 'number') setAddSales(v.addSales)
+        if (typeof v.addDig === 'number') setAddDig(v.addDig)
+        if (v.over) setOver(v.over)
       }
       loaded.current = true
       setLoading(false)
@@ -93,439 +132,225 @@ export default function PlannerTab() {
     return () => { dead = true }
   }, [])
 
-  // ── 바꾼 값은 잠깐 뒤 자동 저장 ──
   useEffect(() => {
     if (!loaded.current) return
     const t = setTimeout(() => {
-      const value: Saved = { asm, simRev, opsMode, opsManual, share, extraOverride, balances }
+      const value: Saved = { asm, simRev, salesN, digN, leader, cash, addSales, addDig, over }
       fetch('/api/planner/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) })
         .then(r => setSaveMsg(r.ok ? '자동 저장됨' : '저장 실패')).catch(() => setSaveMsg('저장 실패'))
     }, 900)
     return () => clearTimeout(t)
-  }, [asm, simRev, opsMode, opsManual, share, extraOverride, balances])
-
-  // ── 매출 연동 값 ──
-  const now = kst()
-  const curKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
-  const opsOf = (m: any) => Number(m?.관리팀 || 0) + Number(m?.관리팀계약 || 0)
-  const curRow = monthly.find(m => m.fullMonth === curKey)
-  const doneRows = monthly.filter(m => m.fullMonth < curKey).slice(-3)
-  const opsNow = opsOf(curRow)
-  const opsAvg = doneRows.length ? doneRows.reduce((s, m) => s + opsOf(m), 0) / doneRows.length : 0
-  const opsRev = opsMode === 'now' ? opsNow : opsMode === 'manual' ? opsManual : opsAvg
-  const salesNowRev = Number(curRow?.영업팀 || 0)
-  const day = now.getUTCDate()
-  const dim = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
-  const pacedRev = day > 0 && salesNowRev > 0 ? salesNowRev / day * dim : 0
-
-  // ── 대출 연동 ──
-  const phase1End = parsePhaseEnd(phaseLabels[0])
-  const calNow = now.getUTCFullYear() * 12 + now.getUTCMonth()
-  const inPhase1 = phase1End == null || calNow <= phase1End - 1
-  const monthlyOf = (l: RawLoan) => Number(inPhase1 ? l.p1_monthly : (l.p2_same ? l.p1_monthly : l.p2_monthly)) || 0
-  const loanMonthly = loansRaw.reduce((s, l) => s + monthlyOf(l), 0)
-
-  const plan = useMemo(() => calcPlan(asm, simRev, opsRev, loanMonthly), [asm, simRev, opsRev, loanMonthly])
-
-  // ── ① 기준점 표 (월 선금 매출별) ──
-  const baseRows = useMemo(() => {
-    const ns = Array.from(new Set([500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, Math.round(simRev / 10000)])).sort((a, b) => a - b)
-    return ns.map(n => ({ n, r: calcPlan(asm, n * 10000, opsRev, loanMonthly) }))
-  }, [asm, opsRev, loanMonthly, simRev])
-
-  // ── ② 월별 현황 (실제 매출을 새 보수 구조로 계산하면) ──
-  const monthRowsExact = useMemo(() => monthly.slice(-6).reverse().map(m => {
-    const sales = Number(m.영업팀 || 0), ops = opsOf(m)
-    const r = calcPlan(asm, sales, ops, loanMonthly)
-    return { key: m.fullMonth as string, label: m.month as string, cur: m.fullMonth === curKey, sales, ops, rev: r.rev, left: r.left, afterFixed: r.afterFixed, final: r.final, ok: r.ok, rate: r.rate, needMore: r.needMore }
-  }), [monthly, asm, loanMonthly, curKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── 대출 상환 계획 ──
-  const planLoans: PlanLoan[] = loansRaw.map(l => ({
-    id: l.id, institution: l.institution, bank: l.bank,
-    balance: balances[l.id] ?? l.amount, rate: l.rate,
-    p1Principal: l.p1_principal || 0, p2Principal: l.p2_same ? (l.p1_principal || 0) : (l.p2_principal || 0),
-  }))
-  const surplus = Math.max(0, plan.final)
-  const autoExtra = Math.round(surplus * share / 100)
-  const extra = extraOverride !== null ? extraOverride : autoExtra
-  const start = { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1 }
-  const simBase = useMemo(() => simulateLoans(planLoans, 0, phase1End, start, 120), [loansRaw, balances, phase1End]) // eslint-disable-line react-hooks/exhaustive-deps
-  const simPlan = useMemo(() => simulateLoans(planLoans, extra, phase1End, start, 120), [loansRaw, balances, phase1End, extra]) // eslint-disable-line react-hooks/exhaustive-deps
-  const totalBal = planLoans.reduce((s, l) => s + l.balance, 0)
-  const payoffTxt = (m: number | null) => {
-    if (m == null) return '10년 안에 완납 안 됨'
-    const cal = calNow + (m - 1)
-    return `${Math.floor(cal / 12)}년 ${(cal % 12) + 1}월 (${m}개월 후)`
-  }
+  }, [asm, simRev, salesN, digN, leader, cash, addSales, addDig, over])
 
   if (loading) return <div className="text-center py-16 text-gray-400 text-sm">불러오는 중...</div>
 
-  const okColor = plan.ok ? 'text-emerald-300' : 'text-rose-300'
+  // ── 통계 (최근 6개월 마감분) ──
+  const six = months.slice(-6)
+  const sumS = six.reduce((s, m) => s + m.salesRev, 0)
+  const auto: Stats = {
+    opsRatio: sumS > 0 ? six.reduce((s, m) => s + m.opsRev, 0) / sumS : 0.6,
+    office: months.length ? months[months.length - 1].costs.rent + months[months.length - 1].costs.mgmt : 1050000,
+    etc: Math.round(avg(six.map(m => m.costs.fixed + m.costs.extra))),
+    loan,
+    digPer: digApproved.length ? Math.round(avg(digApproved)) : 130,
+  }
+  const stats: Stats = { ...auto, ...over }
+  const salesAvg3 = Math.round(avg(months.slice(-3).map(m => m.salesRev)) / 100000) * 100000
+  const team: Team = { jehu: simRev, sales: Math.max(1, salesN), dig: digN ?? heads.dig, leader }
+  const p = calcPlan(asm, stats, team)
+  const others = team.sales - 1
   const setA = (k: keyof Assumptions, v: number) => setAsm(a => ({ ...a, [k]: v }))
-  const cardCls = 'bg-white rounded-2xl border border-gray-100 p-4 md:p-6'
-  const rate = (v: number) => Math.round(v * 1000) / 10
+  const card = 'bg-white rounded-2xl border border-gray-200 p-4 md:p-6 shadow-sm'
+
+  const flow: { l: string; v: number; note: string; strong?: boolean }[] = [
+    { l: '영업 매출', v: p.salesRev, note: others > 0 ? `제후 ${man(simRev)} + 다른 영업 ${others}명 × ${man(asm.newSalesRev)}` : '제후 선금 매출' },
+    { l: '윤지 매출 (관리)', v: p.opsRev, note: `영업 매출 × ${Math.round(stats.opsRatio * 100)}% (최근 6개월 비율)` },
+    { l: '총 매출', v: p.rev, note: '', strong: true },
+    { l: '영업 인센', v: -p.salesPay, note: `제후 ${Math.round(p.jehuRate * 100)}% 구간` },
+    { l: '윤지 급여', v: -p.opsPay, note: `기본 ${man(asm.opsBase)} + 총 매출 ${Math.round(asm.chiefRate * 1000) / 10}%` },
+    { l: '발굴 급여', v: -p.digPay, note: `${team.dig}명 × ${man(asm.digBase)}` },
+    ...(team.leader ? [{ l: '영업팀장', v: -p.leaderPay, note: `기본 ${man(asm.leaderBase)} + 팀 매출 ${Math.round(asm.leaderRate * 100)}%` }] : []),
+    { l: 'DB 구입', v: -p.dbCost, note: p.dbCost > 0 ? `필요 ${p.dbNeed}건 − 발굴 ${p.dbSupply}건` : `발굴 ${p.dbSupply}건으로 충분 (필요 ${p.dbNeed}건)` },
+    { l: '임대·관리비', v: -p.office, note: '' },
+    { l: '고정·기타 지출', v: -p.etc, note: '최근 6개월 월 평균' },
+    { l: '세금', v: -p.tax, note: `매출의 ${Math.round(asm.taxRate * 100)}%` },
+    { l: '회사 손익', v: p.company, note: '', strong: true },
+    { l: '내 개인 지출', v: -p.personal, note: `카드 ${man(asm.card)} · 월세 ${man(asm.living)} · 대출 ${man(stats.loan + asm.extraInterest)}` },
+    { l: '내 손익', v: p.mine, note: '', strong: true },
+    { l: '결혼·확장 모으기', v: -p.goals, note: `${man(asm.marry)} + ${man(asm.expand)}` },
+    { l: '다 떼고 남는 돈', v: p.final, note: '', strong: true },
+  ]
+
+  const levels = Array.from(new Set([300, 500, 800, 1000, 1500, 2000, 2500, Math.round(simRev / 10000)])).sort((a, b) => a - b)
+
+  // ── 채용 ──
+  const digHire = planHire(asm, stats, team, 'dig', addDig, cash, 2)
+  const salesHire = planHire(asm, stats, team, 'sales', addSales, cash, 1)
+  // 발굴 DB 로 감당되는 영업 인원 (5% 모자란 정도는 감당으로 본다)
+  const coverSales = asm.dbPerSales > 0 ? Math.floor(team.dig * stats.digPer * 1.05 / asm.dbPerSales) : 0
+  const digShort = team.sales > coverSales
+  const digLater = team.sales + addSales > coverSales
+  const order = digShort
+    ? `지금 인원에도 DB가 모자랍니다. 발굴을 먼저 뽑으세요.`
+    : digLater
+      ? `지금 발굴 ${team.dig}명으로는 영업 ${coverSales}명까지 DB가 됩니다. 영업 ${coverSales + 1}명째를 뽑을 때 발굴을 같이 늘리세요.`
+      : `지금 발굴 ${team.dig}명이 영업 ${coverSales}명분 DB를 만듭니다. 영업팀을 먼저 뽑고, 영업이 ${coverSales}명을 넘을 때 발굴을 늘리세요.`
+
+  // wait: 지금은 필요가 없는 채용 (DB 가 남는데 발굴을 늘리는 경우) — 금액 조건 대신 언제 필요한지를 보여준다
+  const hireCard = (title: string, color: string, h: HirePlan, n: number, setN: (v: number) => void, extra: string, wait = '') => {
+    const ok = h.canAfford && h.monthsToFund === 0
+    const soon = h.canAfford && h.monthsToFund != null && h.monthsToFund > 0
+    const verdict = wait ? wait : ok ? '지금 뽑아도 됩니다' : soon ? `${ymAfter(h.monthsToFund!)}쯤 뽑으세요` : '아직 이릅니다'
+    return (
+      <div className="rounded-2xl border-2 p-4" style={{ borderColor: color }}>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h4 className="text-base font-black" style={{ color }}>{title}</h4>
+          <Stepper label="뽑는 인원" value={n} onChange={setN} min={1} />
+        </div>
+        <p className={`text-2xl font-black mt-3 ${wait ? 'text-amber-600' : ok ? 'text-emerald-600' : soon ? 'text-amber-600' : 'text-rose-600'}`}>{verdict}</p>
+        <ul className="mt-3 space-y-1.5 text-[13px] text-gray-600">
+          {!wait && <li>뽑는 조건: 제후 매출 <b className="text-[#0b2140]">{h.needJehu == null ? '계산 불가' : `월 ${man(h.needJehu)} 이상`}</b> 이 3개월 평균으로 나올 때 (지금 가정 {man(simRev)})</li>}
+          <li>미리 모아 둘 돈 <b className="text-[#0b2140]">{man(h.fund)}</b> · 자리 잡기 전 월 {man(h.ramp)} 추가 지출</li>
+          <li>자리 잡으면 내 손익 <b className={tone(h.gain)}>{h.gain >= 0 ? '+' : ''}{man(h.gain)}</b> / 월 (→ {man(h.after.mine)})</li>
+          <li className="text-gray-500">{extra}</li>
+        </ul>
+      </div>
+    )
+  }
+
+  const statRows: [keyof Stats, string, string, number][] = [
+    ['opsRatio', '영업 매출 대비 윤지 매출', '%', 0.01], ['etc', '고정·기타 지출 (월)', '만원', 10000], ['office', '임대·관리비 (월)', '만원', 10000],
+    ['loan', '대출 월 납부', '만원', 10000], ['digPer', '발굴 1명 월 승인 DB', '건', 1],
+  ]
+  const asmRows: [keyof Assumptions, string, string, number][] = [
+    ['opsBase', '윤지 기본급', '만원', 10000], ['digBase', '발굴 1명 월 급여', '만원', 10000], ['newSalesRev', '새 영업 1명 월 선금 매출', '만원', 10000],
+    ['dbPerSales', '영업 1명 월 DB 사용', '건', 1], ['dbPrice', 'DB 1건 구입가', '원', 1], ['setupPerHead', '1명당 책상·PC', '만원', 10000],
+    ['card', '카드값', '만원', 10000], ['living', '월세', '만원', 10000], ['extraInterest', '기타 이자·할부', '만원', 10000],
+    ['marry', '결혼 모을돈 (월)', '만원', 10000], ['expand', '사무실 확장 모을돈 (월)', '만원', 10000],
+    ['chiefRate', '윤지 총 매출 인센', '%', 0.01], ['taxRate', '세금 (매출 대비)', '%', 0.01],
+    ['leaderBase', '영업팀장 기본급', '만원', 10000], ['leaderRate', '영업팀장 팀 매출 인센', '%', 0.01],
+  ]
 
   return (
     <div className="space-y-5 pb-10">
-      {/* ═══ ① 시뮬레이터 ═══ */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#10203a] to-[#0a1424] text-white p-4 md:p-6 shadow-sm">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-[#E8D080]">이번 달, 선금 매출 얼마 하면?</h2>
-          <span className="text-[10px] text-white/40">{saveMsg}</span>
+      <section className={card}>
+        <div className="flex items-start justify-between gap-2">
+          <Head no="1" color="#0b2140" title="제후가 이만큼 하면 내 손익은?" sub="한 달 기준 · 줄마다 위에서 아래로 계산됩니다" />
+          <span className="text-[10px] text-gray-400 shrink-0">{saveMsg}</span>
+        </div>
+        <div className="rounded-2xl bg-[#0b2140]/[.04] p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] font-bold text-[#0b2140]">제후 월 선금 매출</span>
+            <button type="button" onClick={() => setSimRev(n => Math.max(0, n - 500000))} className="w-10 h-10 rounded-xl bg-white border border-gray-200 text-xl font-bold">−</button>
+            <input inputMode="numeric" value={Math.round(simRev / 10000).toLocaleString()} onChange={e => setSimRev((parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0) * 10000)}
+              className="w-28 h-10 rounded-xl border border-gray-200 bg-white text-center text-xl font-black text-[#0b2140] tabular-nums focus:outline-none" />
+            <button type="button" onClick={() => setSimRev(n => Math.min(100000000, n + 500000))} className="w-10 h-10 rounded-xl bg-white border border-gray-200 text-xl font-bold">+</button>
+            <span className="text-sm text-gray-500">만원</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
+            {[500, 800, 1000, 1500, 2000].map(v => (
+              <button key={v} type="button" onClick={() => setSimRev(v * 10000)} className={`px-3 py-1 rounded-full text-[12px] font-bold border ${simRev === v * 10000 ? 'bg-[#0b2140] text-white border-[#0b2140]' : 'bg-white text-gray-500 border-gray-200'}`}>{v.toLocaleString()}만</button>
+            ))}
+            {salesAvg3 > 0 && <button type="button" onClick={() => setSimRev(salesAvg3)} className="px-3 py-1 rounded-full text-[12px] font-bold border bg-white text-[#a8873f] border-[#b8995a]/40">최근 3개월 영업 전체 평균 {man(salesAvg3)}</button>}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3">
+            <Stepper label="영업 (제후 포함)" value={team.sales} onChange={setSalesN} min={1} />
+            <Stepper label="발굴" value={team.dig} onChange={setDigN} />
+            <label className="flex items-center gap-1.5 text-[12px] text-gray-600"><input type="checkbox" checked={leader} onChange={e => setLeader(e.target.checked)} className="accent-[#0b2140]" />영업팀장 보수 넣기</label>
+          </div>
         </div>
 
-        <div className="mt-4 grid md:grid-cols-[1.1fr_1fr] gap-5">
-          {/* 조작 */}
-          <div>
-            <p className="text-[11px] text-white/60 mb-1.5">영업 월 선금 매출 (구간 인센율 {Math.round(plan.rate * 100)}%)</p>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setSimRev(n => Math.max(0, n - 500000))} className="w-11 h-11 rounded-xl bg-white/10 text-xl font-bold active:bg-white/20">−</button>
-              <input inputMode="numeric" value={Math.round(simRev / 10000).toLocaleString()} onChange={e => setSimRev((parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0) * 10000)}
-                className="w-28 h-11 rounded-xl bg-white text-[#0b2140] text-center text-2xl font-black tabular-nums focus:outline-none" />
-              <button type="button" onClick={() => setSimRev(n => Math.min(300000000, n + 500000))} className="w-11 h-11 rounded-xl bg-white/10 text-xl font-bold active:bg-white/20">+</button>
-              <span className="text-sm text-white/70">만원</span>
+        <div className="grid grid-cols-3 gap-2.5 mt-4">
+          {[{ l: '회사 손익', v: p.company }, { l: '내 손익', v: p.mine }, { l: '모으고 남는 돈', v: p.final }].map(k => (
+            <div key={k.l} className={`rounded-2xl border p-3 text-center ${k.v >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}`}>
+              <p className="text-[12px] text-gray-500">{k.l}</p>
+              <p className={`text-xl md:text-3xl font-black tabular-nums mt-0.5 ${tone(k.v)}`}>{man(k.v)}</p>
             </div>
-            <input type="range" min={0} max={30000000} step={500000} value={Math.min(30000000, simRev)} onChange={e => setSimRev(parseInt(e.target.value, 10))}
-              className="w-full mt-3 accent-[#E8D080]" />
-            <div className="flex justify-between text-[10px] text-white/35 -mt-0.5"><span>0</span><span>750만</span><span>1,500만</span><span>2,250만</span><span>3,000만</span></div>
-            <p className="mt-2 text-[12px] text-white/70">영업 구간 인센 <b className="text-white text-base tabular-nums">{man(plan.salesPay)}</b>
-              <span className="text-white/40"> ({man(simRev)} × {Math.round(plan.rate * 100)}%)</span></p>
+          ))}
+        </div>
 
-            {/* 연동 정보 */}
-            <div className="mt-4 rounded-xl bg-white/[.06] border border-white/10 px-3 py-2.5 text-[11px] leading-relaxed text-white/70 space-y-1">
-              <p>📊 <b className="text-white/90">이번 달 실제(지금까지)</b> 영업 매출 {man(salesNowRev)}
-                {pacedRev > 0 && <> · 이 속도면 월말 약 <b className="text-[#E8D080]">{man(pacedRev)}</b></>}</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span>🏢 관리팀 매출 가정</span>
-                {([['now', `지금까지 ${man(opsNow)}`], ['avg', `3개월 평균 ${man(opsAvg)}`], ['manual', '직접']] as const).map(([k, l]) => (
-                  <button key={k} type="button" onClick={() => setOpsMode(k)}
-                    className={`px-2 py-1 rounded-full border text-[10px] font-semibold ${opsMode === k ? 'bg-[#E8D080] text-[#0b2140] border-[#E8D080]' : 'border-white/20 text-white/70'}`}>{l}</button>
-                ))}
-                {opsMode === 'manual' && (
-                  <input inputMode="numeric" value={opsManual ? Math.round(opsManual / 10000).toLocaleString() : ''} placeholder="0"
-                    onChange={e => setOpsManual((parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0) * 10000)}
-                    className="w-16 rounded-lg bg-white/10 border border-white/15 px-2 py-0.5 text-right text-[11px] focus:outline-none" />
-                )}
-                {opsMode === 'manual' && <span>만원</span>}
+        <div className="mt-4 rounded-xl border border-gray-100 overflow-hidden">
+          {flow.map(r => (
+            <div key={r.l} className={`flex items-center justify-between gap-3 px-3 py-2 border-b border-gray-50 last:border-0 ${r.strong ? 'bg-gray-50' : ''}`}>
+              <div className="min-w-0">
+                <span className={`text-[13px] ${r.strong ? 'font-black text-[#0b2140]' : 'text-gray-600'}`}>{r.l}</span>
+                {r.note && <span className="block md:inline md:ml-2 text-[11px] text-gray-400">{r.note}</span>}
               </div>
-            </div>
-          </div>
-
-          {/* 결과 */}
-          <div className="rounded-xl bg-white/[.06] border border-white/10 p-4">
-            <p className="text-[11px] text-white/60">전부 빼고 이러면 남는 돈</p>
-            <p className={`text-4xl font-black tabular-nums mt-0.5 ${okColor}`}>{man(plan.final)}</p>
-            <p className="text-[11px] text-white/40 tabular-nums">{won(plan.final)}</p>
-            <div className="mt-2">
-              {plan.ok
-                ? <span className="inline-block px-3 py-1 rounded-full bg-emerald-400/15 text-emerald-300 text-xs font-bold">✅ 성공 — 목표 달성</span>
-                : <span className="inline-block px-3 py-1 rounded-full bg-rose-400/15 text-rose-300 text-xs font-bold">❌ 실패 — 부족 {man(-plan.final)}</span>}
-            </div>
-            {!plan.ok && (
-              <p className="mt-2 text-[12px] text-white/80 leading-relaxed">선금 매출을 <b className="text-[#E8D080]">{man(plan.needMore)}</b> 더 올리면 채워져요 <span className="text-white/45">(→ {man(simRev + plan.needMore)})</span></p>
-            )}
-            <p className="mt-2 text-[11px] text-white/55">관리팀 {man(opsRev)} 기준, 선금 매출 <b className="text-white/85">{man(plan.breakEvenRev)}</b> 이상이면 성공</p>
-            {simRev < 5000000 && <p className="mt-2 text-[11px] font-bold text-rose-300">⚠ 월 선금 매출 500만원 미만 — 순환(정리) 대상 수준</p>}
-          </div>
-        </div>
-
-        {/* 계산 내역 */}
-        <div className="mt-4 rounded-xl bg-white/[.04] border border-white/10 overflow-hidden text-[12px]">
-          {([
-            ['총 매출', plan.rev, `영업 선금 ${man(plan.salesRev)} + 관리 ${man(plan.opsRev)}`, 'text-white'],
-            ['− 영업 구간 인센', -plan.salesPay, `선금 ${man(plan.salesRev)} × ${Math.round(plan.rate * 100)}%`, 'text-white/80'],
-            ['− 관리실장 5%', -plan.opsPay, `총 매출의 ${rate(asm.chiefRate)}%`, 'text-white/80'],
-            ['− 기본급', -plan.baseSalary, `관리 ${man(asm.opsBase)} + 발굴 ${man(asm.digBase)}`, 'text-white/80'],
-            ['− 세금', -plan.tax, `매출의 ${rate(asm.taxRate)}%`, 'text-white/80'],
-            ['= 남은돈', plan.left, '최종 매출에서 남은돈', 'text-[#E8D080] font-bold'],
-            ['− 고정 지출', -plan.fixed, `임대 ${man(asm.rent)} · 대출 ${man(plan.loan + asm.extraInterest)} · 카드 ${man(asm.card)} · 월세 ${man(asm.living)}`, 'text-white/80'],
-            ['− 모을 돈', -plan.goals, `결혼 ${man(asm.marry)} + 사무실 확장 ${man(asm.expand)}`, 'text-white/80'],
-            ['= 이러면 남은돈', plan.final, plan.ok ? '성공' : '실패', plan.ok ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'],
-          ] as [string, number, string, string][]).map(([l, v, sub, cls], i) => (
-            <div key={i} className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-white/5 last:border-0">
-              <div className="min-w-0"><span className={cls}>{l}</span><span className="ml-2 text-[10px] text-white/35 truncate">{sub}</span></div>
-              <span className={`tabular-nums shrink-0 ${cls}`}>{man(v)}</span>
+              <span className={`tabular-nums shrink-0 text-[14px] ${r.strong ? 'font-black ' + tone(r.v) : r.v < 0 ? 'text-gray-500' : 'font-bold text-[#0b2140]'}`}>{man(r.v)}</span>
             </div>
           ))}
         </div>
       </section>
 
-      {/* ═══ ② 기준점 표 / 월별 현황 ═══ */}
-      <section className={cardCls}>
-        <div className="flex gap-1.5 mb-4">
-          {([['base', '① 기준점 표'], ['month', '② 지금까지 월별 현황']] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setPage(k)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${page === k ? 'bg-[#0b2140] text-white border-[#0b2140]' : 'bg-white text-gray-500 border-gray-200'}`}>{l}</button>
-          ))}
+      <section className={card}>
+        <Head no="2" color="#a8873f" title="이런 상황엔 이렇게 됩니다" sub="줄을 누르면 위 계산이 그 금액으로 바뀝니다 · 인원은 위에서 고른 그대로" />
+        <div className="overflow-x-auto -mx-1">
+          <table className="w-full text-[12px] md:text-[13px] tabular-nums">
+            <thead><tr className="text-gray-400 text-[11px] border-b border-gray-100">
+              {['제후 매출', '윤지 매출', '인건비', '회사 손익', '내 손익', '모으고 남는 돈'].map((h, i) => <th key={h} className={`font-medium py-2 px-1 md:px-2 ${i ? 'text-right' : 'text-left'} ${i === 2 || i === 3 ? 'hidden sm:table-cell' : ''}`}>{h}</th>)}
+            </tr></thead>
+            <tbody>
+              {levels.map(n => {
+                const r = calcPlan(asm, stats, { ...team, jehu: n * 10000 })
+                return (
+                  <tr key={n} onClick={() => setSimRev(n * 10000)} className={`cursor-pointer border-b border-gray-50 hover:bg-gray-50 ${n * 10000 === simRev ? 'bg-[#b8995a]/15 font-bold' : ''}`}>
+                    <td className="py-2 px-2 text-[#0b2140]">{n.toLocaleString()}만</td>
+                    <td className="text-right px-2">{man(r.opsRev)}</td>
+                    <td className="text-right px-2 hidden sm:table-cell">{man(r.pay)}</td>
+                    <td className={`text-right px-2 hidden sm:table-cell ${tone(r.company)}`}>{man(r.company)}</td>
+                    <td className={`text-right px-2 font-bold ${tone(r.mine)}`}>{man(r.mine)}</td>
+                    <td className={`text-right px-2 ${tone(r.final)}`}>{man(r.final)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
-
-        {page === 'base' ? (
-          <>
-            <p className="text-[11px] text-gray-400 mb-2">월 선금 매출별로 이러면 어떻게 되는지 한눈에 — 줄을 누르면 위 시뮬레이터가 그 금액으로 바뀝니다 · 관리팀 {man(opsRev)} 기준</p>
-            <div className="overflow-x-auto -mx-1">
-              <table className="w-full min-w-[560px] text-[12px] tabular-nums">
-                <thead>
-                  <tr className="text-gray-400 text-[11px] border-b border-gray-100">
-                    <th className="text-left font-medium py-2 px-2">월 선금 매출</th>
-                    <th className="text-right font-medium px-2">인센율</th>
-                    <th className="text-right font-medium px-2">영업 인센</th>
-                    <th className="text-right font-medium px-2">남은돈</th>
-                    <th className="text-right font-medium px-2">뺄거 다빼고</th>
-                    <th className="text-right font-medium px-2">이러면 남은돈</th>
-                    <th className="text-center font-medium px-2">결과</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {baseRows.map(({ n, r }) => (
-                    <tr key={n} onClick={() => setSimRev(n * 10000)}
-                      className={`cursor-pointer border-b border-gray-50 hover:bg-[#0b2140]/[.04] ${n * 10000 === simRev ? 'bg-[#b8995a]/15 font-bold' : ''}`}>
-                      <td className="py-2 px-2 text-[#0b2140]">{n.toLocaleString()}만{n * 10000 === simRev && <span className="ml-1 text-[10px] text-[#a8873f]">◀ 지금</span>}</td>
-                      <td className="text-right px-2">{Math.round(r.rate * 100)}%</td>
-                      <td className="text-right px-2">{man(r.salesPay)}</td>
-                      <td className="text-right px-2">{man(r.left)}</td>
-                      <td className="text-right px-2">{man(r.afterFixed)}</td>
-                      <td className={`text-right px-2 font-bold ${r.ok ? 'text-emerald-600' : 'text-rose-500'}`}>{man(r.final)}</td>
-                      <td className="text-center px-2">{r.ok ? <span className="text-emerald-600">성공</span> : <span className="text-rose-500">실패</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-[11px] text-gray-400 mb-2">CRM 매출 관리의 실제 영업·관리 매출을 새 보수 구조로 계산하면 이렇게 됩니다 · 이번 달은 진행 중이라 지금까지 기준</p>
-            <div className="overflow-x-auto -mx-1">
-              <table className="w-full min-w-[640px] text-[12px] tabular-nums">
-                <thead>
-                  <tr className="text-gray-400 text-[11px] border-b border-gray-100">
-                    <th className="text-left font-medium py-2 px-2">월</th>
-                    <th className="text-right font-medium px-2">영업 매출</th>
-                    <th className="text-right font-medium px-2">관리 매출</th>
-                    <th className="text-right font-medium px-2">총 매출</th>
-                    <th className="text-right font-medium px-2">남은돈</th>
-                    <th className="text-right font-medium px-2">이러면 남은돈</th>
-                    <th className="text-center font-medium px-2">결과</th>
-                    <th className="text-right font-medium px-2">더 필요</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {monthRowsExact.map(x => (
-                    <tr key={x.key} className={`border-b border-gray-50 ${x.cur ? 'bg-[#b8995a]/15 font-bold' : ''}`}>
-                      <td className="py-2 px-2 text-[#0b2140]">{x.label}{x.cur && <span className="ml-1 text-[10px] text-[#a8873f]">지금까지</span>}</td>
-                      <td className="text-right px-2">{man(x.sales)}</td>
-                      <td className="text-right px-2">{man(x.ops)}</td>
-                      <td className="text-right px-2">{man(x.rev)}</td>
-                      <td className="text-right px-2">{man(x.left)}</td>
-                      <td className={`text-right px-2 font-bold ${x.ok ? 'text-emerald-600' : 'text-rose-500'}`}>{man(x.final)}</td>
-                      <td className="text-center px-2">{x.ok ? <span className="text-emerald-600">성공</span> : <span className="text-rose-500">실패</span>}</td>
-                      <td className="text-right px-2 text-gray-500">{x.ok ? '달성' : man(x.needMore)}</td>
-                    </tr>
-                  ))}
-                  {monthRowsExact.length === 0 && <tr><td colSpan={8} className="text-center text-gray-400 py-8">아직 매출 데이터가 없습니다</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
       </section>
 
-      {/* ═══ ③ 대출 상환 계획 ═══ */}
-      <section className={cardCls}>
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-[#0b2140]">대출 상환 계획</h2>
-          <span className="text-[10px] text-gray-400">위 시뮬레이터와 연동 · 대출 정보는 개인재무 탭</span>
+      <section className={card}>
+        <Head no="3" color="#12805c" title="언제 뽑아야 하나" sub="위에서 고른 제후 매출·현재 인원 기준" />
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-[14px] font-bold text-[#0b2140]">👉 {order}</div>
+        <div className="flex items-center gap-2 mt-3 text-[12px] text-gray-600">채용에 쓸 수 있게 모아 둔 돈 <NumInput value={cash} onChange={setCash} unit="만원" scale={10000} /></div>
+        <div className="grid md:grid-cols-2 gap-3 mt-3">
+          {hireCard('2차 영업팀', '#0b2140', salesHire, addSales, setAddSales, `새 영업 1명이 월 ${man(asm.newSalesRev)} 한다고 가정. 500만 미만이면 순환(정리) 대상입니다.`)}
+          {hireCard('1차 발굴팀', '#a8873f', digHire, addDig, setAddDig,
+            digHire.gain > 0 ? 'DB 구입이 줄어드는 효과까지 넣은 금액입니다.' : '지금은 DB가 남아서, 발굴만 늘리면 급여만 나갑니다.',
+            digHire.gain > 0 ? '' : `영업 ${coverSales + 1}명째 뽑을 때`)}
         </div>
-
-        {planLoans.length === 0 ? (
-          <p className="text-sm text-gray-400 py-8 text-center">개인재무 탭에 대출을 등록하면 여기에 상환 계획이 짜집니다.</p>
-        ) : (
-          <>
-            {/* 연동 설명 + 조작 */}
-            <div className="mt-3 rounded-xl bg-[#0b2140]/[.04] border border-[#0b2140]/10 p-3.5">
-              <p className="text-[12px] text-gray-600">
-                지금 시뮬레이션(선금 {man(simRev)})의 남는 돈 <b className={plan.ok ? 'text-emerald-600' : 'text-rose-500'}>{man(plan.final)}</b>
-                {plan.ok
-                  ? <> 중 <b className="text-[#0b2140]">{share}%</b> 를 매달 금리 높은 대출부터 추가 상환합니다.</>
-                  : <> — 여유가 없어 추가 상환은 0원입니다. 선금 매출 <b>{man(plan.breakEvenRev)}</b> 이상이면 추가 상환이 시작돼요.</>}
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex items-center gap-2 text-[11px] text-gray-500">여유의
-                  <input type="range" min={0} max={100} step={10} value={share} onChange={e => { setShare(parseInt(e.target.value, 10)); setExtraOverride(null) }} className="w-28 accent-[#0b2140]" />
-                  <b className="text-[#0b2140] w-9">{share}%</b>
-                </label>
-                <label className="flex items-center gap-1.5 text-[11px] text-gray-500">또는 매달 직접
-                  <NumInput value={extraOverride ?? 0} onChange={v => setExtraOverride(v > 0 ? v : null)} suffix="원" className="w-36" />
-                </label>
-                <span className="text-[12px] text-gray-600">→ 매달 추가 상환 <b className="text-[#0b2140] tabular-nums">{won(extra)}</b></span>
-              </div>
-            </div>
-
-            {/* 결과 요약 */}
-            <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              {[
-                { l: '현재 대출 잔액', v: man(totalBal), s: `이번 달 납부 ${won(loanMonthly)}`, c: 'text-[#0b2140]' },
-                { l: '다 갚는 시점', v: extra > 0 ? payoffTxt(simPlan.payoffMonth) : payoffTxt(simBase.payoffMonth), s: extra > 0 ? `추가 상환 없이는 ${payoffTxt(simBase.payoffMonth)}` : '추가 상환 없이 (기본 일정)', c: 'text-[#0b2140]' },
-                { l: '12개월 뒤 잔액', v: man(simPlan.balances[Math.min(12, simPlan.balances.length - 1)]), s: `추가 상환 없이 ${man(simBase.balances[Math.min(12, simBase.balances.length - 1)])}`, c: 'text-[#0b2140]' },
-                { l: '아끼는 이자', v: man(simBase.totalInterest - simPlan.totalInterest), s: `총 이자 ${man(simPlan.totalInterest)} (기본 ${man(simBase.totalInterest)})`, c: 'text-emerald-600' },
-              ].map(t => (
-                <div key={t.l} className="rounded-xl border border-gray-100 bg-white px-3 py-3">
-                  <p className="text-[10px] text-gray-400">{t.l}</p>
-                  <p className={`text-base md:text-lg font-black mt-0.5 leading-tight ${t.c}`}>{t.v}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5 leading-snug">{t.s}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* 잔액 추이 그래프 */}
-            <BalanceChart base={simBase.balances} plan={simPlan.balances} hasExtra={extra > 0} startCal={calNow} />
-
-            {/* 대출별 */}
-            <div className="mt-4 overflow-x-auto -mx-1">
-              <table className="w-full min-w-[620px] text-[12px] tabular-nums">
-                <thead>
-                  <tr className="text-gray-400 text-[11px] border-b border-gray-100">
-                    <th className="text-left font-medium py-2 px-2">대출</th>
-                    <th className="text-right font-medium px-2">현재 잔액</th>
-                    <th className="text-right font-medium px-2">금리</th>
-                    <th className="text-right font-medium px-2">이번 달 납부</th>
-                    <th className="text-right font-medium px-2">{phaseLabels[1] || '이후'} 월 원금</th>
-                    <th className="text-right font-medium px-2">완납 예상</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loansRaw.map(l => {
-                    const pl = simPlan.perLoan.find(p => p.id === l.id)
-                    return (
-                      <tr key={l.id} className="border-b border-gray-50">
-                        <td className="py-2 px-2 text-[#0b2140] font-semibold">{l.institution}<span className="text-gray-400 font-normal"> {l.bank}</span></td>
-                        <td className="px-2"><NumInput value={balances[l.id] ?? l.amount} onChange={v => setBalances(b => ({ ...b, [l.id]: v }))} className="w-32 float-right" /></td>
-                        <td className="text-right px-2">{l.rate}%</td>
-                        <td className="text-right px-2">{won(monthlyOf(l))}</td>
-                        <td className="text-right px-2">{won(l.p2_same ? l.p1_principal : l.p2_principal)}</td>
-                        <td className="text-right px-2 text-gray-600">{pl?.payoffMonth != null ? payoffTxt(pl.payoffMonth) : `${man(pl?.endBalance || 0)} 남음`}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-[10px] text-gray-400 mt-1.5">잔액은 원금 기준으로 시작하며 직접 고치면 저장됩니다 · 거치 기간({phaseLabels[0] || '미설정'})은 이자만 내고 이후 원금을 나눠 갚는 것으로 계산 · 중도상환수수료는 반영하지 않았습니다</p>
-
-            {/* 모으는 돈 */}
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-[#b8995a]/10 border border-[#b8995a]/25 px-3 py-3">
-                <p className="text-[10px] text-[#a8873f] font-semibold">💍 결혼 모을돈</p>
-                <p className="text-base font-black text-[#a8873f] mt-0.5">매달 {man(asm.marry)}</p>
-                <p className="text-[10px] text-gray-500">12개월 뒤 {man(asm.marry * 12)}</p>
-              </div>
-              <div className="rounded-xl bg-[#0b2140]/[.05] border border-[#0b2140]/10 px-3 py-3">
-                <p className="text-[10px] text-[#0b2140]/70 font-semibold">🏢 사무실 확장 모을돈</p>
-                <p className="text-base font-black text-[#0b2140] mt-0.5">매달 {man(asm.expand)}</p>
-                <p className="text-[10px] text-gray-500">12개월 뒤 {man(asm.expand * 12)}</p>
-              </div>
-            </div>
-
-            {/* 월별 일정 */}
-            <button type="button" onClick={() => setShowRows(v => !v)} className="mt-4 text-[11px] font-semibold text-[#0b2140] underline underline-offset-2">
-              {showRows ? '월별 상환 일정 접기 ▲' : '월별 상환 일정 보기 ▼ (12개월)'}
-            </button>
-            {showRows && (
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[420px] text-[12px] tabular-nums">
-                  <thead><tr className="text-gray-400 text-[11px] border-b border-gray-100">
-                    <th className="text-left font-medium py-1.5 px-2">월</th><th className="text-right font-medium px-2">기본 납부(원금+이자)</th>
-                    <th className="text-right font-medium px-2">추가 상환</th><th className="text-right font-medium px-2">남은 잔액</th></tr></thead>
-                  <tbody>
-                    {simPlan.rows.slice(0, 12).map(r => (
-                      <tr key={r.t} className="border-b border-gray-50">
-                        <td className="py-1.5 px-2 text-[#0b2140]">{r.label}</td><td className="text-right px-2">{won(r.scheduled)}</td>
-                        <td className="text-right px-2 text-emerald-600">{r.extra ? won(r.extra) : '-'}</td><td className="text-right px-2">{won(r.balance)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
-        )}
+        <p className="text-[11px] text-gray-400 mt-3 leading-relaxed">"지금 뽑아도 됨"은 새 사람이 매출을 못 내는 동안(영업 1개월 · 발굴 2개월)에도 내 손익이 적자가 안 되고, 그 돈이 모여 있을 때입니다. 모을 돈(결혼·확장)은 잠시 채용 자금으로 돌린다고 봅니다. 영업 잔금 인센·프로모션·성과급은 빼고 계산한 어림값입니다.</p>
       </section>
 
-      {/* ═══ 가정값 ═══ */}
-      <section className={cardCls}>
+      <section className={card}>
         <button type="button" onClick={() => setShowAsm(v => !v)} className="w-full flex items-center justify-between">
           <span className="text-sm font-bold text-[#0b2140]">계산에 쓰는 값 (고치면 자동 저장)</span>
           <span className="text-xs text-gray-400">{showAsm ? '▲' : '▼'}</span>
         </button>
         {showAsm && (
-          <div className="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-2.5 text-[12px]">
-            {([
-              ['opsBase', '관리실장 기본급', '원'], ['digBase', '발굴팀 기본급', '원'],
-              ['rent', '사무실 임대료', '원'], ['extraInterest', '기타 이자·할부 (대출 현황 밖)', '원'], ['card', '카드값', '원'], ['living', '월세', '원'],
-              ['marry', '결혼 모을돈 (월)', '원'], ['expand', '사무실 확장 모을돈 (월)', '원'],
-            ] as [keyof Assumptions, string, string][]).map(([k, l, u]) => (
-              <label key={k} className="flex items-center justify-between gap-3"><span className="text-gray-600">{l}</span><NumInput value={asm[k]} onChange={v => setA(k, v)} suffix={u} className="w-44" /></label>
-            ))}
-            {([['chiefRate', '관리실장 총 매출 인센율'], ['taxRate', '세금']] as [keyof Assumptions, string][]).map(([k, l]) => (
-              <label key={k} className="flex items-center justify-between gap-3"><span className="text-gray-600">{l}</span>
-                <span className="inline-flex items-center gap-1 w-44"><input inputMode="decimal" value={rate(asm[k])} onChange={e => setA(k, (parseFloat(e.target.value) || 0) / 100)}
-                  className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm text-right tabular-nums focus:outline-none" /><span className="text-[11px] text-gray-400">%</span></span></label>
-            ))}
-            <p className="sm:col-span-2 text-[10px] text-gray-400">대출 월 납부 {won(loanMonthly)} 은 개인재무 탭의 대출 현황에서 자동으로 가져옵니다. 기타 이자·할부는 그 밖에 나가는 금액입니다.</p>
-            <button type="button" onClick={() => setAsm({ ...DEFAULT_ASM })} className="sm:col-span-2 text-left text-[11px] text-gray-400 underline">기본값으로 되돌리기</button>
+          <div className="mt-4 space-y-4 text-[12px]">
+            <div>
+              <p className="text-[11px] font-bold text-gray-400 mb-2">CRM 기록에서 자동 (고치면 그 값으로)</p>
+              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
+                {statRows.map(([k, l, u, sc]) => (
+                  <label key={k} className="flex items-center justify-between gap-3"><span className="text-gray-600">{l}</span>
+                    <NumInput value={stats[k]} unit={u} scale={sc} onChange={v => setOver(o => ({ ...o, [k]: v }))} /></label>
+                ))}
+              </div>
+              {Object.keys(over).length > 0 && <button type="button" onClick={() => setOver({})} className="mt-2 text-[11px] text-gray-400 underline">기록에서 자동으로 되돌리기</button>}
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-gray-400 mb-2">정한 값</p>
+              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
+                {asmRows.map(([k, l, u, sc]) => (
+                  <label key={k} className="flex items-center justify-between gap-3"><span className="text-gray-600">{l}</span>
+                    <NumInput value={asm[k]} unit={u} scale={sc} onChange={v => setA(k, v)} /></label>
+                ))}
+              </div>
+              <button type="button" onClick={() => setAsm({ ...DEFAULT_ASM })} className="mt-2 text-[11px] text-gray-400 underline">기본값으로 되돌리기</button>
+            </div>
           </div>
         )}
       </section>
-
-      {/* 예전 플래너 */}
-      <div className="text-center">
-        <button type="button" onClick={() => setShowOld(v => !v)} className="text-[11px] text-gray-400 underline">{showOld ? '예전 플래너 닫기' : '예전 플래너 보기'}</button>
-      </div>
-      {showOld && <OldPlanner h={oldH} setH={setOldH} />}
-    </div>
-  )
-}
-
-function OldPlanner({ h, setH }: { h: number; setH: (n: number) => void }) {
-  useEffect(() => {
-    const on = (e: MessageEvent) => {
-      if (e.origin === window.location.origin && e.data?.type === 'planner-h' && typeof e.data.h === 'number') setH(Math.max(600, Math.ceil(e.data.h) + 8))
-    }
-    window.addEventListener('message', on)
-    return () => window.removeEventListener('message', on)
-  }, [setH])
-  return <iframe src="/api/planner/page" title="예전 플래너" style={{ width: '100%', height: h, border: 0, display: 'block', background: 'transparent' }} />
-}
-
-// 대출 잔액이 줄어드는 모양 (기본 일정 vs 추가 상환 반영)
-function BalanceChart({ base, plan, hasExtra, startCal }: { base: number[]; plan: number[]; hasExtra: boolean; startCal: number }) {
-  const W = 600, H = 170, P = { l: 44, r: 10, t: 10, b: 22 }
-  const n = Math.max(base.length, plan.length, 2)
-  const maxV = Math.max(1, base[0] || 0, plan[0] || 0)
-  const x = (i: number) => P.l + (i / (n - 1)) * (W - P.l - P.r)
-  const y = (v: number) => P.t + (1 - v / maxV) * (H - P.t - P.b)
-  const line = (arr: number[]) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  const ticks = [0, 0.5, 1]
-  const labelAt = (i: number) => { const c = startCal + i; return `${String(Math.floor(c / 12)).slice(2)}.${String((c % 12) + 1).padStart(2, '0')}` }
-  const xt = [0, Math.round((n - 1) / 3), Math.round(((n - 1) * 2) / 3), n - 1]
-  return (
-    <div className="mt-4 rounded-xl border border-gray-100 p-3">
-      <div className="flex items-center gap-3 text-[10px] text-gray-500 mb-1">
-        <span className="flex items-center gap-1"><i className="w-3 h-0.5 bg-gray-400 inline-block" />기본 일정</span>
-        {hasExtra && <span className="flex items-center gap-1"><i className="w-3 h-0.5 bg-[#b8995a] inline-block" />추가 상환 반영</span>}
-      </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="대출 잔액 추이">
-        {ticks.map(t => (
-          <g key={t}>
-            <line x1={P.l} x2={W - P.r} y1={y(maxV * t)} y2={y(maxV * t)} stroke="#eef0f4" strokeDasharray="3 3" />
-            <text x={P.l - 6} y={y(maxV * t) + 3} textAnchor="end" fontSize="9" fill="#9aa4b5">{Math.round((maxV * t) / 10000).toLocaleString()}만</text>
-          </g>
-        ))}
-        {xt.map(i => <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="9" fill="#9aa4b5">{labelAt(i)}</text>)}
-        <path d={line(base)} fill="none" stroke="#9aa4b5" strokeWidth="2" strokeLinejoin="round" />
-        {hasExtra && <path d={line(plan)} fill="none" stroke="#b8995a" strokeWidth="2.5" strokeLinejoin="round" />}
-      </svg>
     </div>
   )
 }
