@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
 // 대표 전용 — 규정·서식: 서식·문서 보관함 + 정관·규정
@@ -56,13 +56,39 @@ export default function CompanyRulesTab() {
 // ───────────────────────── 서식·문서 보관함 ─────────────────────────
 const CAT_ORDER = ['회사 소개', '계약서', '고객 안내', '계약 시작', '규정', '교육', '프로그램 사용법', '휴무', '지급', '계약 종료', '기타', '지난 서식']
 const catRank = (c: string) => { const i = CAT_ORDER.indexOf(c); return i < 0 ? 10 : i }
+const ICON: Record<string, [string, string, string]> = { // 항목 → [그림, 위 색, 아래 색]
+  '회사 소개': ['🏢', '#5b8def', '#2f5fc4'], '계약서': ['📝', '#2b3f6b', '#0b2140'], '고객 안내': ['💬', '#4cd07d', '#1f9d55'], '계약 시작': ['🚀', '#8b7cf6', '#5a48d6'],
+  '면접': ['🤝', '#f6a35c', '#e0742a'], '규정': ['📏', '#8d99ae', '#5c677d'], '교육': ['🎓', '#ffd166', '#e6a100'], '프로그램 사용법': ['💻', '#4cc9f0', '#1b8fbd'],
+  '휴무': ['🌴', '#5fd3bc', '#1f9e89'], '지급': ['💰', '#d4b46a', '#a8873f'], '계약 종료': ['📦', '#f27c7c', '#c94444'], '기관 공문 점검': ['🏛️', '#a78bfa', '#7048c9'],
+  '법령 준수': ['⚖️', '#64748b', '#334155'], '지난 서식': ['🗄️', '#d1d5db', '#9ca3af'],
+}
+const iconOf = (c: string) => ICON[c] || ['📁', '#94a3b8', '#64748b']
+// 아이콘 아래 짧은 이름
+const shortTitle = (t: string) => t.replace(/ ?\(헌드레드컨설팅\)/, '').replace(/^고객 안내 자료 /, '').replace(/^기관 공문 점검 — /, '').replace(/^용역계약 /, '')
+
+function AppIcon({ cat, label, badge, sub, onClick }: { cat: string; label: string; badge?: number; sub?: string; onClick: () => void }) {
+  const [g, a, b] = iconOf(cat)
+  return (
+    <button type="button" onClick={onClick} className="group flex flex-col items-center gap-1.5 min-w-0">
+      <span className="relative w-[66px] h-[66px] md:w-[76px] md:h-[76px] rounded-[20px] flex items-center justify-center text-[32px] md:text-[36px] shadow-[0_8px_16px_-8px_rgba(11,33,64,.55)] transition-transform group-hover:scale-105 group-active:scale-95"
+        style={{ background: `linear-gradient(160deg, ${a}, ${b})` }}>
+        {g}
+        {!!badge && <span className="absolute -top-1.5 -right-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-white text-[#0b2140] text-[12px] font-bold flex items-center justify-center border border-gray-200 shadow-sm">{badge}</span>}
+      </span>
+      <span className="text-[12.5px] font-semibold text-[#1b2438] text-center leading-tight break-keep line-clamp-3 w-full">{label}</span>
+      {sub && <span className="text-[10.5px] text-gray-400 leading-none">{sub}</span>}
+    </button>
+  )
+}
+const GRID = 'grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-5'
 function DocLibrary() {
   const [docs, setDocs] = useState<LibDoc[]>([])
   const [cats, setCats] = useState<string[]>([])
   const [teams, setTeams] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [team, setTeam] = useState('전체')
-  const [cat, setCat] = useState('전체')
+  const [folder, setFolder] = useState('')
+  const [openId, setOpenId] = useState('')
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Partial<LibDoc> | null>(null)
   const [busy, setBusy] = useState('')
@@ -87,12 +113,12 @@ function DocLibrary() {
   // 항목 순서 → 팀 순서(공통·발굴·영업·관리) → 파일 없는 것은 뒤 → 제목
   const list = useMemo(() => {
     const found = docs.filter(d =>
-      (team === '전체' || d.team === team) && (cat === '전체' || d.category === cat) &&
+      (team === '전체' || d.team === team || d.team === '공통') &&
       (!q.trim() || `${d.title} ${d.desc} ${d.category} ${d.team} ${d.files.map(f => f.name).join(' ')} ${d.text || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
     const teamRank = (t: string) => { const i = ['공통', '발굴팀', '영업팀', '관리팀'].indexOf(t); return i < 0 ? 9 : i }
     return found.sort((a, b) => catRank(a.category) - catRank(b.category) || a.category.localeCompare(b.category, 'ko') || teamRank(a.team) - teamRank(b.team)
       || Number(!a.files.length && !a.text) - Number(!b.files.length && !b.text) || a.title.localeCompare(b.title, 'ko'))
-  }, [docs, team, cat, q])
+  }, [docs, team, q])
 
   async function saveDoc(d: Partial<LibDoc>) {
     await post('/api/company-docs', { action: 'save', doc: { files: [], history: [], desc: '', ...d } })
@@ -141,95 +167,106 @@ function DocLibrary() {
   }
   const del = async (d: LibDoc) => { if (confirm(`"${d.title}" 문서를 삭제할까요? 올려 둔 파일도 함께 지워집니다.`)) { await post('/api/company-docs', { action: 'delete', id: d.id }); await load() } }
 
-  // 지금 고른 팀에 문서가 있는 항목 버튼만 보여 준다
-  const inTeam = docs.filter(d => team === '전체' || d.team === team)
-  const usedCats = [...new Set(inTeam.map(d => d.category))].sort((a, b) => catRank(a) - catRank(b) || a.localeCompare(b, 'ko'))
-  const catCount = (c: string) => inTeam.filter(d => d.category === c).length
-
   if (loading) return <p className="text-sm text-gray-400 py-10 text-center">불러오는 중…</p>
-  const chip = (on: boolean) => `px-3.5 py-1.5 rounded-full text-[13px] font-bold border transition-colors ${on ? 'bg-[#0b2140] text-white border-[#0b2140]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'}`
+
+  const searching = !!q.trim()
+  const folders = [...new Set(list.map(d => d.category))]
+  const inFolder = list.filter(d => d.category === folder)
+  const cur = docs.find(d => d.id === openId)
+  const docIcon = (d: LibDoc) => <AppIcon key={d.id} cat={d.category} label={shortTitle(d.title)} sub={!d.files.length && !d.text ? '파일 없음' : d.team} onClick={() => { setMsg(''); setOpenId(d.id) }} />
+  // 한 서식의 한글·PDF 를 한 줄로 묶는다
+  const groups: { name: string; files: DocFile[] }[] = []
+  for (const f of cur?.files || []) {
+    const name = f.label || f.name.replace(/\.[^.]+$/, '')
+    const g = groups.find(x => x.name === name)
+    if (g) g.files.push(f); else groups.push({ name, files: [f] })
+  }
+  const small = 'px-2.5 py-1.5 rounded-lg text-[12px] font-bold border border-gray-200 bg-white text-gray-600 cursor-pointer hover:bg-gray-50'
 
   return (
     <div ref={wrap} className="space-y-4 pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-[22px] font-black text-[#0b2140]">서식·문서 보관함</h3>
-          <p className="text-[13px] text-gray-500 mt-0.5">계약서, 교육자료, 사용법, 계약 종료 서식까지 최종본을 여기에 두고 언제든 출력하고 내려받습니다. 파일을 교체해도 이전 파일은 이력에 남습니다.</p>
-        </div>
-        <button onClick={() => setEdit({ title: '', team: '공통', category: cats[0] || '기타', desc: '', files: [], history: [] })} className="px-5 py-2.5 rounded-full text-[14px] font-bold text-white bg-gradient-to-r from-[#0b2140] to-[#4a5a9a]">+ 새 문서 추가</button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[20px] font-black text-[#0b2140]">서식·문서 보관함</h3>
+        <button onClick={() => setEdit({ title: '', team: team === '전체' ? '공통' : team, category: folder || cats[0] || '기타', desc: '', files: [], history: [] })} className="px-4 py-2 rounded-full text-[13px] font-bold text-white bg-[#0b2140]">+ 새 문서</button>
       </div>
-
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">팀</span>{['전체', ...teams].map(t => <button key={t} className={chip(team === t)} onClick={() => { setTeam(t); setCat('전체') }}>{t} <span className="opacity-50">{t === '전체' ? docs.length : docs.filter(d => d.team === t).length}</span></button>)}</div>
-        <div className="flex flex-wrap gap-2 items-center"><span className="text-[12px] font-bold text-gray-400 w-10">항목</span>{['전체', ...usedCats].map(t => <button key={t} className={chip(cat === t)} onClick={() => setCat(t)}>{t} <span className="opacity-50">{t === '전체' ? inTeam.length : catCount(t)}</span></button>)}</div>
-        <input ref={searchRef} value={q} onChange={e => setQ(e.target.value)} placeholder="문서 검색 (Ctrl+F) — 제목·설명·파일명·문구" className={inp} />
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-gray-100">
+        {['전체', '영업팀', '발굴팀', '관리팀'].map(t => (
+          <button key={t} type="button" onClick={() => { setTeam(t); setFolder('') }} className={`py-2 rounded-xl text-[13px] font-bold ${team === t ? 'bg-white text-[#0b2140] shadow' : 'text-gray-500'}`}>{t}</button>
+        ))}
       </div>
-      {msg && <p className="text-[13px] font-bold text-emerald-700 bg-emerald-50 rounded-xl px-3 py-2">{msg}</p>}
+      <input ref={searchRef} value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 서식 이름으로 찾기" className={inp} />
 
-      <div className="space-y-3">
-        {list.map((d, i) => (
-          <Fragment key={d.id}>
-          {(i === 0 || list[i - 1].category !== d.category) && (
-            <p className="text-[16px] font-black text-[#0b2140] pt-3 border-b-2 border-[#0b2140]/10 pb-1.5">{d.category} <span className="text-gray-400 text-[13px]">{list.filter(x => x.category === d.category).length}건</span></p>
-          )}
-          <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[17px] font-black text-[#0b2140]">{d.title}</p>
-                  <span className="text-[11.5px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700">{d.team}</span>
-                  <span className="text-[11.5px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700">{d.category}</span>
-                  {!d.files.length && !d.text && <span className="text-[11.5px] font-bold px-2.5 py-0.5 rounded-full bg-red-50 text-red-600">파일 없음</span>}
-                </div>
-                {d.desc && <p className="text-[13px] text-gray-500 mt-1 whitespace-pre-wrap">{d.desc}</p>}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {d.files.length > 0 && <button onClick={() => print(d)} className="px-4 py-2 rounded-full text-[13px] font-bold text-white bg-[#0b2140]">🖨 {d.files.some(f => f.kind === 'pdf') ? '출력' : '내려받기'}</button>}
-                {!d.files.some(f => f.label) && <label className={`px-4 py-2 rounded-full text-[13px] font-bold border cursor-pointer ${busy === d.id ? 'opacity-50' : 'border-[#b8995a] text-[#8a6d2b] hover:bg-[#fffaf0]'}`}>
-                  {d.files.length ? '파일 교체' : '파일 올리기'}
-                  <input type="file" multiple className="hidden" disabled={busy === d.id} onChange={e => { attach(d, e.target.files, 'replace'); e.target.value = '' }} />
-                </label>}
-                {d.files.length > 0 && <label className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 cursor-pointer hover:bg-gray-50">+ 추가
-                  <input type="file" multiple className="hidden" onChange={e => { attach(d, e.target.files, 'add'); e.target.value = '' }} />
-                </label>}
-                <button onClick={() => setEdit(d)} className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 hover:bg-gray-50">수정</button>
-              </div>
+      <div className="rounded-[28px] bg-gradient-to-b from-[#eef2f8] to-[#f8f6f1] border border-gray-100 p-4 md:p-7 min-h-[360px]">
+        {searching ? (
+          list.length ? <div className={GRID}>{list.map(docIcon)}</div> : <p className="text-center text-gray-400 text-sm py-10">찾는 서식이 없습니다</p>
+        ) : folder ? (
+          <>
+            <div className="flex items-center gap-3 mb-5">
+              <button type="button" onClick={() => setFolder('')} className="px-3.5 py-2 rounded-full bg-white shadow-sm text-[13px] font-bold text-[#0b2140]">‹ 처음으로</button>
+              <p className="text-[17px] font-black text-[#0b2140]">{iconOf(folder)[0]} {folder} <span className="text-gray-400 text-[13px]">{inFolder.length}개</span></p>
             </div>
+            <div className={GRID}>{inFolder.map(docIcon)}</div>
+          </>
+        ) : (
+          <div className={GRID}>{folders.map(c => <AppIcon key={c} cat={c} label={c} badge={list.filter(d => d.category === c).length} onClick={() => setFolder(c)} />)}</div>
+        )}
+      </div>
 
-            {d.files.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {d.files.map(f => (
-                  <span key={f.path} className="inline-flex items-center gap-2 rounded-xl bg-gray-50 border border-gray-100 pl-3 pr-1.5 py-1.5 text-[12.5px] text-[#0b2140]">
-                    <button onClick={() => openFile(f, true, stdName(d, f))} className="font-semibold hover:underline" title="내려받기">⬇ {stdName(d, f)}</button>
-                    <span className="rounded-md bg-[#0b2140] px-1.5 py-0.5 text-[11px] font-bold text-white">현행 v{f.version || 1}</span>
-                    <span className="text-gray-400">{fmtSize(f.size)} · {fmtDate(f.uploadedAt)}</span>
-                    {f.kind === 'pdf' && d.files.length > 1 && <button onClick={() => printFile(d, f)} className="px-1" title="이 파일만 출력">🖨</button>}
-                    {f.label && <label className="cursor-pointer text-[11px] font-bold text-[#8a6d2b] px-1">교체<input type="file" className="hidden" disabled={busy === d.id} onChange={e => { replaceOne(d, f, e.target.files); e.target.value = '' }} /></label>}
-                    <button onClick={() => removeFile(d, f)} className="text-gray-300 hover:text-red-500 px-1" title="목록에서 빼기">✕</button>
-                  </span>
+      {cur && (
+        <div className="fixed inset-0 z-[300] bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center md:p-4" onClick={e => { if (e.target === e.currentTarget) setOpenId('') }}>
+          <div className="bg-white w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-t-[28px] md:rounded-[28px] shadow-2xl p-5 md:p-6 space-y-3">
+            <div className="flex items-start gap-3">
+              <span className="w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-[28px]" style={{ background: `linear-gradient(160deg, ${iconOf(cur.category)[1]}, ${iconOf(cur.category)[2]})` }}>{iconOf(cur.category)[0]}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[17px] font-black text-[#0b2140] break-keep">{cur.title}</p>
+                <p className="text-[12px] text-gray-400">{cur.team} · {cur.category}</p>
+              </div>
+              <button type="button" onClick={() => setOpenId('')} className="w-9 h-9 shrink-0 rounded-full bg-gray-100 text-gray-500 font-bold">✕</button>
+            </div>
+            {cur.desc && <p className="text-[13px] text-gray-500 whitespace-pre-wrap">{cur.desc}</p>}
+            {msg && <p className="text-[13px] font-bold text-emerald-700 bg-emerald-50 rounded-xl px-3 py-2">{msg}</p>}
+            {cur.files.length > 0 && <button onClick={() => print(cur)} className="w-full py-3.5 rounded-2xl text-[16px] font-black text-white bg-[#0b2140]">🖨 {cur.files.some(f => f.kind === 'pdf') ? '바로 출력' : '내려받아 출력'}</button>}
+
+            {groups.length > 0 && (
+              <div className="rounded-2xl border border-gray-100 divide-y divide-gray-100">
+                {groups.map(g => (
+                  <div key={g.name} className="px-3 py-2.5">
+                    <p className="text-[13.5px] font-bold text-[#0b2140] break-keep">{groups.length > 1 ? g.name : shortTitle(cur.title)}</p>
+                    {g.files.map(f => (
+                      <div key={f.path} className="flex items-center justify-between gap-2 mt-1.5">
+                        <span className="text-[11.5px] text-gray-400 min-w-0 truncate">{(f.name.split('.').pop() || f.kind).toUpperCase()} · v{f.version || 1} · {fmtDate(f.uploadedAt)}</span>
+                        <span className="flex gap-1 shrink-0">
+                          {f.kind === 'pdf' && <button onClick={() => printFile(cur, f)} className={small}>출력</button>}
+                          <button onClick={() => openFile(f, true, stdName(cur, f))} className={small}>받기</button>
+                          {f.label && <label className={small}>교체<input type="file" className="hidden" disabled={busy === cur.id} onChange={e => { replaceOne(cur, f, e.target.files); e.target.value = '' }} /></label>}
+                          <button onClick={() => removeFile(cur, f)} className={small + ' !text-gray-300'} title="목록에서 빼기">✕</button>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 ))}
               </div>
             )}
-            {d.text && (
-              <div className="mt-3 rounded-2xl bg-[#fffaf0] border border-[#ecd9a6] p-3">
+            {cur.text && (
+              <div className="rounded-2xl bg-[#fffaf0] border border-[#ecd9a6] p-3">
                 <div className="flex items-center justify-between mb-1"><span className="text-[12px] font-bold text-[#8a6d2b]">복사해서 쓰는 문구</span>
-                  <button onClick={() => { navigator.clipboard.writeText(d.text || ''); setMsg('문구를 복사했습니다') }} className="text-[12px] font-bold text-[#0b2140] px-3 py-1 rounded-full bg-white border border-gray-200">복사</button></div>
-                <pre className="text-[13px] text-[#0b2140] whitespace-pre-wrap font-sans">{d.text}</pre>
+                  <button onClick={() => { navigator.clipboard.writeText(cur.text || ''); setMsg('문구를 복사했습니다') }} className="text-[12px] font-bold text-[#0b2140] px-3 py-1 rounded-full bg-white border border-gray-200">복사</button></div>
+                <pre className="text-[13px] text-[#0b2140] whitespace-pre-wrap font-sans">{cur.text}</pre>
               </div>
             )}
-            {d.history.length > 0 && (
-              <div className="mt-2">
-                <button onClick={() => setOpen(o => ({ ...o, [d.id]: !o[d.id] }))} className="text-[12px] font-bold text-gray-400 hover:text-gray-600">이전 파일 {d.history.length}개 {open[d.id] ? '▲' : '▼'}</button>
-                {open[d.id] && <div className="mt-1.5 flex flex-wrap gap-2">{d.history.map(f => <button key={f.path} onClick={() => openFile(f, true, stdName(d, f))} className="text-[12px] text-gray-500 bg-gray-50 rounded-lg px-2.5 py-1 hover:bg-gray-100">⬇ {stdName(d, f)} <span className="text-gray-400">v{f.version} · {fmtDate(f.uploadedAt)}</span></button>)}</div>}
-              </div>
-            )}
-          </div>
-          </Fragment>
-        ))}
-        {list.length === 0 && <p className="text-center text-gray-300 text-sm py-10">조건에 맞는 문서가 없습니다</p>}
-      </div>
 
-      {edit && <DocEditor doc={edit} teams={teams} cats={cats} onClose={() => setEdit(null)} onSave={async d => { await saveDoc(d); setEdit(null) }} onDelete={edit.id ? async () => { await del(edit as LibDoc); setEdit(null) } : undefined} />}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {!cur.files.some(f => f.label) && <label className={small}>{cur.files.length ? '파일 교체' : '파일 올리기'}<input type="file" multiple className="hidden" disabled={busy === cur.id} onChange={e => { attach(cur, e.target.files, 'replace'); e.target.value = '' }} /></label>}
+              {cur.files.length > 0 && <label className={small}>+ 파일 추가<input type="file" multiple className="hidden" onChange={e => { attach(cur, e.target.files, 'add'); e.target.value = '' }} /></label>}
+              <button onClick={() => setEdit(cur)} className={small}>제목·설명 수정</button>
+              {cur.history.length > 0 && <button onClick={() => setOpen(o => ({ ...o, [cur.id]: !o[cur.id] }))} className={small}>이전 파일 {cur.history.length}개</button>}
+            </div>
+            {open[cur.id] && <div className="flex flex-wrap gap-2">{cur.history.map(f => <button key={f.path} onClick={() => openFile(f, true, stdName(cur, f))} className="text-[12px] text-gray-500 bg-gray-50 rounded-lg px-2.5 py-1.5">⬇ {stdName(cur, f)} (v{f.version || 1})</button>)}</div>}
+          </div>
+        </div>
+      )}
+
+      {edit && <DocEditor doc={edit} teams={teams} cats={cats} onClose={() => setEdit(null)} onSave={async d => { await saveDoc(d); setEdit(null) }} onDelete={edit.id ? async () => { await del(edit as LibDoc); setEdit(null); setOpenId('') } : undefined} />}
     </div>
   )
 }
