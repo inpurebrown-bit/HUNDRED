@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 
 export const BUCKET = 'company-docs'
 
-export interface DocFile { path: string; name: string; size: number; kind: string; version: number; uploadedAt: string; uploadedBy: string }
+export interface DocFile { path: string; name: string; size: number; kind: string; version: number; uploadedAt: string; uploadedBy: string; label?: string /* 여러 서식을 한 카드에 모았을 때 파일별 이름 */ }
 export interface LibDoc {
   id: string; title: string
   team: string            // 공통 · 관리팀 · 영업팀 · 발굴팀

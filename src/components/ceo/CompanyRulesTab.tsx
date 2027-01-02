@@ -27,7 +27,7 @@ async function uploadFile(file: File, url = '/api/company-docs'): Promise<DocFil
   if (up.error) throw new Error(up.error.message)
   return { path: j.path, name: file.name, size: file.size, kind: kindOf(file.name), version: 1, uploadedAt: new Date().toISOString(), uploadedBy: '' }
 }
-const stdName = (d: { title: string }, f: DocFile) => `헌드레드컨설팅_${d.title.replace(/[\\/:*?"<>|—·&%()]/g, ' ').replace(/\s+/g, ' ').trim()}_v${f.version || 1}.${(f.name.split('.').pop() || f.kind).toLowerCase()}`
+const stdName = (d: { title: string }, f: DocFile) => `헌드레드컨설팅_${(f.label || d.title).replace(/[\\/:*?"<>|—·&%()]/g, ' ').replace(/\s+/g, ' ').trim()}_v${f.version || 1}.${(f.name.split('.').pop() || f.kind).toLowerCase()}`
 // 내려받기: 저장소가 한글 파일명을 이중 인코딩해(%ED%97%8C…) 이름이 깨지므로, 파일을 받아 우리가 이름을 붙여 저장한다
 async function openFile(f: DocFile, download: boolean, name = f.name) {
   const j = await post('/api/company-docs', { action: 'sign', path: f.path, download: false, name })
@@ -114,6 +114,20 @@ function DocLibrary() {
     } catch (e: any) { setMsg('실패: ' + e.message) }
     setBusy('')
   }
+  // 합친 카드: 파일 하나만 새 것으로 바꾼다 (같은 카드의 다른 서식은 그대로)
+  async function replaceOne(d: LibDoc, old: DocFile, fileList: FileList | null) {
+    if (!fileList?.length) return
+    setBusy(d.id); setMsg('')
+    try {
+      const u = await uploadFile(fileList[0])
+      const next = { ...u, label: old.label, version: (old.version || 1) + 1 }
+      if (next.kind === 'hwpx') await post('/api/company-docs', { action: 'stamp', path: next.path, version: next.version }).catch(() => {})
+      await saveDoc({ ...d, files: d.files.map(x => (x.path === old.path ? next : x)), history: [old, ...d.history] })
+      setMsg(`"${old.label || d.title}" 파일을 v${next.version}로 교체했습니다`)
+    } catch (e: any) { setMsg('실패: ' + e.message) }
+    setBusy('')
+  }
+  function printFile(d: LibDoc, f: DocFile) { window.open(`/api/company-docs/file?path=${encodeURIComponent(f.path)}&name=${encodeURIComponent(stdName(d, f))}`, '_blank') }
   async function removeFile(d: LibDoc, f: DocFile) {
     if (!confirm(`"${f.name}" 파일을 목록에서 뺄까요?\n(이전 파일 이력으로 옮겨 보관합니다)`)) return
     await saveDoc({ ...d, files: d.files.filter(x => x.path !== f.path), history: [f, ...d.history] }); setMsg('파일을 뺐습니다')
@@ -171,10 +185,10 @@ function DocLibrary() {
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {d.files.length > 0 && <button onClick={() => print(d)} className="px-4 py-2 rounded-full text-[13px] font-bold text-white bg-[#0b2140]">🖨 {d.files.some(f => f.kind === 'pdf') ? '출력' : '내려받기'}</button>}
-                <label className={`px-4 py-2 rounded-full text-[13px] font-bold border cursor-pointer ${busy === d.id ? 'opacity-50' : 'border-[#b8995a] text-[#8a6d2b] hover:bg-[#fffaf0]'}`}>
+                {!d.files.some(f => f.label) && <label className={`px-4 py-2 rounded-full text-[13px] font-bold border cursor-pointer ${busy === d.id ? 'opacity-50' : 'border-[#b8995a] text-[#8a6d2b] hover:bg-[#fffaf0]'}`}>
                   {d.files.length ? '파일 교체' : '파일 올리기'}
                   <input type="file" multiple className="hidden" disabled={busy === d.id} onChange={e => { attach(d, e.target.files, 'replace'); e.target.value = '' }} />
-                </label>
+                </label>}
                 {d.files.length > 0 && <label className="px-3 py-2 rounded-full text-[13px] font-bold border border-gray-200 text-gray-600 cursor-pointer hover:bg-gray-50">+ 추가
                   <input type="file" multiple className="hidden" onChange={e => { attach(d, e.target.files, 'add'); e.target.value = '' }} />
                 </label>}
@@ -189,6 +203,8 @@ function DocLibrary() {
                     <button onClick={() => openFile(f, true, stdName(d, f))} className="font-semibold hover:underline" title="내려받기">⬇ {stdName(d, f)}</button>
                     <span className="rounded-md bg-[#0b2140] px-1.5 py-0.5 text-[11px] font-bold text-white">현행 v{f.version || 1}</span>
                     <span className="text-gray-400">{fmtSize(f.size)} · {fmtDate(f.uploadedAt)}</span>
+                    {f.kind === 'pdf' && d.files.length > 1 && <button onClick={() => printFile(d, f)} className="px-1" title="이 파일만 출력">🖨</button>}
+                    {f.label && <label className="cursor-pointer text-[11px] font-bold text-[#8a6d2b] px-1">교체<input type="file" className="hidden" disabled={busy === d.id} onChange={e => { replaceOne(d, f, e.target.files); e.target.value = '' }} /></label>}
                     <button onClick={() => removeFile(d, f)} className="text-gray-300 hover:text-red-500 px-1" title="목록에서 빼기">✕</button>
                   </span>
                 ))}
