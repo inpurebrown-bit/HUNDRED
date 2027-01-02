@@ -120,16 +120,13 @@ export default function MeetingJournal({ customer, onClose }: MeetingJournalProp
           /* ① 페이지 여백 */
           @page { size: A4 portrait; margin: 8mm; }
 
-          /* ② 스크롤/레이아웃과 무관하게 다른 모든 요소 숨기기 */
-          html, body { margin: 0 !important; padding: 0 !important; }
-          body * { visibility: hidden !important; }
+          /* ② 다른 요소는 자리까지 없앤다 — 안 보이게만 하면 화면 길이만큼 쪽이 생기고 일지가 쪽마다 반복 인쇄된다 */
+          html, body { margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
+          body > *:not(#mj-print-body) { display: none !important; }
 
-          /* ③ 인쇄 본문만 표시 — position:fixed로 스크롤 위치·해상도 영향 차단 */
+          /* ③ 인쇄 본문만 표시 (body 바로 아래) */
           #mj-print-body {
             display: block !important;
-            visibility: visible !important;
-            position: fixed !important;
-            top: 0 !important; left: 0 !important;
             width: 100% !important;
             font-size: 6pt !important;
             background: #fff !important;

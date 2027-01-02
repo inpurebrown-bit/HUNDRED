@@ -949,11 +949,11 @@ export default function PayslipTab() {
     <>
       <style>{`
         @media print {
-          body * { visibility: hidden !important; }
-          #payslip-print, #payslip-print * { visibility: visible !important; }
+          /* 명세서가 아닌 것은 자리까지 없앤다 — 안 보이게만 하면 화면 길이만큼 쪽이 생기고 쪽마다 반복 인쇄된다 */
+          body *:not(:has(#payslip-print)):not(#payslip-print):not(#payslip-print *) { display: none !important; }
+          html, body, body *:has(#payslip-print) { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; background: white !important; }
           #payslip-print {
-            position: fixed !important;
-            top: 0; left: 0; width: 100%;
+            width: 100%;
             background: white !important;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
